@@ -37,3 +37,4 @@ fun parseAdaptList(text: String): List<AdaptRow> {
         out.add(AdaptRow(pkg, m))
     }
     return out.sortedByDescending { it.terakhir }
+}
