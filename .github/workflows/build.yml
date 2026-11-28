@@ -20,13 +20,16 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: SDK 34
+      - name: SDK 34 dan CMake
         run: |
-          if ! ls -d "$ANDROID_SDK_ROOT"/platforms/android-34 >/dev/null 2>&1; then
-            SDKM=$(ls "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
-            if [ -n "$SDKM" ]; then
-              yes | "$SDKM" --licenses >/dev/null 2>&1 || true
+          SDKM=$(ls "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
+          if [ -n "$SDKM" ]; then
+            yes | "$SDKM" --licenses >/dev/null 2>&1 || true
+            if ! ls -d "$ANDROID_SDK_ROOT"/platforms/android-34 >/dev/null 2>&1; then
               "$SDKM" "platforms;android-34" "build-tools;34.0.0" || true
+            fi
+            if ! ls -d "$ANDROID_SDK_ROOT"/cmake/3.22.1 >/dev/null 2>&1; then
+              "$SDKM" "cmake;3.22.1" || true
             fi
           fi
 
@@ -94,8 +97,8 @@ jobs:
           test -f "$APK"
           mkdir -p module/companion dist
           cp "$APK" module/companion/HSINBubble.apk
-          cp "$APK" "dist/HSIN-v5.0.apk"
-          (cd module && zip -r9 -q "../dist/HSIN-v5.0-module.zip" . -x '*.git*')
+          cp "$APK" "dist/HSIN-v6.0-beta.apk"
+          (cd module && zip -r9 -q "../dist/HSIN-v6.0-beta-module.zip" . -x '*.git*')
           ls -la dist
 
       - name: Periksa daemon FPS ada di modul
@@ -113,7 +116,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: HSIN-v5.0
+          name: HSIN-v6.0-beta
           path: dist/*
 
   draft-release:
@@ -127,7 +130,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: HSIN-v5.0
+          name: HSIN-v6.0-beta
           path: dist
 
       - name: Checksums
@@ -140,11 +143,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v5.0"
+          TAG="v6.0-beta"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else
-            gh release create "$TAG" --draft --title "HSIN v5.0" \
+            gh release create "$TAG" --draft --title "HSIN v6.0-beta" \
               --notes-file RELEASE.md dist/*
           fi
           echo "Draft release siap ditinjau di tab Releases. Publish hanya manual."

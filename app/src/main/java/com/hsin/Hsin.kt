@@ -234,7 +234,7 @@ object Hsin {
 
     suspend fun setGamefx(pkg: String, key: String, v: String): Root.Res {
         if (!PKG_RE.matches(pkg)) return Root.Res(1, "ERROR: package tidak valid")
-        if (key !in setOf("gamemode", "downscale", "fps", "preload")) return Root.Res(1, "ERROR: opsi tidak dikenal")
+        if (key !in setOf("gamemode", "downscale", "fps", "preload", "cpu")) return Root.Res(1, "ERROR: opsi tidak dikenal")
         if (!Regex("^[a-z0-9.]+$").matches(v)) return Root.Res(1, "ERROR: nilai tidak valid")
         return ctl("gamefx set $pkg $key $v")
     }
@@ -317,7 +317,8 @@ object Hsin {
 
     // ---- tweak global (display / performa / alat), bukan per game ----
     private val TW_KEYS = setOf("display_refresh", "display_night", "display_font_scale", "perf_turbo",
-        "perf_trip", "perf_cpuidle", "tools_dac", "tools_bypass", "tools_led")
+        "perf_trip", "perf_cpuidle", "tools_dac", "tools_bypass", "tools_led",
+        "vm_swappiness", "vm_vfs", "vm_dirty", "io_readahead", "thermal_off")
     private val TW_VAL = Regex("^[A-Za-z0-9._:-]+$")
 
     /** Nilai sekarang + HAS_* (kemampuan HP). */

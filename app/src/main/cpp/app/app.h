@@ -22,6 +22,7 @@ class App {
   void setImage(int slot, int w, int h, const uint8_t* rgba);
   void setInsets(float l, float t, float r, float b) { insL_ = l; insT_ = t; insR_ = r; insB_ = b; }  // physical px
   void setSystemDark(bool d) { sysDark_ = d; }
+  void glLost() { for (auto& i : img_) i.tex = 0; grainTex_ = 0; }  // GL context was recreated: textures are gone
   void frame(double t, int pw, int ph);
   void touch(int type, float x, float y, double t);  // physical px
   int wantFrame() const;                             // 0 idle, 1 ambient (30fps), 2 animating (60fps)

@@ -93,8 +93,6 @@ private val EN: Map<String, String> = mapOf(
     "KEMBALI" to "BACK", "PERTAHANKAN" to "KEEP", "RESET" to "RESET", "SALIN" to "COPY", "REFRESH" to "REFRESH", "LUNCURKAN" to "LAUNCH", "MULAI" to "START", "Ya" to "Yes", "Tidak" to "No"
 )
 
-@Composable
-fun tr(s: String): String = if (LocalEn.current) EN2[s] ?: EN[s] ?: s else s
 
 /** Terjemahan tambahan: pesan toast, status sibuk, dan teks floating. */
 private val EN2: Map<String, String> = mapOf(

@@ -12,3 +12,6 @@
 -keepclassmembers,allowobfuscation class * extends androidx.lifecycle.ViewModel {
     <init>();
 }
+
+# Jembatan JNI ke mesin C++ (libhsinui.so): nama method dicari lewat nama.
+-keep class com.hsin.Native { native <methods>; }

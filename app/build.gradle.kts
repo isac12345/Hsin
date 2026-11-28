@@ -18,7 +18,9 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = alphaVersionCode
-        versionName = "5.0"
+        versionName = "6.0-beta"
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        externalNativeBuild { cmake { cppFlags += "-std=c++17" } }
     }
 
     // Keystore dan password TIDAK ada di repo. CI mengisinya dari GitHub Secrets
@@ -54,6 +56,12 @@ android {
     }
     kotlinOptions {
         jvmTarget = "17"
+    }
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
     buildFeatures {
         compose = true
