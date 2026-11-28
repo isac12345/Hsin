@@ -77,6 +77,16 @@ jobs:
           grep -E "^e: |error:|What went wrong" -A2 build.log | head -60 | while IFS= read -r l; do echo "::error::${l}"; done
           exit $rc
 
+      - name: Periksa isi APK (mesin C++, font, gambar)
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          unzip -l "$APK" | grep -E "lib/.*/libhsinui\.so|assets/fonts/|assets/img/" | awk '{print $1, $4}'
+          for abi in arm64-v8a armeabi-v7a; do
+            unzip -l "$APK" | grep -q "lib/$abi/libhsinui.so" || { echo "::error::libhsinui.so $abi tidak ada di APK"; exit 1; }
+          done
+          for f in disp body bold; do unzip -l "$APK" | grep -q "assets/fonts/$f.ttf" || { echo "::error::font $f tidak ada"; exit 1; }; done
+          ls -la "$APK"
+
       - name: Bangun daemon FPS native (NDK, tidak wajib)
         run: |
           NDK="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}}"
