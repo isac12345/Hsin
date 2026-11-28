@@ -105,6 +105,9 @@ class UiBackend(private val act: ComponentActivity, private val vm: AppViewModel
         }
     }
 
+    /** Nama HAS_* dari modul -> nama kemampuan di katalog fitur C++. */
+    private val capAlias = mapOf("cpuidle" to "bigidle", "trip" to "ttrip", "audio_mixer" to "dac", "stopchg" to "charge")
+
     private val featIds = listOf(
         "refresh", "night", "font", "memclean", "bigidle", "turbo", "ttrip", "bypass", "dac", "led", "framepace", "mglru", "charge",
         "swap", "vfs", "dirty", "ra", "thermaloff", "fpsrec", "rec_res", "rec_fps", "rec_br", "rec_codec", "rec_audio", "rec_safe", "rec_cd",
@@ -176,7 +179,13 @@ class UiBackend(private val act: ComponentActivity, private val vm: AppViewModel
         sb.put("module.state", moduleState())
         sb.put("ver", try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName.orEmpty().replace('-', ' ') } catch (_: Exception) { "6.0 beta" })
         for (id in featIds) feature(id)?.let { sb.put("f.$id", it) }
-        for ((k, v) in vm.tw) if (k.startsWith("HAS_")) sb.put("cap." + k.removePrefix("HAS_").lowercase(), if (v == "1") "1" else "0")
+        for ((k, v) in vm.tw) {
+            if (!k.startsWith("HAS_")) continue
+            val name = k.removePrefix("HAS_").lowercase()
+            val on = if (v == "1") "1" else "0"
+            sb.put("cap.$name", on)
+            capAlias[name]?.let { sb.put("cap.$it", on) }
+        }
         if (vm.mglru.isNotEmpty()) sb.put("cap.mglru", if (vm.mglru["supported"] == "1") "1" else "0")
         sb.put("caps.text", capsText)
         sb.put("dex.progress", dexProgress)
