@@ -22,7 +22,7 @@
 #   game launch <pkg>         pasang render per game lalu buka game
 #   refresh list | get | set <off|Hz> | modes   refresh rate yang dikunci selama game (modes = "indeks_SF Hz")
 #   features                  peta kemampuan perangkat (key=value): cmd game, SF, ANGLE, hosts, ...
-#   gamefx get <pkg> | set <pkg> <gamemode|downscale|fps|preload|render> <nilai> | list    opsi per game
+#   gamefx get <pkg> | set <pkg> <gamemode|downscale|fps|preload|cpu|render> <nilai> | list    opsi per game
 #   mitigation list | add <pola> <fitur> | remove <pola> <fitur> | check    matikan fitur per perangkat
 #   game scan [add [profil] [fps]] | game seed <pkg>   cari game terpasang dari daftar seed, daftarkan sekaligus
 #   shield status|lists|import|enable|disable|remove|allow|on|off|apply   pemblokir iklan berbasis hosts
@@ -464,19 +464,20 @@ cmd_gamefx() {
             printf 'downscale=%s\n' "$(gh_opt_get "$2" downscale off)"
             printf 'fps=%s\n' "$(gh_opt_get "$2" fps off)"
             printf 'preload=%s\n' "$(gh_opt_get "$2" preload off)"
+            printf 'cpu=%s\n' "$(gh_opt_get "$2" cpu off)"
             printf 'preset=%s\n' "$(gh_opt_get "$2" PRESET manual)"
             _gx=$(gh_render_get "$2"); printf 'render=%s\n' "${_gx:-default}"
             ;;
         set)
             valid_pkg "$2" || { echo "ERROR: package tidak valid"; return 1; }
             case "$3" in
-                gamemode|downscale|fps|preload) gh_opt_set "$2" "$3" "$4" ;;
+                gamemode|downscale|fps|preload|cpu) gh_opt_set "$2" "$3" "$4" ;;
                 render) gh_render_set "$2" "$4" ;;
-                *) echo "ERROR: kunci = gamemode|downscale|fps|preload|render"; return 1 ;;
+                *) echo "ERROR: kunci = gamemode|downscale|fps|preload|cpu|render"; return 1 ;;
             esac
             ;;
         list) gh_opt_list; gh_render_list | sed 's/^\([^:]*\):/\1:render=/' ;;
-        *) echo "Usage: gamefx get <pkg> | set <pkg> <gamemode|downscale|fps|preload|render> <nilai> | list"; return 1 ;;
+        *) echo "Usage: gamefx get <pkg> | set <pkg> <gamemode|downscale|fps|preload|cpu|render> <nilai> | list"; return 1 ;;
     esac
 }
 

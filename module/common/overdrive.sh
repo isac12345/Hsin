@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # HSIN - Overdrive: mode di atas Performa, mesin sendiri (tanpa Uperf / fas-rs).
 #
-#   overdrive.sh start [pkg]    mulai Overdrive untuk game (pkg kosong = game terdaftar yang sedang aktif)
+#   overdrive.sh start [pkg]    mulai Overdrive (pkg kosong = game terdaftar yang aktif; tidak ada game = mode bebas _all)
 #   overdrive.sh stop [alasan]  keluar, kembalikan semua nilai asli
 #   overdrive.sh status         baris key=value (ovd, ovd_pkg, ovd_level, ovd_last)
 #   overdrive.sh recover        pulihkan sisa state (boot / monitor restart): lanjutkan proses, kembalikan nilai
@@ -25,6 +25,7 @@ OVD_PREV="$STATE_DIR/.ovd_prev"
 # Kunci proteksi panas vendor yang dilonggarkan khusus Puncak; kunci yang tidak ada di ROM dilewati.
 OVD_VENDOR="rt_enable_templimit=false oplus_settings_hightemp_protect=-1 tran_temp_battery_warning=0 performance_mode_enable=1 high_performance_mode_on=1"
 OVD_PID="$STATE_DIR/.ovd_pid"
+OVD_FREE="_all"      # nama khusus di .ovd_active: Puncak bebas, tidak terikat satu game
 OVD_STOPPED="$STATE_DIR/.ovd_stopped"
 OVD_LAST="$STATE_DIR/.ovd_last"
 OVD_FG="$STATE_DIR/.hud_foreground_pkg"
@@ -213,8 +214,10 @@ apply_floors() {
         [ -f "$_p/scaling_min_freq" ] || continue
         _av=$(rd "$_p/scaling_available_frequencies")
         [ -n "$_av" ] || continue
-        _fl=$(pick_freq "$_av" "$1") || continue
-        _mx=$(top_freq "$_av")
+        _cc=$(rd "$STATE_DIR/.cpu_cap"); _cp="$1"; _mx=$(top_freq "$_av")
+        # batas CPU per game (opsi cpu): max diturunkan, lantai tidak boleh di atas max
+        if num "$_cc" && [ "$_cc" -lt 100 ]; then _mx=$(pick_freq "$_av" "$_cc"); [ "$_cp" -gt "$_cc" ] && _cp="$_cc"; fi
+        _fl=$(pick_freq "$_av" "$_cp") || continue
         [ "$(rd "$_p/scaling_max_freq")" = "$_mx" ] || wr "$_p/scaling_max_freq" "$_mx"
         [ "$(rd "$_p/scaling_min_freq")" = "$_fl" ] || wr "$_p/scaling_min_freq" "$_fl"
         _any=0
@@ -253,8 +256,9 @@ verify_floors() {
         [ -f "$_p/scaling_min_freq" ] || continue
         _av=$(rd "$_p/scaling_available_frequencies")
         [ -n "$_av" ] || continue
-        _fl=$(pick_freq "$_av" "$1") || continue
-        _mx=$(top_freq "$_av")
+        _cc=$(rd "$STATE_DIR/.cpu_cap"); _cp="$1"; _mx=$(top_freq "$_av")
+        if num "$_cc" && [ "$_cc" -lt 100 ]; then _mx=$(pick_freq "$_av" "$_cc"); [ "$_cp" -gt "$_cc" ] && _cp="$_cc"; fi
+        _fl=$(pick_freq "$_av" "$_cp") || continue
         _rmax=$(rd "$_p/scaling_max_freq")
         _rmin=$(rd "$_p/scaling_min_freq")
         if [ "$_rmax" != "$_mx" ]; then
@@ -369,7 +373,7 @@ do_stop() {
     rm -f "$OVD_ACTIVE" "$OVD_PID"
     if [ "$_was" = 1 ]; then
         _oap=$(sed -n '1p' "$STATE_DIR/active_profile" 2>/dev/null | tr -d '[:space:]')
-        case "$_oap" in battery|balanced|performance) ovd_tw "$_oap" ;; esac
+        case "$_oap" in battery|balanced|performance) ovd_tw "$_oap" ;; adapt) ovd_tw balanced ;; esac
     fi
     if [ "$_was" = 1 ]; then
         printf '%s\n' "$_why" > "$OVD_LAST" 2>/dev/null
@@ -385,8 +389,10 @@ do_start() {
     if [ -z "$_pkg" ]; then
         _pkg=$(rd "$STATE_DIR/.gh_active")     # hanya game terdaftar yang sedang aktif
     fi
-    case "$_pkg" in ''|*[!A-Za-z0-9._]*) echo "ERROR: buka game terdaftar dulu (Overdrive hanya untuk game)"; return 1 ;; esac
-    [ -n "$(pidof "$_pkg" 2>/dev/null)" ] || { echo "ERROR: $_pkg belum jalan, buka gamenya dulu"; return 1; }
+    # Mode bebas (v6): tanpa game yang jalan, Puncak tetap boleh dan berlaku global ($OVD_FREE).
+    # Penjaga tidak menutupnya karena game selesai atau ditinggalkan; hanya baterai, layar mati, atau perintah stop.
+    case "$_pkg" in *[!A-Za-z0-9._]*) echo "ERROR: nama paket tidak valid"; return 1 ;; esac
+    if [ -z "$_pkg" ] || [ -z "$(pidof "$_pkg" 2>/dev/null)" ]; then _pkg="$OVD_FREE"; fi
     _cap=$(batt_cap); _st=$(batt_status)
     if num "$_cap" && [ "$_cap" -lt "$OVD_BATT_MIN" ] && [ "$_st" != "Charging" ]; then
         echo "ERROR: baterai ${_cap}% terlalu rendah untuk Overdrive"; return 1
@@ -437,7 +443,7 @@ do_start() {
         do_stop "penjaga gagal start"
         echo "ERROR: penjaga Overdrive gagal start"; return 1
     fi
-    ovd_log APPLIED "Overdrive aktif untuk $_pkg (uperf/fas-rs dibekukan, lantai CPU ${OVD_CPU_FULL}% GPU ${OVD_GPU_FULL}%)"
+    ovd_log APPLIED "Overdrive aktif untuk $_pkg (bebas bila _all; uperf/fas-rs dibekukan, lantai CPU ${OVD_CPU_FULL}% GPU ${OVD_GPU_FULL}%)"
     echo "OK: Overdrive aktif ($_pkg)"
 }
 
@@ -456,21 +462,23 @@ do_loop() {
         [ -f "$OVD_ACTIVE" ] || exit 0
         _n=$((_n + 1))
 
-        # game masih hidup? (2x berturut-turut supaya kedip tidak memutus)
-        if [ -z "$(pidof "$_pkg" 2>/dev/null)" ]; then
-            _dead=$((_dead + 1))
-            [ "$_dead" -ge 2 ] && { do_stop "game ditutup"; exit 0; }
-        else
-            _dead=0
-        fi
+        if [ "$_pkg" != "$OVD_FREE" ]; then
+            # game masih hidup? (2x berturut-turut supaya kedip tidak memutus)
+            if [ -z "$(pidof "$_pkg" 2>/dev/null)" ]; then
+                _dead=$((_dead + 1))
+                [ "$_dead" -ge 2 ] && { do_stop "game ditutup"; exit 0; }
+            else
+                _dead=0
+            fi
 
-        # app di depan bukan game ini terlalu lama
-        _fg=$(rd "$OVD_FG")
-        if [ -n "$_fg" ] && [ "$_fg" != "$_pkg" ]; then
-            _away=$((_away + 1))
-            [ "$_away" -ge "$FG_GRACE_TICKS" ] && { do_stop "game ditinggalkan"; exit 0; }
-        else
-            _away=0
+            # app di depan bukan game ini terlalu lama
+            _fg=$(rd "$OVD_FG")
+            if [ -n "$_fg" ] && [ "$_fg" != "$_pkg" ]; then
+                _away=$((_away + 1))
+                [ "$_away" -ge "$FG_GRACE_TICKS" ] && { do_stop "game ditinggalkan"; exit 0; }
+            else
+                _away=0
+            fi
         fi
 
         # baterai

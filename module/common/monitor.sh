@@ -293,6 +293,9 @@ get_manual_profile() {
         monitor_manual_candidate=$(tr -d '[:space:]' < "$ACTIVE_PROFILE_FILE" 2>/dev/null)
         case "$monitor_manual_candidate" in
             battery|balanced|performance) monitor_manual_profile="$monitor_manual_candidate" ;;
+            # v6: mode Hsin (adapt) = balanced di luar game; Suhsin (puncak) = performance
+            adapt) monitor_manual_profile="balanced" ;;
+            puncak) monitor_manual_profile="performance" ;;
         esac
     fi
     printf '%s\n' "$monitor_manual_profile"

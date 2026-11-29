@@ -32,6 +32,8 @@ GH_REND_PREV="$GH_STATE/.gh_render_prev"
 GH_PRIO_T="$GH_STATE/.gh_prio_t"
 GH_RENDER_MAP="$GH_STATE/game_render.conf"
 GH_OPTS="$GH_STATE/game_opts.conf"
+GH_CPU_PREV="$GH_STATE/.gh_cpucap_prev"
+GH_CPU_CAP="$GH_STATE/.cpu_cap"
 GH_MIT="$GH_STATE/device_mitigation.conf"
 GH_GM_MARK="$GH_STATE/.gh_gm_pkg"
 GH_ANGLE_PREV="$GH_STATE/.gh_angle_prev"
@@ -183,17 +185,21 @@ gh_opt_set() {
                 *) [ "$3" -ge 10 ] && [ "$3" -le 240 ] || { echo "ERROR: fps = off atau angka 10 sampai 240"; return 1; } ;; esac ;;
         preload)
             case "$3" in off|default|on) ;; *) echo "ERROR: preload = off|on"; return 1 ;; esac ;;
+        cpu)
+            # batas frekuensi CPU maksimum per game, dalam persen urutan frekuensi (30-99); off = tanpa batas
+            case "$3" in off|default) ;; ''|*[!0-9]*) echo "ERROR: cpu = off atau 30 sampai 99"; return 1 ;;
+                *) [ "$3" -ge 30 ] && [ "$3" -le 99 ] || { echo "ERROR: cpu = off atau 30 sampai 99"; return 1; } ;; esac ;;
         PRESET)
             case "$3" in grafik|stabil|performa|auto|default) ;; *) echo "ERROR: PRESET = grafik|stabil|performa|auto|default"; return 1 ;; esac ;;
         AUTO)
             case "$3" in on|off|default) ;; *) echo "ERROR: AUTO = on|off"; return 1 ;; esac ;;
-        *) echo "ERROR: opsi tidak dikenal (PRIO|DND|LITE|HZ|OVD|gamemode|downscale|fps|preload|PRESET|AUTO)"; return 1 ;;
+        *) echo "ERROR: opsi tidak dikenal (PRIO|DND|LITE|HZ|OVD|gamemode|downscale|fps|preload|cpu|PRESET|AUTO)"; return 1 ;;
     esac
     touch "$GH_OPTS" 2>/dev/null || { echo "ERROR: gagal tulis"; return 1; }
     grep -v "^$(_gh_re "$1"):$2=" "$GH_OPTS" > "$GH_OPTS.tmp.$$" 2>/dev/null
     _gos_rm=0
     [ "$3" = "default" ] && _gos_rm=1
-    case "$2" in gamemode|downscale|fps|preload|OVD) [ "$3" = off ] && _gos_rm=1 ;; esac
+    case "$2" in gamemode|downscale|fps|preload|OVD|cpu) [ "$3" = off ] && _gos_rm=1 ;; esac
     [ "$_gos_rm" = 1 ] || printf '%s:%s=%s\n' "$1" "$2" "$3" >> "$GH_OPTS.tmp.$$"
     mv -f "$GH_OPTS.tmp.$$" "$GH_OPTS" && echo "OK: $1 $2=$3"
 }
@@ -843,6 +849,47 @@ _gh_idle_off() {
     for _ghc in 6 7; do printf '%s' "$_ghi" > "/sys/devices/system/cpu/cpu$_ghc/cpuidle/state1/disable" 2>/dev/null; done
 }
 
+# ---------------------------------------------------------------- batas CPU per game (opsi cpu)
+# Memakai urutan frekuensi (bukan hitungan): /system/bin/sh 32-bit tidak aman untuk frekuensi besar.
+_gh_cpu_on() {
+    _gcp=$(_gh_opt "$1" cpu)
+    case "$_gcp" in ''|*[!0-9]*) return 0 ;; esac
+    [ "$_gcp" -ge 30 ] && [ "$_gcp" -le 99 ] || return 0
+    [ -f "$GH_CPU_PREV" ] && return 0
+    : > "$GH_CPU_PREV.tmp" 2>/dev/null || return 0
+    for _gcpp in /sys/devices/system/cpu/cpufreq/policy*; do
+        [ -w "$_gcpp/scaling_max_freq" ] || continue
+        _gcav=$(tr -s ' \n' ' ' < "$_gcpp/scaling_available_frequencies" 2>/dev/null)
+        [ -n "$_gcav" ] || continue
+        _gcl=$(printf '%s\n' $_gcav | sort -n | tr '\n' ' ')
+        set -- $_gcl
+        _gcn=$#; _gci=$(( ((_gcn - 1) * _gcp) / 100 )); _gck=0; _gct=""
+        for _gcf in "$@"; do [ "$_gck" -eq "$_gci" ] && { _gct=$_gcf; break; }; _gck=$((_gck + 1)); done
+        [ -n "$_gct" ] || continue
+        printf '%s|%s\n' "$_gcpp" "$(tr -d '[:space:]' < "$_gcpp/scaling_max_freq")" >> "$GH_CPU_PREV.tmp"
+        # turunkan min dulu bila lebih tinggi dari batas baru, lalu max
+        _gcm=$(tr -d '[:space:]' < "$_gcpp/scaling_min_freq" 2>/dev/null)
+        [ -n "$_gcm" ] && [ "$(printf '%s\n%s\n' "$_gcm" "$_gct" | sort -n | tail -n 1)" = "$_gcm" ] && [ "$_gcm" != "$_gct" ] && printf '%s' "$_gct" > "$_gcpp/scaling_min_freq" 2>/dev/null
+        printf '%s' "$_gct" > "$_gcpp/scaling_max_freq" 2>/dev/null
+    done
+    if [ -s "$GH_CPU_PREV.tmp" ]; then
+        mv -f "$GH_CPU_PREV.tmp" "$GH_CPU_PREV"
+        printf '%s\n' "$_gcp" > "$GH_CPU_CAP" 2>/dev/null
+        _gh_log APPLIED "batas CPU $_gcp% dipasang untuk $1"
+    else
+        rm -f "$GH_CPU_PREV.tmp"
+    fi
+}
+_gh_cpu_off() {
+    [ -f "$GH_CPU_PREV" ] || return 0
+    rm -f "$GH_CPU_CAP"
+    while IFS='|' read -r _gcpp _gcmx; do
+        [ -w "$_gcpp/scaling_max_freq" ] && case "$_gcmx" in ''|*[!0-9]*) ;; *) printf '%s' "$_gcmx" > "$_gcpp/scaling_max_freq" 2>/dev/null ;; esac
+    done < "$GH_CPU_PREV"
+    rm -f "$GH_CPU_PREV"
+    _gh_log RESTORED "batas CPU dikembalikan"
+}
+
 gh_start() {
     printf '%s\n' "$1" > "$GH_MARK" 2>/dev/null
     if [ ! -f "$GH_STATE/.perf_stable_v1" ]; then printf '' > "$GH_STATE/GAME_DND_ON" 2>/dev/null; printf '' > "$GH_STATE/.perf_stable_v1" 2>/dev/null; fi
@@ -857,6 +904,7 @@ gh_start() {
     if [ "$(_gh_opt "$1" OVD)" = "on" ] && [ "$(_gh_opt "$1" LITE)" != "1" ]; then
         _gh_ovd start "$1"
     fi
+    _gh_cpu_on "$1"
     _gh_gm_on "$1"
     _gh_preload "$1"
     command -v mf_start_clean >/dev/null 2>&1 && mf_start_clean "$1"
@@ -865,7 +913,9 @@ gh_start() {
 gh_stop() {
     _ghs=$(cat "$GH_MARK" 2>/dev/null)
     rm -f "$GH_MARK" "$GH_PEND" "$GH_PRIO_T"
-    _gh_ovd_exists && _gh_ovd stop "game selesai"
+    # Puncak bebas (_all) tidak terikat game: hanya Puncak milik game ini yang ikut ditutup.
+    if _gh_ovd_exists && [ "$(sed -n '1p' "$GH_STATE/.ovd_active" 2>/dev/null)" != "_all" ]; then _gh_ovd stop "game selesai"; fi
+    _gh_cpu_off
     _gh_dnd_off
     _gh_idle_off
     _gh_refresh_off

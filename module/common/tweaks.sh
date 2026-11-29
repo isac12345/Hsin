@@ -33,7 +33,7 @@ tw_caps_scan() {
     _tmp="$TW_CAPS.tmp.$$"
     {
         echo "# HSIN device capability - di-scan sekali, jangan diedit manual"
-        echo "CAPS_VER=2"
+        echo "CAPS_VER=3"
         echo "# $(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null || date)"
         printf 'SOC=%s\n' "$(getprop ro.board.platform 2>/dev/null)"
         printf 'ANDROID=%s\n' "$(getprop ro.build.version.release 2>/dev/null)"
@@ -75,13 +75,33 @@ tw_caps_scan() {
 
         if settings get secure night_display_activated >/dev/null 2>&1; then echo "HAS_NIGHT=1"; else echo "HAS_NIGHT=0"; fi
         if command -v wm >/dev/null 2>&1; then echo "HAS_WM=1"; else echo "HAS_WM=0"; fi
+
+        # v6: memori virtual, read-ahead, batas CPU, thermal, Vulkan
+        if [ -w /proc/sys/vm/swappiness ] && [ -w /proc/sys/vm/vfs_cache_pressure ] && [ -w /proc/sys/vm/dirty_ratio ]; then echo "HAS_VM=1"; else echo "HAS_VM=0"; fi
+        _ra=0
+        for _n in /sys/block/*/queue/read_ahead_kb; do
+            case "$_n" in */loop*|*/ram*|*/zram*) continue ;; esac
+            [ -w "$_n" ] && { _ra=1; break; }
+        done
+        echo "HAS_RA=$_ra"
+        if [ -w /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq ]; then echo "HAS_CPUCAP=1"; else echo "HAS_CPUCAP=0"; fi
+        _to=0
+        for _z in /sys/class/thermal/thermal_zone*; do [ -w "$_z/mode" ] && { _to=1; break; }; done
+        echo "HAS_THERMALOFF=$_to"
+        _vk=0
+        _sdk=$(getprop ro.build.version.sdk 2>/dev/null)
+        if tw_num "$_sdk" && [ "$_sdk" -ge 28 ]; then
+            if [ -n "$(getprop ro.hardware.vulkan 2>/dev/null)" ] || [ "$(getprop ro.hwui.use_vulkan 2>/dev/null)" = true ] \
+               || ls /vendor/lib64/hw/vulkan.*.so /vendor/lib/hw/vulkan.*.so >/dev/null 2>&1; then _vk=1; fi
+        fi
+        echo "HAS_VULKAN=$_vk"
     } > "$_tmp" 2>/dev/null && mv -f "$_tmp" "$TW_CAPS" 2>/dev/null
     chmod 600 "$TW_CAPS" 2>/dev/null
     tw_log SCAN "device_profile.env diperbarui"
 }
 
 tw_caps_ensure() {
-    if [ ! -f "$TW_CAPS" ] || ! grep -q '^CAPS_VER=2$' "$TW_CAPS" 2>/dev/null; then
+    if [ ! -f "$TW_CAPS" ] || ! grep -q '^CAPS_VER=3$' "$TW_CAPS" 2>/dev/null; then
         tw_caps_scan
     fi
 }
@@ -174,6 +194,74 @@ tw_led_set() { # $1=off|red|green|blue
     esac
 }
 
+# ---- v6: VM, read-ahead, thermal. Nilai asli disimpan sekali; unset mengembalikannya.
+tw_vm_set() { # $1=swappiness|vfs|dirty $2=nilai
+    case "$1" in
+        swappiness) _vn=/proc/sys/vm/swappiness ;;
+        vfs) _vn=/proc/sys/vm/vfs_cache_pressure ;;
+        dirty) _vn=/proc/sys/vm/dirty_ratio ;;
+        *) return 0 ;;
+    esac
+    tw_num "$2" || return 0
+    [ -w "$_vn" ] || return 0
+    tw_keep_orig "vm_$1" "$(tw_rd "$_vn")"
+    tw_wr "$_vn" "$2"
+}
+tw_vm_restore() { # $1=swappiness|vfs|dirty
+    case "$1" in
+        swappiness) _vn=/proc/sys/vm/swappiness ;;
+        vfs) _vn=/proc/sys/vm/vfs_cache_pressure ;;
+        dirty) _vn=/proc/sys/vm/dirty_ratio ;;
+        *) return 0 ;;
+    esac
+    _o=$(tw_orig_of "vm_$1")
+    tw_num "$_o" && tw_wr "$_vn" "$_o"
+    rm -f "$TW_STATE/.tw_orig_vm_$1" 2>/dev/null
+}
+TW_RA_ORIG="$TW_STATE/.tw_ra_orig"
+tw_ra_set() { # $1=KB
+    tw_num "$1" || return 0
+    [ -f "$TW_RA_ORIG" ] || {
+        : > "$TW_RA_ORIG.tmp" 2>/dev/null || return 0
+        for _n in /sys/block/*/queue/read_ahead_kb; do
+            case "$_n" in */loop*|*/ram*|*/zram*) continue ;; esac
+            [ -w "$_n" ] && printf '%s|%s\n' "$_n" "$(tw_rd "$_n")" >> "$TW_RA_ORIG.tmp"
+        done
+        mv -f "$TW_RA_ORIG.tmp" "$TW_RA_ORIG" 2>/dev/null
+    }
+    while IFS='|' read -r _n _o; do [ -w "$_n" ] && tw_wr "$_n" "$1"; done < "$TW_RA_ORIG"
+}
+tw_ra_restore() {
+    [ -f "$TW_RA_ORIG" ] || return 0
+    while IFS='|' read -r _n _o; do tw_num "$_o" && [ -w "$_n" ] && tw_wr "$_n" "$_o"; done < "$TW_RA_ORIG"
+    rm -f "$TW_RA_ORIG" 2>/dev/null
+}
+# Thermal: zona kernel dimatikan (mode=disabled) dan penjaga HSIN ikut mati. Sengaja TIDAK permanen:
+# tidak disimpan di tweaks.conf, hilang saat reboot, dan dikembalikan saat Puncak berhenti.
+TW_THERM_PREV="$TW_STATE/.tw_thermal_prev"
+tw_thermal_off() { # $1=0|1
+    case "$1" in
+        1)
+            [ -f "$TW_THERM_PREV" ] && return 0
+            : > "$TW_THERM_PREV.tmp" 2>/dev/null || return 1
+            for _z in /sys/class/thermal/thermal_zone*; do
+                [ -w "$_z/mode" ] || continue
+                _m=$(tw_rd "$_z/mode"); [ -n "$_m" ] || continue
+                printf '%s|%s\n' "$_z" "$_m" >> "$TW_THERM_PREV.tmp"
+                printf 'disabled\n' > "$_z/mode" 2>/dev/null
+            done
+            mv -f "$TW_THERM_PREV.tmp" "$TW_THERM_PREV" 2>/dev/null
+            [ -f "$TW_STATE/THERMAL_GUARD_OFF" ] || { : > "$TW_STATE/THERMAL_GUARD_OFF"; : > "$TW_STATE/.tw_guard_set"; }
+            tw_log APPLIED "thermal dimatikan (zona kernel dan penjaga HSIN)" ;;
+        0)
+            [ -f "$TW_THERM_PREV" ] || return 0
+            while IFS='|' read -r _z _m; do [ -w "$_z/mode" ] && printf '%s\n' "$_m" > "$_z/mode" 2>/dev/null; done < "$TW_THERM_PREV"
+            rm -f "$TW_THERM_PREV"
+            [ -f "$TW_STATE/.tw_guard_set" ] && rm -f "$TW_STATE/THERMAL_GUARD_OFF" "$TW_STATE/.tw_guard_set"
+            tw_log RESTORED "thermal dikembalikan" ;;
+    esac
+}
+
 tw_conf_get() { sed -n "s/^TW_$1=//p" "$TW_CONF" 2>/dev/null | tail -n 1; }
 
 # ---------------------------------------------------------------- profil
@@ -209,6 +297,10 @@ tw_apply_profile() {
     _v=$(tw_conf_get LED);        [ -n "$_v" ] && tw_led_set "$_v"
     _v=$(tw_conf_get BYPASS);     [ -n "$_v" ] && tw_bypass_set "$_v"
     _v=$(tw_conf_get CPUIDLE);    [ -n "$_v" ] && tw_idle_set "$_v"
+    _v=$(tw_conf_get VM_SWAPPINESS); [ -n "$_v" ] && tw_vm_set swappiness "$_v"
+    _v=$(tw_conf_get VM_VFS);        [ -n "$_v" ] && tw_vm_set vfs "$_v"
+    _v=$(tw_conf_get VM_DIRTY);      [ -n "$_v" ] && tw_vm_set dirty "$_v"
+    _v=$(tw_conf_get RA_KB);         [ -n "$_v" ] && tw_ra_set "$_v"
 
     # Thermal trip hanya kalau user menyalakannya (default 0), dengan batas aman.
     _tr=$(tw_conf_get TRIP)
@@ -236,6 +328,16 @@ tw_list() {
     printf 'perf_cpuidle=%s\n' "$_cl"
     printf 'tools_dac=%s\n' "$(tinymix -D 0 2>/dev/null | awk '/VBC DAC0 DG Set/{print $NF; exit}')"
     printf 'tools_bypass=%s\n' "$(settings get global game_bypass_charging 2>/dev/null | tr -d '\r\n')"
+    _tl=$(tw_conf_get LED); printf 'tools_led=%s\n' "${_tl:-off}"
+    # selisih trip yang dipasang HSIN (0 = tidak dinaikkan). Dipakai app untuk saklar +10 C.
+    _t0=$(sed -n 's/^TRIP0=//p' "$TW_ORIG" 2>/dev/null); _tn=$(tw_rd /sys/class/thermal/thermal_zone0/trip_point_0_temp)
+    if tw_num "$_t0" && tw_num "$_tn" && [ "$_tn" -gt "$_t0" ]; then printf 'perf_trip_offset=%s\n' "$((_tn - _t0))"; else printf 'perf_trip_offset=0\n'; fi
+    # nilai VM/read-ahead hanya dilaporkan bila user mengubahnya (tidak ada baris = otomatis)
+    _v=$(tw_conf_get VM_SWAPPINESS); [ -n "$_v" ] && printf 'vm_swappiness=%s\n' "$_v"
+    _v=$(tw_conf_get VM_VFS);        [ -n "$_v" ] && printf 'vm_vfs=%s\n' "$_v"
+    _v=$(tw_conf_get VM_DIRTY);      [ -n "$_v" ] && printf 'vm_dirty=%s\n' "$_v"
+    _v=$(tw_conf_get RA_KB);         [ -n "$_v" ] && printf 'io_readahead=%s\n' "$_v"
+    if [ -f "$TW_THERM_PREV" ]; then printf 'thermal_off=1\n'; else printf 'thermal_off=0\n'; fi
     sed -n 's/^\(HAS_[A-Z_]*\)=\(.*\)/\1=\2/p' "$TW_CAPS" 2>/dev/null
 }
 
@@ -252,6 +354,8 @@ tw_set_global() { # $1=KEY $2=VALUE
         display_font_scale) _o=$(settings get system font_scale 2>/dev/null | tr -d '\r\n'); case "$_o" in ''|null) _o=1.0 ;; esac; tw_keep_orig font "$_o" ;;
     esac
     case "$_v" in *[!A-Za-z0-9._,:-]*) echo "ERROR: nilai tidak valid"; return 1 ;; esac
+    # saklar +10 C dari app mengirim 1/0; modul memakai selisih dalam miliderajat
+    [ "$_k" = perf_trip ] && [ "$_v" = 1 ] && _v=10000
     case "$_k" in
         display_refresh)
             tw_num "$_v" && [ "$_v" -ge 30 ] && [ "$_v" -le 240 ] || { echo "ERROR: refresh 30-240"; return 1; } ;;
@@ -270,6 +374,22 @@ tw_set_global() { # $1=KEY $2=VALUE
             tw_num "$_v" && [ "$_v" -ge 0 ] && [ "$_v" -le 127 ] || { echo "ERROR: dac 0-127"; return 1; } ;;
         tools_led)
             case "$_v" in off|red|green|blue) ;; *) echo "ERROR: led = off|red|green|blue"; return 1 ;; esac ;;
+        vm_swappiness)
+            tw_has HAS_VM || { echo "ERROR: HP ini tidak mendukung pengaturan VM"; return 1; }
+            tw_num "$_v" && [ "$_v" -ge 0 ] && [ "$_v" -le 200 ] || { echo "ERROR: swappiness 0-200"; return 1; } ;;
+        vm_vfs)
+            tw_has HAS_VM || { echo "ERROR: HP ini tidak mendukung pengaturan VM"; return 1; }
+            tw_num "$_v" && [ "$_v" -ge 10 ] && [ "$_v" -le 500 ] || { echo "ERROR: vfs 10-500"; return 1; } ;;
+        vm_dirty)
+            tw_has HAS_VM || { echo "ERROR: HP ini tidak mendukung pengaturan VM"; return 1; }
+            tw_num "$_v" && [ "$_v" -ge 1 ] && [ "$_v" -le 60 ] || { echo "ERROR: dirty 1-60"; return 1; } ;;
+        io_readahead)
+            tw_has HAS_RA || { echo "ERROR: HP ini tidak mendukung read-ahead"; return 1; }
+            tw_num "$_v" && [ "$_v" -ge 64 ] && [ "$_v" -le 8192 ] || { echo "ERROR: read-ahead 64-8192 KB"; return 1; } ;;
+        thermal_off)
+            tw_has HAS_THERMALOFF || { echo "ERROR: HP ini tidak mendukung mematikan thermal"; return 1; }
+            case "$_v" in 0|1) ;; *) echo "ERROR: thermal_off = 0|1"; return 1 ;; esac
+            tw_thermal_off "$_v"; echo "OK: $_k=$_v"; return 0 ;;
         *) echo "ERROR: KEY tidak dikenal"; return 1 ;;
     esac
 
@@ -285,6 +405,10 @@ tw_set_global() { # $1=KEY $2=VALUE
         tools_dac) _sk=DAC_GAIN ;;
         tools_bypass) _sk=BYPASS ;;
         tools_led) _sk=LED ;;
+        vm_swappiness) _sk=VM_SWAPPINESS ;;
+        vm_vfs) _sk=VM_VFS ;;
+        vm_dirty) _sk=VM_DIRTY ;;
+        io_readahead) _sk=RA_KB ;;
     esac
 
     touch "$TW_CONF" 2>/dev/null || { echo "ERROR: gagal tulis tweaks.conf"; return 1; }
@@ -306,6 +430,10 @@ tw_set_global() { # $1=KEY $2=VALUE
         tools_dac) tw_dac_set "$_v" ;;
         tools_bypass) tw_bypass_set "$_v" ;;
         tools_led) tw_led_set "$_v" ;;
+        vm_swappiness) tw_vm_set swappiness "$_v" ;;
+        vm_vfs) tw_vm_set vfs "$_v" ;;
+        vm_dirty) tw_vm_set dirty "$_v" ;;
+        io_readahead) tw_ra_set "$_v" ;;
     esac
     echo "OK: $_k=$_v"
 }
@@ -320,6 +448,10 @@ tw_default_of() {
         BYPASS) tw_bypass_set 0 ;;
         CPUIDLE) tw_idle_set 0 ;;
         TRIP) tw_trip_restore ;;
+        VM_SWAPPINESS) tw_vm_restore swappiness ;;
+        VM_VFS) tw_vm_restore vfs ;;
+        VM_DIRTY) tw_vm_restore dirty ;;
+        RA_KB) tw_ra_restore ;;
     esac
 }
 
@@ -338,17 +470,20 @@ tw_unset() {
         display_refresh) _sk=REFRESH_HZ ;; display_night) _sk=NIGHT ;; display_font_scale) _sk=FONT_SCALE ;;
         display_density) _sk=DENSITY ;; perf_turbo) _sk=TURBO ;; perf_mali) _sk=MALI ;; perf_trip) _sk=TRIP ;;
         perf_cpuidle) _sk=CPUIDLE ;; tools_dac) _sk=DAC_GAIN ;; tools_bypass) _sk=BYPASS ;; tools_led) _sk=LED ;;
+        vm_swappiness) _sk=VM_SWAPPINESS ;; vm_vfs) _sk=VM_VFS ;; vm_dirty) _sk=VM_DIRTY ;; io_readahead) _sk=RA_KB ;;
+        thermal_off) tw_thermal_off 0; echo "OK: thermal_off otomatis"; return 0 ;;
         *) echo "ERROR: KEY tidak dikenal"; return 1 ;;
     esac
     [ -f "$TW_CONF" ] && { grep -v "^TW_${_sk}=" "$TW_CONF" > "$TW_CONF.tmp.$$" 2>/dev/null; mv -f "$TW_CONF.tmp.$$" "$TW_CONF" 2>/dev/null; chmod 600 "$TW_CONF" 2>/dev/null; }
     tw_default_of "$_sk"
     _p=$(sed -n '1p' "$TW_STATE/active_profile" 2>/dev/null | tr -d '[:space:]')
-    case "$_p" in battery|balanced|performance|peak) ;; *) _p=balanced ;; esac
+    case "$_p" in battery|balanced|performance|peak) ;; puncak) _p=performance ;; *) _p=balanced ;; esac
     tw_apply_profile "$_p"
     echo "OK: $1 otomatis"
 }
 
 tw_reset() {
+    tw_thermal_off 0
     for _rk in $(sed -n 's/^TW_\([A-Z_]*\)=.*/\1/p' "$TW_CONF" 2>/dev/null); do
         tw_default_of "$_rk"
     done
@@ -364,7 +499,7 @@ tw_reset() {
     fi
     # terapkan lagi profil yang sedang aktif supaya nilai live ikut kembali
     _p=$(sed -n '1p' "$TW_STATE/active_profile" 2>/dev/null | tr -d '[:space:]')
-    case "$_p" in battery|balanced|performance|peak) ;; *) _p=balanced ;; esac
+    case "$_p" in battery|balanced|performance|peak) ;; puncak) _p=performance ;; *) _p=balanced ;; esac
     tw_apply_profile "$_p"
     echo "OK: override global dihapus (kembali ke nilai profil $_p)"
 }
