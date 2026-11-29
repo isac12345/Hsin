@@ -55,6 +55,7 @@ int main(int, char** argv) {
   CHECK(has(r.cmds(), "feat\tthermaloff\t1"), "thermal toggle sends feat thermaloff 1");
   r.tap(250, 120); r.settle(); r.cmds();
   r.tap(38, 176); r.settle(); CHECK(a.tab == 1, "rail Game tab opens");
+  { auto d = rd(imgDir + "/av1.rgba"); a.setGameIcon("com.mho", 256, 256, d.data()); r.settle(); }  // one installed game with its real icon, the rest use the ink letter
   r.shot("03_game");
   r.tap(240, 274); r.settle(); printf("sheetKind via tab=%d\n", a.tab);
   r.shot("04_sheet_suhsin_game");

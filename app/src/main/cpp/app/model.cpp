@@ -40,6 +40,7 @@ void Model::push(const std::string& text) {
       g.pkg = at(f, 0); g.label = at(f, 1); g.mode = at(f, 2) == "suhsin" ? "suhsin" : "hsin";
       g.fps = std::atoi(at(f, 3).c_str()); g.res = std::atoi(at(f, 4).c_str()); g.cpu = std::atoi(at(f, 5).c_str());
       g.render = at(f, 6).empty() ? "default" : at(f, 6); g.dex = at(f, 7) == "1";
+      for (auto& t : split(at(f, 8), ',')) { int v = std::atoi(t.c_str()); if (t == "off") v = 0; if ((v == 0 && t == "off") || (v >= 10 && v <= 240)) g.fpsOpts.push_back(v); if (g.fpsOpts.size() >= 5) break; }
       if (g.fps <= 0) g.fps = 60;
       if (g.res <= 0) g.res = 100;
       if (g.cpu <= 0) g.cpu = 100;

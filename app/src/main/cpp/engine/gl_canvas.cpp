@@ -23,7 +23,8 @@ void main() {
 static const char* kFS = R"(#version 300 es
 precision highp float;
 in vec2 vUv; in vec2 vLoc; in vec4 vCol; in vec4 vP; in vec2 vQ;
-uniform sampler2D uTex;
+uniform sampler2D uTex;   // RGBA pictures (unit 0)
+uniform sampler2D uTexA;  // A8 glyph atlas and grain (unit 1): kept separate so text and shapes share one draw call
 out vec4 oCol;
 float sdr(vec2 p, vec2 h, float r) {
   vec2 q = abs(p) - h;
@@ -45,13 +46,13 @@ void main() {
     float a = clamp(0.5 - d, 0.0, 1.0) * vCol.a;
     c = vec4(vCol.rgb * a, a);
   } else {
-    vec4 t = texture(uTex, vUv);
     float cov = 1.0;
     if (vP.w > 0.5) cov = clamp(0.5 - sdr(vLoc, vP.xy, vP.z), 0.0, 1.0);
     if (m < 2.5) {
+      vec4 t = texture(uTex, vUv);
       c = vec4(t.rgb * vCol.rgb * vCol.a, t.a * vCol.a) * cov;
     } else {
-      float a = t.r * vCol.a * cov;
+      float a = texture(uTexA, vUv).r * vCol.a * cov;
       c = vec4(vCol.rgb * a, a);
     }
   }
@@ -81,6 +82,7 @@ bool GlCanvas::init() {
   if (!ok) { char log[1024]; glGetProgramInfoLog(prog_, sizeof log, nullptr, log); std::fprintf(stderr, "HSIN link: %s\n", log); return false; }
   uView_ = glGetUniformLocation(prog_, "uView");
   uTex_ = glGetUniformLocation(prog_, "uTex");
+  uTexA_ = glGetUniformLocation(prog_, "uTexA");
   glGenVertexArrays(1, &vao_);
   glGenBuffers(1, &vbo_);
   glGenBuffers(1, &ibo_);
@@ -110,7 +112,7 @@ bool GlCanvas::init() {
 
 void GlCanvas::lost() {
   prog_ = vao_ = vbo_ = ibo_ = 0;
-  tex_.clear(); v_.clear(); quads_ = 0; curTex_ = 0;
+  tex_.clear(); v_.clear(); quads_ = 0; curTex_ = 0; curA8_ = 0;
 }
 
 void GlCanvas::release() {
@@ -138,7 +140,11 @@ void GlCanvas::begin(int pw, int ph, Col c) {
   glEnable(GL_BLEND);
   glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
   glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE);
-  v_.clear(); quads_ = 0; curTex_ = 0;
+  v_.clear(); quads_ = 0; curTex_ = 0; curA8_ = 0;
+  if (vbo_) {
+    glBindBuffer(GL_ARRAY_BUFFER, vbo_);
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)kMaxQuads * 4 * 16 * sizeof(float), nullptr, GL_STREAM_DRAW);  // orphan: the previous frame may still be read by the GPU
+  }
   setBase(0, 0, 1);
 }
 
@@ -147,6 +153,9 @@ void GlCanvas::flush() {
   glUseProgram(prog_);
   glUniform2f(uView_, 2.f / pw_, 2.f / ph_);
   glUniform1i(uTex_, 0);
+  glUniform1i(uTexA_, 1);
+  glActiveTexture(GL_TEXTURE1);
+  if (curA8_ >= 1 && curA8_ <= (int)tex_.size()) glBindTexture(GL_TEXTURE_2D, tex_[curA8_ - 1].id);
   glActiveTexture(GL_TEXTURE0);
   if (curTex_ >= 1 && curTex_ <= (int)tex_.size()) glBindTexture(GL_TEXTURE_2D, tex_[curTex_ - 1].id);
   glBindVertexArray(vao_);
@@ -158,8 +167,11 @@ void GlCanvas::flush() {
 }
 
 void GlCanvas::pushQuad(const float* b, const float* loc, const float* uv, Col c, const float* p, float mode, float q1, int tex) {
-  if (tex != curTex_ && quads_) flush();
-  curTex_ = tex;
+  // RGBA pictures use unit 0, A8 (glyphs, grain) unit 1. A switch only forces a draw when the same unit changes texture.
+  if (tex > 0 && tex <= (int)tex_.size()) {
+    int& slot = tex_[tex - 1].f == TEX_A8 ? curA8_ : curTex_;
+    if (slot != tex) { if (quads_ && slot != 0) flush(); slot = tex; }
+  }
   if (quads_ >= kMaxQuads) flush();
   // corners: (x0,y0) (x1,y0) (x0,y1) (x1,y1)
   for (int k = 0; k < 4; k++) {

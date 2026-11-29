@@ -29,9 +29,9 @@ class GlCanvas : public CanvasBase {
   struct Tex { GLuint id = 0; int w = 0, h = 0; TexFmt f = TEX_RGBA; };
   std::vector<Tex> tex_;
   GLuint prog_ = 0, vao_ = 0, vbo_ = 0, ibo_ = 0;
-  GLint uView_ = -1, uTex_ = -1;
+  GLint uView_ = -1, uTex_ = -1, uTexA_ = -1;
   std::vector<float> v_;
-  int curTex_ = 0, quads_ = 0;
+  int curTex_ = 0, curA8_ = 0, quads_ = 0;
   static const int kMaxQuads = 4096;
   void flush();
   void applyScissor();

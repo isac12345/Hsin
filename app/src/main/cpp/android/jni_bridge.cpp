@@ -4,6 +4,8 @@
 #include <android/asset_manager.h>
 #include <android/asset_manager_jni.h>
 #include <android/log.h>
+#include <algorithm>
+#include <chrono>
 #include <memory>
 #include <string>
 #include <vector>
@@ -64,10 +66,35 @@ JNI(void, surfaceChanged)(JNIEnv*, jobject, jint w, jint h) {
   g->w = w; g->h = h;
 }
 
+// Performance log for testing on the phone: `logcat -s HSINPERF`. One line per ~90 consecutive animating frames
+// (scrolling, tab sweep, tweens): real fps from the display clock, CPU ms spent building+submitting the frame, draw calls.
+struct Perf {
+  std::vector<float> cpu;
+  long long lastNs = 0; int lastWant = 0; double sumDt = 0; int n = 0; int worstDtMs = 0; int calls = 0;
+} perf;
+
 JNI(jint, drawFrame)(JNIEnv*, jobject, jlong nanos) {
   if (!g || g->w <= 0 || g->h <= 0) return 0;
+  auto t0 = std::chrono::steady_clock::now();
   g->app->frame((double)nanos * 1e-9, g->w, g->h);
-  return g->app->wantFrame();
+  float ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
+  int want = g->app->wantFrame();
+  if (perf.lastWant == 2 && perf.lastNs > 0) {   // only count frames that follow an animating frame
+    double dt = (double)(nanos - perf.lastNs) * 1e-6;
+    if (dt > 0 && dt < 200) {
+      perf.sumDt += dt; perf.n++; perf.cpu.push_back(ms); perf.calls += g->gl.drawCalls;
+      perf.worstDtMs = std::max(perf.worstDtMs, (int)dt);
+    }
+  }
+  if (perf.n >= 90 || (want != 2 && perf.n >= 20)) {
+    std::sort(perf.cpu.begin(), perf.cpu.end());
+    float avg = 0; for (float v : perf.cpu) avg += v; avg /= perf.cpu.size();
+    __android_log_print(ANDROID_LOG_INFO, "HSINPERF", "tab=%d frames=%d fps=%.1f worst_gap=%dms cpu_avg=%.2fms cpu_p95=%.2fms cpu_max=%.2fms draws/frame=%d",
+                        g->app->tab, perf.n, 1000.0 * perf.n / perf.sumDt, perf.worstDtMs, avg, perf.cpu[perf.cpu.size() * 95 / 100], perf.cpu.back(), perf.calls / perf.n);
+    perf.cpu.clear(); perf.sumDt = 0; perf.n = 0; perf.worstDtMs = 0; perf.calls = 0;
+  }
+  perf.lastNs = nanos; perf.lastWant = want;
+  return want;
 }
 
 JNI(void, touch)(JNIEnv*, jobject, jint type, jfloat x, jfloat y, jlong nanos) {
@@ -79,6 +106,17 @@ JNI(void, setImage)(JNIEnv* env, jobject, jint slot, jint w, jint h, jobject buf
   void* p = env->GetDirectBufferAddress(buf);
   if (!p) return;
   g->app->setImage(slot, w, h, (const uint8_t*)p);
+}
+
+JNI(void, setGameIcon)(JNIEnv* env, jobject, jstring pkg, jint w, jint h, jobject buf) {
+  if (!g || !buf || !pkg) return;
+  void* p = env->GetDirectBufferAddress(buf);
+  if (!p) return;
+  const char* c = env->GetStringUTFChars(pkg, nullptr);
+  if (!c) return;
+  std::string k(c);
+  env->ReleaseStringUTFChars(pkg, c);
+  g->app->setGameIcon(k, w, h, (const uint8_t*)p);
 }
 
 JNI(void, push)(JNIEnv* env, jobject, jbyteArray text) {

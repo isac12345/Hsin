@@ -31,8 +31,6 @@ class OverdriveTileService : TileService() {
             }
             if (s.ovd) {
                 Hsin.ovdStop()
-            } else if (s.gamePkg.isEmpty()) {
-                Toast.makeText(applicationContext, trn("Buka game terdaftar dulu, Puncak hanya untuk game"), Toast.LENGTH_LONG).show()
             } else {
                 val r = Hsin.ovdStart()
                 if (!r.ok) {

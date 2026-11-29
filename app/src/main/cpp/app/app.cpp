@@ -18,6 +18,14 @@ void App::setImage(int slot, int w, int h, const uint8_t* rgba) {
   img_[slot].w = w; img_[slot].h = h;
 }
 
+void App::setGameIcon(const std::string& pkg, int w, int h, const uint8_t* rgba) {
+  if (pkg.empty() || w <= 0 || h <= 0 || w > 512 || h > 512) return;
+  Img& im = icons_[pkg];
+  if (im.tex) cv_->texDestroy(im.tex);
+  im.tex = cv_->texCreate(w, h, TEX_RGBA, rgba);
+  im.w = w; im.h = h;
+}
+
 void App::applyTheme() {
   std::string t = m.str("pref.theme", "system");
   bool dark = t == "dark" || (t != "light" && sysDark_);
@@ -64,7 +72,7 @@ void App::frame(double t, int pw, int ph) {
   ui.frameBegin(t);
   frameNo_++;
   fn_->frameStart();
-  if (!grainTex_) grainTex_ = makeGrainTile(*cv_, 128);
+  if (!grainTex_) grainTex_ = makeGrainTile(*cv_, 256);
   if (tab == 0) { std::string md = m.str("mode", "hsin"); if (md != prevMode_) { prevMode_ = md; } }
 
   bool sweeping = ui.now - sweepT0_ < .54;
@@ -95,7 +103,8 @@ void App::frame(double t, int pw, int ph) {
 // ------------------------------------------------------------------ chrome
 void App::drawBg(int slot, Rect a) {
   Img& im = img_[slot];
-  cv_->rrect(a.x, a.y, a.w, a.h, 0, ui.th.paper);
+  // the picture is opaque and covers the area, so the paper fill underneath is only needed when it is dimmed (dark) or missing
+  if (!im.tex || ui.th.dark) cv_->rrect(a.x, a.y, a.w, a.h, 0, ui.th.paper);
   if (im.tex) {
     float dx = 0, dy = 0;
     if (animOn()) { dx = std::sin((float)ui.now / 9.f * 6.2832f) * 9.f; dy = std::cos((float)ui.now / 11.f * 6.2832f) * 5.f; }
@@ -109,7 +118,7 @@ void App::drawBg(int slot, Rect a) {
     cv_->popClip();
   }
   cv_->rrect(a.x, a.y, a.w, a.h, 0, ui.th.veil);
-  grain(*cv_, grainTex_, 128, a, ui.th.ink.withA(ui.th.dark ? .05f : .03f));
+  grain(*cv_, grainTex_, 256, a, ui.th.ink.withA(ui.th.dark ? .05f : .03f));
 }
 
 void App::drawRail() {

@@ -191,7 +191,7 @@ object Hsin {
         ctl("game scan", 90_000L).out.lines().map { it.trim() }.filter { PKG_RE.matches(it) }
 
     suspend fun gameScanAdd(): String =
-        ctl("game scan add", 300_000L).out.lines().lastOrNull { it.isNotBlank() }.orEmpty()
+        ctl("game scan add adapt 30,60", 300_000L).out.lines().lastOrNull { it.isNotBlank() }.orEmpty()
 
     suspend fun bugreport(): String? {
         val r = ctl("bugreport", 120_000L)

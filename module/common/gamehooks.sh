@@ -187,8 +187,8 @@ gh_opt_set() {
             case "$3" in off|default|on) ;; *) echo "ERROR: preload = off|on"; return 1 ;; esac ;;
         cpu)
             # batas frekuensi CPU maksimum per game, dalam persen urutan frekuensi (30-99); off = tanpa batas
-            case "$3" in off|default) ;; ''|*[!0-9]*) echo "ERROR: cpu = off atau 30 sampai 99"; return 1 ;;
-                *) [ "$3" -ge 30 ] && [ "$3" -le 99 ] || { echo "ERROR: cpu = off atau 30 sampai 99"; return 1; } ;; esac ;;
+            case "$3" in off|default) ;; ''|*[!0-9]*) echo "ERROR: cpu = off atau 20 sampai 100"; return 1 ;;
+                *) [ "$3" -ge 20 ] && [ "$3" -le 100 ] || { echo "ERROR: cpu = off atau 20 sampai 100"; return 1; } ;; esac ;;
         PRESET)
             case "$3" in grafik|stabil|performa|auto|default) ;; *) echo "ERROR: PRESET = grafik|stabil|performa|auto|default"; return 1 ;; esac ;;
         AUTO)
@@ -200,6 +200,7 @@ gh_opt_set() {
     _gos_rm=0
     [ "$3" = "default" ] && _gos_rm=1
     case "$2" in gamemode|downscale|fps|preload|OVD|cpu) [ "$3" = off ] && _gos_rm=1 ;; esac
+    [ "$2" = cpu ] && [ "$3" = 100 ] && _gos_rm=1   # 100% = tanpa batas
     [ "$_gos_rm" = 1 ] || printf '%s:%s=%s\n' "$1" "$2" "$3" >> "$GH_OPTS.tmp.$$"
     mv -f "$GH_OPTS.tmp.$$" "$GH_OPTS" && echo "OK: $1 $2=$3"
 }
@@ -854,7 +855,7 @@ _gh_idle_off() {
 _gh_cpu_on() {
     _gcp=$(_gh_opt "$1" cpu)
     case "$_gcp" in ''|*[!0-9]*) return 0 ;; esac
-    [ "$_gcp" -ge 30 ] && [ "$_gcp" -le 99 ] || return 0
+    [ "$_gcp" -ge 20 ] && [ "$_gcp" -le 99 ] || return 0
     [ -f "$GH_CPU_PREV" ] && return 0
     : > "$GH_CPU_PREV.tmp" 2>/dev/null || return 0
     for _gcpp in /sys/devices/system/cpu/cpufreq/policy*; do

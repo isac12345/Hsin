@@ -99,6 +99,18 @@ float App::drawFeature(const void* fp, float x, float y, float w, bool draw, boo
       h = std::max(h, 46.f);
     } else if (f.kind == FK_CHIPS) {
       Opts o; for (auto& op : f.opts) o.push_back({op.v, optLabel(m, f, op)});
+      if (std::string(f.id) == "refresh") {  // the phone's real refresh rates (from the module), not a fixed list
+        std::string rl = m.str("refresh.list", "");
+        if (!rl.empty()) {
+          o.clear(); o.push_back({"off", L(m, "Otomatis", "Auto")});
+          size_t p = 0;
+          while (p < rl.size()) {
+            size_t q = rl.find(',', p); if (q == std::string::npos) q = rl.size();
+            std::string t = rl.substr(p, q - p); p = q + 1;
+            int v = std::atoi(t.c_str()); if (v >= 30 && v <= 240) o.push_back({t, t + " Hz"});
+          }
+        }
+      }
       float ch = 0;
       int k = chipRow(ui, id, x, y + h, w, o, cur, &ch, true, nullptr, 28, 12.5f, d);
       if (d && k >= 0) featSet(f.id, o[k].first, "");

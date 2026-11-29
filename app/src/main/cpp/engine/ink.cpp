@@ -7,7 +7,7 @@ static const float PI = 3.14159265f;
 
 void roughBox(Canvas& cv, Rect r, uint32_t seed, float w, Col c, bool dashed, float amp) {
   if (r.w < 4 || r.h < 4) return;
-  const float step = 26.f;
+  const float step = 48.f;   // longer segments: half the line primitives, same hand-drawn look
   int nx = std::max(1, (int)std::lround(r.w / step)), ny = std::max(1, (int)std::lround(r.h / step));
   std::vector<std::pair<float, float>> pts;
   pts.reserve((nx + ny) * 2 + 1);
@@ -31,7 +31,8 @@ void roughBox(Canvas& cv, Rect r, uint32_t seed, float w, Col c, bool dashed, fl
 
 void brush(Canvas& cv, float x0, float y0, float x1, float y1, float w, Col c, uint32_t seed) {
   float len = std::hypot(x1 - x0, y1 - y0);
-  int n = std::max(2, (int)(len / 9.f));
+  // segment length grows with the brush width: a wide stroke built from 9-px pieces overlapped itself ~7 times
+  int n = std::max(2, (int)(len / std::max(12.f, w * .9f)));
   float px = x0, py = y0;
   for (int i = 1; i <= n; i++) {
     float t = (float)i / n;
@@ -44,7 +45,7 @@ void brush(Canvas& cv, float x0, float y0, float x1, float y1, float w, Col c, u
 }
 
 void enso(Canvas& cv, float cx, float cy, float r, float w, Col c, float from, float to, uint32_t seed) {
-  int n = std::max(8, (int)((to - from) * 56));
+  int n = std::max(8, (int)((to - from) * 40));
   float px = 0, py = 0;
   for (int i = 0; i <= n; i++) {
     float t = from + (to - from) * i / n;
@@ -117,9 +118,9 @@ void icon(Canvas& cv, Icon id, float X, float Y, float size, Col c, float sw) {
       break;
     }
     case IC_PLAY: {
-      for (float y = 5; y <= 19; y += .7f) {
+      for (float y = 5.4f; y <= 18.7f; y += 1.5f) {   // filled triangle from a few thick scanlines
         float t = std::fabs(y - 12) / 7.f, x1 = 19 - 11 * t;
-        cv.line(X + 8 * k, Y + y * k, X + x1 * k, Y + y * k, 1.1f * k, c);
+        cv.line(X + 8 * k, Y + y * k, X + x1 * k, Y + y * k, 1.9f * k, c);
       }
       break;
     }

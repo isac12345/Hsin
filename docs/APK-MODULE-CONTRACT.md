@@ -5,7 +5,7 @@ Status: draft for the module agent. The v6 APK (C++ UI, `release/v6-beta`) calls
 module yet; the APK already calls it and shows the matching control greyed out
 ("Tidak tersedia di HP atau modul ini") until the module reports the capability.
 
-APK v6 (UI C++) memanggil modul hanya lewat `hsinctl`, sama seperti v5. Butir bertanda **NEW** belum ada di modul.
+APK v6 (UI C++) memanggil modul hanya lewat `hsinctl`, sama seperti v5. Butir bertanda **NEW** ditambahkan di modul bersamaan dengan APK v6.0-beta (CAPS_VER=3).
 Kontrol-nya otomatis abu-abu sampai modul melaporkan kemampuannya.
 
 ## 1. Capabilities / Kemampuan
@@ -43,8 +43,7 @@ and `restore`. A value written by a game profile must not overwrite the user's c
 
 ## 3. Per-game options / Opsi per game
 
-- `gamefx set <pkg> cpu <20..100>` and `gamefx get <pkg>` returning `cpu=<n>` (percent of max CPU
-  frequency while that game runs). **NEW**. The APK only shows this control in Suhsin mode and when `HAS_CPUCAP=1`.
+- `gamefx set <pkg> cpu <20..100>` and `gamefx get <pkg>` returning `cpu=<n>` (percent of the CPU frequency steps, by rank, while that game runs; 100 or off = no limit; applied at game start, restored at game end, respected by Suhsin floors). **NEW**. The APK only shows this control in Suhsin mode and when `HAS_CPUCAP=1`.
 - `game add <pkg> <fps-list> adapt|performance` sets the per-game mode: `adapt` = Hsin (automatic),
   `performance` = Suhsin (manual limits, Overdrive while the game runs). exists.
 - `gamefx set <pkg> downscale <off|0.xx>`, `gamefps set <pkg> <10..240|off>`,
@@ -54,5 +53,8 @@ and `restore`. A value written by a game profile must not overwrite the user's c
 ## 4. Unchanged / Tidak berubah
 
 `profile`, `ovd start|stop`, `status`, `conf`, `flags`, `games`, `sessions`, `freeze`, `charge`, `trim`,
-`mglru`, `framepacing`, `rec`, `logexport`, `tweak list/set/unset/reset`. The floating panel is untouched
-in this phase.
+`mglru`, `framepacing`, `rec`, `logexport`, `tweak list/set/unset/reset`. In v6.0-beta the floating panel and orb are restyled (ink, black and white, names only); their commands are unchanged.
+Suhsin (`ovd start`) no longer needs a running game: it runs with the pseudo-game `_all` and stays on until stopped.
+`tweak set perf_trip 1` is accepted as +10 C (stored as 10000 m°C); `tweak list` reports `perf_trip_offset=<m°C>` and `tools_led=<off|red|green|blue>`.
+`profile adapt|puncak` is recorded in `active_profile` so the monitor does not revert it.
+`game scan add` defaults to `adapt`.

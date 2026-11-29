@@ -12,6 +12,7 @@ struct GameInfo {
   std::string pkg, label, mode = "hsin", render = "default";
   int fps = 60, res = 100, cpu = 100;
   bool dex = false;
+  std::vector<int> fpsOpts;  // at most 5 limits for this game, 0 = free; refreshed after each play session
 };
 struct AppEntry { std::string pkg, label; };
 struct HistEntry { std::string name; int avg = 0, low = 0, jank = 0, temp = 0; std::string dur; };

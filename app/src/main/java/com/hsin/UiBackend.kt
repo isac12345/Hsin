@@ -2,6 +2,8 @@ package com.hsin
 
 import android.app.ActivityManager
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
@@ -36,6 +38,7 @@ class UiBackend(private val act: ComponentActivity, private val vm: AppViewModel
     fun start() {
         if (running) return
         running = true
+        vm.prefs.recEngine = 1  // v6: satu mesin rekam, pengaturan Rekam di Setting selalu berlaku
         scope.launch {
             vm.ensureApps()
             reloadSlow()
@@ -78,7 +81,7 @@ class UiBackend(private val act: ComponentActivity, private val vm: AppViewModel
             "memclean" -> if (vm.confStr("MEMCLEAN", "1") == "1") "1" else "0"
             "bigidle" -> tw["perf_cpuidle"]?.let { if (it == "1") "1" else "0" }
             "turbo" -> tw["perf_turbo"]?.let { if (it == "1") "1" else "0" }
-            "ttrip" -> tw["perf_trip"]?.let { if (it == "1") "1" else "0" }
+            "ttrip" -> if (tw["perf_trip_offset"] != null) (if ((tw["perf_trip_offset"]?.toIntOrNull() ?: 0) > 0) "1" else "0") else tw["perf_trip"]?.let { if (it != "0" && it.isNotEmpty()) "1" else "0" }
             "bypass" -> tw["tools_bypass"]?.let { if (it == "1") "1" else "0" }
             "dac" -> tw["tools_dac"]
             "led" -> tw["tools_led"]
@@ -153,8 +156,29 @@ class UiBackend(private val act: ComponentActivity, private val vm: AppViewModel
         val res = if (ds == null || ds >= 0.995) 100 else Math.round(ds * 100).toInt()
         val cpu = o["cpu"]?.toIntOrNull() ?: 100
         val render = pair?.second ?: "default"
-        val mode = if (g.profile == "performance") "suhsin" else "hsin"
-        "${g.pkg}|${vm.label(g.pkg).replace('|', ' ')}|$mode|$fps|$res|$cpu|$render|0"
+        val mode = if (g.profile == "performance" || g.profile == "puncak") "suhsin" else "hsin"
+        "${g.pkg}|${vm.label(g.pkg).replace('|', ' ')}|$mode|$fps|$res|$cpu|$render|0|${fpsOptions(g.pkg, if (fpsV == "off" || fpsV == null) 0 else fps)}"
+    }
+
+    /**
+     * Daftar batas FPS per game, paling banyak 5 (4 angka + Bebas). Mengikuti refresh rate asli layar
+     * dan hasil main terakhir game ini, jadi ikut berubah setiap selesai sesi.
+     */
+    private fun fpsOptions(pkg: String, cur: Int): String {
+        val maxHz = (vm.refreshRates.maxOrNull() ?: 60).coerceIn(30, 240)
+        val std = listOf(30, 45, 60, 72, 90, 120, 144).filter { it <= maxHz }
+        val pool = (std + vm.refreshRates.filter { it in 30..maxHz }).distinct()
+        val avg = vm.prefs.fpsSessions.filter { it.pkg == pkg && it.avg > 0 }.maxByOrNull { it.epoch }?.avg ?: 0
+        val nums = LinkedHashSet<Int>()
+        if (cur in 10..240) nums.add(cur)  // pilihan sekarang selalu tampil
+        val order = ArrayList<Int>()
+        if (avg > 0) pool.minByOrNull { Math.abs(it - avg) }?.let { order.add(it) }
+        if (60 <= maxHz) order.add(60)
+        order.add(30)
+        order.add(maxHz)
+        order.addAll(pool.sortedBy { Math.abs(it - (if (avg > 0) avg else 60)) })
+        for (v in order) { if (nums.size >= 4) break; nums.add(v) }
+        return (nums.sorted().map { it.toString() } + "off").joinToString(",")
     }
 
     private fun pushState() {
@@ -176,6 +200,7 @@ class UiBackend(private val act: ComponentActivity, private val vm: AppViewModel
         sb.put("lastgame.pkg", lg)
         sb.put("lastgame.label", if (lg.isEmpty()) "" else vm.label(lg))
         sb.put("dev.line", devLine())
+        if (vm.refreshRates.isNotEmpty()) sb.put("refresh.list", vm.refreshRates.filter { it in 30..240 }.sorted().joinToString(","))
         sb.put("module.state", moduleState())
         sb.put("ver", try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName.orEmpty().replace('-', ' ') } catch (_: Exception) { "6.0 beta" })
         for (id in featIds) feature(id)?.let { sb.put("f.$id", it) }
@@ -221,7 +246,30 @@ class UiBackend(private val act: ComponentActivity, private val vm: AppViewModel
         reloadVids()
     }
 
+    private val iconOk = HashSet<String>()
+
+    /** Ikon asli tiap game yang terpasang. Yang belum terpasang dilewati: kartu memakai huruf tinta. */
+    private suspend fun loadIcons() {
+        val todo = vm.games.map { it.pkg }.filter { it !in iconOk }
+        if (todo.isEmpty()) return
+        for (pkg in todo) {
+            val bmp = withContext(Dispatchers.Default) {
+                try {
+                    val d = ctx.packageManager.getApplicationIcon(pkg)
+                    val sz = 96
+                    val b = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+                    d.setBounds(0, 0, sz, sz)
+                    d.draw(Canvas(b))
+                    b
+                } catch (_: Throwable) { null }
+            } ?: continue
+            iconOk.add(pkg)
+            view.setGameIcon(pkg, bmp)
+        }
+    }
+
     private suspend fun reloadFx(force: Boolean) {
+        loadIcons()
         val key = vm.games.joinToString(",") { it.pkg + ":" + it.profile }
         if (!force && key == fxKey) return
         fxKey = key

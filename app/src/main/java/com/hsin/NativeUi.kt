@@ -22,6 +22,7 @@ object Native {
     external fun drawFrame(nanos: Long): Int
     external fun touch(type: Int, x: Float, y: Float, nanos: Long)
     external fun setImage(slot: Int, w: Int, h: Int, buf: ByteBuffer)
+    external fun setGameIcon(pkg: String, w: Int, h: Int, buf: ByteBuffer)
     external fun push(text: ByteArray)
     external fun pollCmds(): ByteArray
     external fun setInsets(l: Float, t: Float, r: Float, b: Float)
@@ -35,6 +36,8 @@ class GlView(ctx: Context, private val onCommands: (String) -> Unit) : GLSurface
     private class Img(val slot: Int, val w: Int, val h: Int, val buf: ByteBuffer)
 
     private val images = ArrayList<Img>()
+    private class Icon(val w: Int, val h: Int, val buf: ByteBuffer)
+    private val icons = HashMap<String, Icon>()
     private var surfaceReady = false
     @Volatile private var dark = false
 
@@ -79,6 +82,22 @@ class GlView(ctx: Context, private val onCommands: (String) -> Unit) : GLSurface
     private fun sendImages() {
         if (!surfaceReady) return
         synchronized(images) { for (i in images) Native.setImage(i.slot, i.w, i.h, i.buf) }
+    }
+
+    /** Ikon asli game terpasang untuk kartu Game. Disimpan supaya dikirim ulang bila permukaan GL dibuat ulang. */
+    fun setGameIcon(pkg: String, bmp: Bitmap) {
+        val buf = ByteBuffer.allocateDirect(bmp.width * bmp.height * 4).order(ByteOrder.nativeOrder())
+        bmp.copyPixelsToBuffer(buf)
+        buf.rewind()
+        val ic = Icon(bmp.width, bmp.height, buf)
+        synchronized(icons) { icons[pkg] = ic }
+        queueEvent { if (surfaceReady) Native.setGameIcon(pkg, ic.w, ic.h, ic.buf) }
+        requestRender()
+    }
+
+    private fun sendIcons() {
+        if (!surfaceReady) return
+        synchronized(icons) { for ((k, i) in icons) Native.setGameIcon(k, i.w, i.h, i.buf) }
     }
 
     fun setDarkMode(d: Boolean) {
@@ -131,6 +150,7 @@ class GlView(ctx: Context, private val onCommands: (String) -> Unit) : GLSurface
             surfaceReady = Native.surfaceCreated(context.assets)
             Native.setDark(dark)
             sendImages()
+            sendIcons()
         }
 
         override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) { Native.surfaceChanged(w, h) }

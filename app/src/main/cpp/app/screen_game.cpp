@@ -28,6 +28,16 @@ void App::gameArt(const GameInfo& g, Rect r, bool su) {
   }
   cv_->popClip();
   float cx = r.x + r.w * .5f, cy = r.y + r.h * .5f - 3;
+  auto ic = icons_.find(g.pkg);
+  if (ic != icons_.end() && ic->second.tex) {
+    // real icon of the installed game, framed like a seal on the ink wash
+    float d = 64;
+    Rect ir(cx - d * .5f, cy - d * .5f, d, d);
+    cv_->rrect(ir.x - 3, ir.y - 3, d + 6, d + 6, 15, fg);
+    cv_->quad(ic->second.tex, ir, Rect(0, 0, (float)ic->second.w, (float)ic->second.h), Col(1, 1, 1, 1), 12);
+    return;
+  }
+  // not installed (or no icon yet): the ink letter
   enso(*cv_, cx, cy, 27, 4.4f, fg, rnd(sd, 3) * .15f, .84f + rnd(sd, 4) * .1f, sd);
   ui.text(F_DISP, initialOf(g.label), cx, cy - 14, 26, fg, 1);
 }
@@ -199,7 +209,9 @@ void App::drawGameSheet(Rect s) {
     // row 1: FPS limit, resolution, CPU max
     lab(L(m, "Batas FPS", "FPS limit"), "", x0, y);
     sug(L(m, "Saran 60. Batas rendah = lebih dingin.", "Suggest 60. A lower limit runs cooler."), x0, y + 18);
-    Opts fo = {{"30", "30"}, {"45", "45"}, {"60", "60"}, {"90", "90"}, {"120", "120"}, {"off", L(m, "Bebas", "Free")}};
+    Opts fo;  // at most 5, chosen by the phone for this game
+    if (g->fpsOpts.empty()) fo = {{"30", "30"}, {"45", "45"}, {"60", "60"}, {"off", L(m, "Bebas", "Free")}};
+    else for (int v : g->fpsOpts) { if (v == 0) fo.push_back({"off", L(m, "Bebas", "Free")}); else fo.push_back({std::to_string(v), std::to_string(v)}); }
     float h1; std::string curF = g->fps >= 240 ? "off" : std::to_string(g->fps);
     int k = chipRow(ui, Ui::id("fpsLim"), x0, y + 38, c3, fo, curF, &h1);
     if (k >= 0) { g->fps = fo[k].first == "off" ? 240 : std::atoi(fo[k].first.c_str()); m.cmd("game.set", g->pkg, "fps", fo[k].first); }

@@ -116,7 +116,7 @@ class Prefs(ctx: Context) {
         set(v) { sp.edit().putInt("sound_vol", v.coerceIn(10, 100)).apply() }
     /** Mesin rekam layar: 0 cepat (root, tanpa suara), 1 suara (mic/internal, minta izin tiap rekam). */
     var recEngine: Int
-        get() = sp.getInt("rec_engine", 0).coerceIn(0, 1)
+        get() = sp.getInt("rec_engine", 1).coerceIn(0, 1)
         set(v) { sp.edit().putInt("rec_engine", v.coerceIn(0, 1)).apply() }
     var flStartThin: Boolean
         get() = sp.getBoolean("fl_start_thin", false)

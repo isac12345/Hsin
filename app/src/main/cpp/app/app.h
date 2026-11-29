@@ -5,6 +5,7 @@
 #include <memory>
 #include <functional>
 #include <cstring>
+#include <map>
 
 namespace hs {
 
@@ -20,9 +21,10 @@ class App {
   Ui ui;
 
   void setImage(int slot, int w, int h, const uint8_t* rgba);
+  void setGameIcon(const std::string& pkg, int w, int h, const uint8_t* rgba);  // real icon of an installed game
   void setInsets(float l, float t, float r, float b) { insL_ = l; insT_ = t; insR_ = r; insB_ = b; }  // physical px
   void setSystemDark(bool d) { sysDark_ = d; }
-  void glLost() { for (auto& i : img_) i.tex = 0; grainTex_ = 0; }  // GL context was recreated: textures are gone
+  void glLost() { for (auto& i : img_) i.tex = 0; for (auto& k : icons_) k.second.tex = 0; grainTex_ = 0; }  // GL context was recreated: textures are gone
   void frame(double t, int pw, int ph);
   void touch(int type, float x, float y, double t);  // physical px
   int wantFrame() const;                             // 0 idle, 1 ambient (30fps), 2 animating (60fps)
@@ -41,6 +43,7 @@ class App {
   Canvas* cv_;
   Fonts* fn_;
   Img img_[IMG_COUNT];
+  std::map<std::string, Img> icons_;  // per-game icons, by package; missing = ink letter fallback
   int grainTex_ = 0;
   float insL_ = 0, insT_ = 0, insR_ = 0, insB_ = 0, scale_ = 1;
   bool sysDark_ = false;
