@@ -165,9 +165,24 @@ class BubbleService : Service() {
                 Toast.makeText(this@BubbleService, "Sesi selesai ($mode): rata-rata ${st.avg} FPS, 1% terendah ${st.low1} FPS", Toast.LENGTH_LONG).show()
             }
         }
+        f.onThermal = { on ->
+            scope.launch {
+                val has = try { Hsin.tweakList()["HAS_THERMALOFF"] } catch (_: Exception) { null }
+                if (has == "0") {
+                    floating?.setThermal(false)
+                    Toast.makeText(this@BubbleService, "ℹ " + trn("HP ini tidak mendukung mematikan thermal"), Toast.LENGTH_LONG).show()
+                } else {
+                    val r = Hsin.tweakSet("thermal_off", if (on) "1" else "0")
+                    val now = try { Hsin.tweakList()["thermal_off"] == "1" } catch (_: Exception) { on && r.ok }
+                    floating?.setThermal(now)
+                    Toast.makeText(this@BubbleService, if (!r.ok) "ℹ " + trn("Gagal mengubah thermal") else if (now) "✓ " + trn("Thermal dimatikan, awasi suhu HP") else "✓ " + trn("Thermal dikembalikan"), Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
         f.onHidden = { floating?.detach() }
         floating = f
         scope.launch { try { f.setDnd(Hsin.flags()["GAME_DND_ON"] == true) } catch (_: Exception) { } }
+        scope.launch { try { f.setThermal(Hsin.tweakList()["thermal_off"] == "1") } catch (_: Exception) { } }
         rebuild()
         // status rekam mesin Suara: cek tiap detik supaya timer dan tombol floating ikut
         scope.launch {
@@ -232,6 +247,7 @@ class BubbleService : Service() {
                     recOn = s.rec || (prefs.recEngine == 1 && com.hsin.zrec.ZRec.mode() >= 2)
                     floating?.setOvd(effOvd(s.ovd), s.ovdLevel, s.hudPkg.isNotEmpty() || s.gamePkg.isNotEmpty())
                     floating?.setSession(s.gamePkg)
+                    floating?.setGameName(gameLabel(hudPkg.ifEmpty { prefs.lastGame }))
                     floating?.setProfileState(profile, recOn)
                     if (!orbAllowed()) {
                         floating?.detach()
@@ -368,6 +384,14 @@ class BubbleService : Service() {
     }
 
     // ---------- rekam ----------
+    private val labelCache = HashMap<String, String>()
+    private fun gameLabel(pkg: String): String {
+        if (pkg.isEmpty()) return ""
+        return labelCache.getOrPut(pkg) {
+            try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() } catch (_: Throwable) { pkg.substringAfterLast('.') }
+        }
+    }
+
     private fun toggleOvd(on: Boolean) {
         SoundFx.play(prefs, if (on) "boost" else "boostoff")
         pend(null, on)

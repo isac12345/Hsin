@@ -48,7 +48,7 @@ internal object InkAvatars {
     }
 
     /** idx: -1 tidak beradaptasi (pudar), 0..3 beban, 4 Suhsin. dashed: FPS rendah (cincin putus-putus). */
-    fun draw(ctx: Context, c: Canvas, cx: Float, cy: Float, r: Float, idx: Int, dashed: Boolean, hair: Float) {
+    fun draw(ctx: Context, c: Canvas, cx: Float, cy: Float, r: Float, idx: Int, dashed: Boolean, hair: Float, rings: Boolean = true) {
         p.reset(); p.isAntiAlias = true
         p.style = Paint.Style.FILL
         p.color = 0xFF0E0E0E.toInt()
@@ -80,11 +80,11 @@ internal object InkAvatars {
         }
         p.style = Paint.Style.STROKE
         p.color = BONE
-        p.strokeWidth = if (idx == 4) hair * 3.2f else hair * 2f
+        p.strokeWidth = if (idx == 4 && rings) hair * 3.2f else hair * 2f
         if (dashed) p.pathEffect = DashPathEffect(floatArrayOf(hair * 5f, hair * 4f), 0f)
         c.drawCircle(cx, cy, r - hair, p)
         p.pathEffect = null
-        if (idx == 4) {   // Suhsin: cincin kedua yang tipis
+        if (idx == 4 && rings) {   // Suhsin: cincin kedua yang tipis
             p.strokeWidth = hair
             c.drawCircle(cx, cy, r - hair * 6f, p)
         }
