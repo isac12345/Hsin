@@ -136,6 +136,14 @@ apply_tweak() {
                 return 0
             fi
             if [ "$before_rc" -eq 0 ] && [ "$after_val" = "$before_val" ]; then
+                case "$path" in
+                    */cpufreq/*/scaling_min_freq|*/cpufreq/*/scaling_max_freq)
+                        # Tulis diterima (echo sukses) tapi governor vendor menimpa lagi dengan
+                        # cepat: bukan kegagalan tulis. Catat WARN, tidak masuk FAILED_COUNT.
+                        APPLIED_COUNT=$((APPLIED_COUNT + 1))
+                        log_msg "WARN" "$category" "path=$path value=$value ditulis tapi ditimpa pihak lain (governor vendor), current=$after_val"
+                        return 0 ;;
+                esac
                 FAILED_COUNT=$((FAILED_COUNT + 1))
                 log_msg "FAILED" "$category" "path=$path value=$value (kernel menolak nilai, nilai tidak berubah)"
                 return 0
