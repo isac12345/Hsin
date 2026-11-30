@@ -1,5 +1,6 @@
 // Shared transform + clip stack for both backends.
 #pragma once
+#include <cmath>
 #include "gfx.h"
 
 namespace hs {
@@ -16,6 +17,8 @@ class CanvasBase : public Canvas {
   void pushT(float dx, float dy, float scale = 1.f) override {
     tstack_.push_back({ctx_, cty_, cs_});
     ctx_ += dx * cs_; cty_ += dy * cs_; cs_ *= scale;
+    // translation-only pushes land on whole device pixels: scrolled text and lines stop shimmering between frames
+    if (scale == 1.f) { ctx_ = std::round(ctx_); cty_ = std::round(cty_); }
   }
   void popT() override {
     if (tstack_.empty()) return;

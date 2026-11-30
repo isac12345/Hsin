@@ -52,6 +52,9 @@ void Ui::touch(int type, float x, float y, double t) {
 void Ui::frameBegin(double t) {
   dt = std::min(0.05, std::max(0.001, t - now));
   if (now == 0) dt = 0.016;
+  // draw callbacks arrive with a few ms of jitter even at a steady refresh; scroll/fling integrate with a lightly
+  // smoothed step so motion stays even (a real stall >30 ms is passed through unsmoothed)
+  dtS = (dt > 0.03 || dtS <= 0) ? dt : dtS + (dt - dtS) * 0.3;
   now = t; busy = false;
 }
 
@@ -72,7 +75,9 @@ bool Ui::pressing(uint32_t, Rect local) {
 bool Ui::clicked(uint32_t, Rect local) {
   if (blockInput || !justUp || cancelled || claim || capture) return false;
   Rect h = hitRect(local);
-  return h.has(dx, dy) && h.has(ux, uy);
+  bool ok = h.has(dx, dy) && h.has(ux, uy);
+  if (ok) ping("tap", 1);
+  return ok;
 }
 
 std::string Ui::fit(int font, const std::string& s, float size, float maxW) {
@@ -123,7 +128,7 @@ bool Ui::chip(uint32_t id, Rect r, const std::string& label, bool on, float size
 bool Ui::toggle(uint32_t id, Rect r, bool* v, bool danger) {
   Rect hit(r.x - 8, r.y - 9, r.w + 16, r.h + 18);
   bool ck = clicked(id, hit);
-  if (ck) *v = !*v;
+  if (ck) { *v = !*v; ping(*v ? "on" : "off", 2); }
   Tw& t = tw(id, *v ? 1.f : 0.f);
   if (ck || (t.b > .5f) != *v) t.to(*v ? 1.f : 0.f, now, 150);
   if (t.running(now)) busy = true;
@@ -180,11 +185,11 @@ void Ui::scrollBegin(uint32_t id, Scroll& s, Rect view, bool horiz) {
   if (claim == id && justUp) {
     s.drag = false;
     float v = horiz ? velx : vely;
-    s.vel = (upT - lastMoveT < 0.09) ? -v : 0;
+    s.vel = (upT - lastMoveT < 0.09) ? -std::max(-5200.f, std::min(5200.f, v)) : 0;
   }
   if (!down && !justUp) s.drag = false;
   if (!s.drag && std::fabs(s.vel) > 8.f) {
-    s.off += s.vel * (float)dt; s.vel *= std::exp(-4.2f * (float)dt); busy = true;
+    s.off += s.vel * (float)dtS; s.vel *= std::exp(-3.3f * (float)dtS); busy = true;
   } else if (!s.drag) s.vel = 0;
   if (s.off < 0) { s.off = 0; s.vel = 0; }
   if (s.off > s.max) { s.off = s.max; s.vel = 0; }

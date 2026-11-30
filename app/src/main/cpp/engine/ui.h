@@ -56,9 +56,12 @@ struct Ui {
   Canvas* cv = nullptr;
   Fonts* fn = nullptr;
   Theme th = Theme::light();
-  double now = 0, dt = 0.016;
+  double now = 0, dt = 0.016, dtS = 0.016;
   bool busy = false;  // some animation still running -> render next frame
   bool blockInput = false;  // true while drawing layers under a modal
+  // sound request for this frame (highest priority wins); App turns it into one "snd" command
+  int sndPrio = 0; const char* sndKind = "";
+  void ping(const char* kind, int prio) { if (prio > sndPrio) { sndPrio = prio; sndKind = kind; } }
 
   // ---- pointer (stage coords) ----
   bool down = false, justDown = false, justUp = false, cancelled = false;

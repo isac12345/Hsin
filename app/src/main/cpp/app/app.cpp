@@ -35,7 +35,7 @@ void App::applyTheme() {
 int App::wantFrame() const { return wantAnim_ ? 2 : (wantAmbient_ ? 1 : 0); }
 
 bool App::back() {
-  if (launch_.on) return true;
+  if (launch_.on || intro_.on) return true;
   if (sheetKind_ != SH_NONE && !sheetClosing_) { closeSheet(); return true; }
   return false;
 }
@@ -50,6 +50,7 @@ void App::gotoTab(int t, int sub) {
   if (sheetKind_ != SH_NONE) closeSheet();
   if (!animOn()) { tab = t; return; }
   tabTarget_ = t; sweepT0_ = ui.now; sweepSwapped_ = false;
+  ui.ping("tab", 3);
 }
 
 void App::gotoSub(int s) {
@@ -77,7 +78,7 @@ void App::frame(double t, int pw, int ph) {
 
   bool sweeping = ui.now - sweepT0_ < .54;
   if (!sweepSwapped_ && ui.now - sweepT0_ >= .27) { tab = tabTarget_; sweepSwapped_ = true; }
-  bool modal = sheetKind_ != SH_NONE || launch_.on;
+  bool modal = sheetKind_ != SH_NONE || launch_.on || intro_.on;
   ui.blockInput = modal || sweeping;
 
   cv_->pushClip(Rect(L0, 0, SW - L0, SH));
@@ -94,6 +95,9 @@ void App::frame(double t, int pw, int ph) {
   drawSheet();
   drawLaunch();
   drawToast();
+  drawIntro();
+  if (ui.sndPrio && m.flag("pref.sound", true)) m.cmd("snd", ui.sndKind);
+  ui.sndPrio = 0;
   ui.frameEnd();
   cv_->end();
   wantAnim_ = ui.busy;
@@ -162,6 +166,7 @@ void App::drawHeader(const char* title, float* outW) {
   if (img_[slot].tex) cv_->quad(img_[slot].tex, Rect(ax, ay, d, d), Rect(0, 0, (float)img_[slot].w, (float)img_[slot].h), Col(1, 1, 1, 1), d * .5f);
   cv_->rrect(ax - 4, ay - 4, d + 8, d + 8, (d + 8) * .5f, ui.th.ink, 2.2f);
   enso(*cv_, ax + d * .5f, ay + d * .5f, d * .5f + 7, 2.2f, ui.th.ink.withA(.8f), 0.02f, .82f, 9);
+  if (ui.clicked(Ui::id("avatarTap"), Rect(ax - 6, ay - 6, d + 12, d + 12)) && tab != 0) gotoTab(0);
   int fps = m.num("fps", 0);
   if (fps > 0) {
     std::string fs = std::to_string(fps) + " FPS";
@@ -240,6 +245,7 @@ void App::drawMode() {
       modeWashX_[i] = ui.ux; modeWashY_[i] = ui.uy;
       m.set("mode", i == 1 ? "suhsin" : "hsin");
       m.cmd("mode", i == 1 ? "suhsin" : "hsin");
+      ui.ping(i == 1 ? "suhsin" : "hsin", 5);
     }
   }
   // thermal switch lives on Suhsin card (drawn on top so taps do not select the card)
@@ -306,6 +312,7 @@ void App::drawMode() {
 
 // ------------------------------------------------------------------ launch overlay
 void App::startLaunch(const GameInfo& g, float cx, float cy) {
+  ui.ping("launch", 6);
   launch_ = Launch(); launch_.on = true; launch_.t0 = ui.now; launch_.cx = cx; launch_.cy = cy; launch_.name = g.label; launch_.pkg = g.pkg;
   if (!animOn()) { m.cmd("game.launch", g.pkg); launch_.sent = true; launch_.on = false; }
 }
@@ -331,6 +338,37 @@ void App::drawLaunch() {
     cv_->setAlpha(1);
   }
   if (e > 2.7) launch_.on = false;
+}
+
+void App::drawIntro() {
+  if (!intro_.started) {
+    intro_.started = true;
+    if (!animOn() || !m.flag("pref.intro", true)) return;
+    intro_.on = true; intro_.t0 = ui.now;
+    ui.ping("splash", 9);
+  }
+  if (!intro_.on) return;
+  double e = ui.now - intro_.t0;
+  ui.busy = true;
+  float out = e > 1.05 ? (float)std::min(1.0, (e - 1.05) / .45) : 0.f;
+  Rect st(0, 0, SW, SH);
+  cv_->setAlpha(1.f - out);
+  cv_->rrect(0, 0, SW, SH, 0, kDeep);
+  float cx = SW * .5f, cy = SH * .5f - 12;
+  float prog = easeOut(std::min(1.f, (float)(e - .05) / .75f));
+  enso(*cv_, cx, cy, 38, 6.f, kBone, 0.f, .02f + .9f * prog, 21);
+  if (e > .6) {
+    float q = easeOut(std::min(1.f, (float)(e - .6) / .25f));
+    float s = 9.f * (.4f + .6f * q);
+    cv_->rrect(cx - s * .5f, cy - s * .5f, s, s, s * .5f, kBone.withA(q));
+  }
+  if (e > .4) {
+    float q = easeOut(std::min(1.f, (float)(e - .4) / .4f));
+    cv_->setAlpha((1.f - out) * q);
+    ui.text(F_DISP, "HSIN", cx, cy + 62 - 6 * (1.f - q), 30, kBone, 1, 5.f);
+  }
+  cv_->setAlpha(1.f);
+  if (e > 1.5) intro_.on = false;
 }
 
 }  // namespace hs

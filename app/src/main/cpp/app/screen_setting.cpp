@@ -429,10 +429,14 @@ float App::pageUmum(float x, float y, float w) {
              {{"system", L(m, "Sistem", "System")}, {"light", L(m, "Terang", "Light")}, {"dark", L(m, "Gelap", "Dark")}}, m.str("pref.theme", "system"), "theme", false);
     swRow("anim", "Animasi HSIN", "HSIN animation", "Gerak tinta dan peralihan. Mati = lebih hemat baterai dan lebih ringan di HP lemah.", "Ink motion and transitions. Off = saves battery and is lighter on weak phones.", "anim", true);
     swRow("vib", "Getar", "Vibration", "Getar ringan saat mengganti mode.", "A light buzz when you change mode.", "vib", true);
+    swRow("snd", "Suara", "Sound", "Ketukan bambu, sapuan kuas, dan lonceng kecil saat memakai app. Ringan, tanpa file suara.", "Bamboo taps, brush strokes and a small bell while you use the app. Light, no sound files.", "sound", true);
+    if (m.flag("pref.sound", true))
+      chipsRow("svol", "Volume suara", "Sound volume", "Seberapa keras suara app dan floating.", "How loud the app and floating sounds are.",
+               {{"40", L(m, "Pelan", "Soft")}, {"70", L(m, "Sedang", "Medium")}, {"100", L(m, "Keras", "Loud")}}, m.str("pref.svol", "70"), "svol", false);
     {
       std::string name = m.lang ? "Orb size" : "Ukuran orb", desc = m.lang ? "Size of the floating orb over the screen." : "Ukuran bulatan melayang di atas layar.";
       float hh = rowHead(*this, ui, m, name, nullptr, false, desc, gx, gy + h, gw, 0, true, false, [&](const std::string& s, float xx, float yy, float ww, float sz, Col c, int fo, bool d) { return para(s, xx, yy, ww, sz, c, fo, d); });
-      float v = (float)m.num("pref.orb", 84);
+      float v = (float)m.num("pref.orb", 68);
       ui.text(F_BOLD, std::to_string((int)v) + " px", gx + gw, gy + h + 9, 13, ui.th.ink, 2);
       if (ui.slider(Ui::id("orbSz"), Rect(gx + 4, gy + h + hh + 4, std::min(gw - 70, 330.f), 14), &v, 60, 120, 4)) { m.set("pref.orb", std::to_string((int)v)); sliderDirty_ = "orb"; }
       if (!ui.down && sliderDirty_ == "orb") { sliderDirty_.clear(); m.cmd("pref", "orb", std::to_string((int)v)); }

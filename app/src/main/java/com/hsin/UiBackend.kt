@@ -188,7 +188,9 @@ class UiBackend(private val act: ComponentActivity, private val vm: AppViewModel
         sb.put("pref.theme", vm.prefs.sp.getString("v6_theme", "system") ?: "system")
         sb.put("pref.anim", if (UiState.animLevel == 1) "1" else "0")
         sb.put("pref.vib", if (UiState.haptics) "1" else "0")
-        sb.put("pref.orb", vm.prefs.flOrbSize.let { if (it in 60..120) it else 84 }.toString())
+        sb.put("pref.sound", if (vm.prefs.soundOn) "1" else "0")
+        sb.put("pref.svol", vm.prefs.soundVol.let { if (it <= 55) 40 else if (it <= 85) 70 else 100 }.toString())
+        sb.put("pref.orb", vm.prefs.flOrbSize.toString())
         sb.put("mode", if (s.ovd) "suhsin" else "hsin")
         val parts = s.adaptNow.split('|')
         sb.put("beban", (parts.getOrNull(1)?.toIntOrNull() ?: 1).coerceIn(0, 3).toString())
@@ -256,9 +258,12 @@ class UiBackend(private val act: ComponentActivity, private val vm: AppViewModel
             val bmp = withContext(Dispatchers.Default) {
                 try {
                     val d = ctx.packageManager.getApplicationIcon(pkg)
-                    val sz = 96
+                    val sz = 144
                     val b = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
-                    d.setBounds(0, 0, sz, sz)
+                    // Ikon adaptif digambar di kanvas 108dp dengan area terlihat 72dp di tengah. Kalau digambar apa adanya, gambar
+                    // tampak kecil dengan pinggiran kosong; perluas batas 25% tiap sisi supaya area terlihat memenuhi kotak.
+                    val pad = if (android.os.Build.VERSION.SDK_INT >= 26 && d is android.graphics.drawable.AdaptiveIconDrawable) sz / 4 else 0
+                    d.setBounds(-pad, -pad, sz + pad, sz + pad)
                     d.draw(Canvas(b))
                     b
                 } catch (_: Throwable) { null }
@@ -326,6 +331,7 @@ class UiBackend(private val act: ComponentActivity, private val vm: AppViewModel
             "feat" -> feat(a.getOrElse(0) { "" }, a.getOrElse(1) { "" })
             "rec.set" -> recSet(a.getOrElse(0) { "" }, a.getOrElse(1) { "" })
             "pref" -> pref(a.getOrElse(0) { "" }, a.getOrElse(1) { "" })
+            "snd" -> SoundFx.play(vm.prefs, "i_" + a.getOrElse(0) { "tap" })
             "act" -> action(a.getOrElse(0) { "" })
             "hist.del" -> {
                 val list = vm.prefs.fpsSessions.sortedByDescending { it.epoch }.take(30)
@@ -442,7 +448,9 @@ class UiBackend(private val act: ComponentActivity, private val vm: AppViewModel
             "theme" -> vm.prefs.sp.edit().putString("v6_theme", v).apply()
             "anim" -> UiState.setAnimMode(vm.prefs, if (v == "1") 1 else 2)
             "vib" -> UiState.setHaptics(vm.prefs, v == "1")
-            "orb" -> { vm.prefs.flOrbSize = v.toIntOrNull() ?: 84; vm.flChanged() }
+            "sound" -> { vm.prefs.soundOn = v == "1"; if (v == "1") SoundFx.play(vm.prefs, "i_on") }
+            "svol" -> { vm.prefs.soundVol = v.toIntOrNull() ?: 70; SoundFx.play(vm.prefs, "i_tap") }
+            "orb" -> { vm.prefs.flOrbSize = v.toIntOrNull() ?: 68; vm.flChanged() }
         }
     }
 

@@ -27,14 +27,15 @@ void App::gameArt(const GameInfo& g, Rect r, bool su) {
     brush(*cv_, x0, yy, x1, yy + (rnd(sd, b + 12) - .5f) * 14, 15.f - b * 2.f, mix, sd + b);
   }
   cv_->popClip();
-  float cx = r.x + r.w * .5f, cy = r.y + r.h * .5f - 3;
+  float cx = r.x + r.w * .5f, cy = r.y + r.h * .5f;
   auto ic = icons_.find(g.pkg);
   if (ic != icons_.end() && ic->second.tex) {
     // real icon of the installed game, framed like a seal on the ink wash
-    float d = 64;
+    float d = std::min(r.h - 34.f, 84.f);
+    cy = r.y + r.h - 5.f - d * .5f - 3.f;   // di bawah label mode supaya tidak saling menutup
     Rect ir(cx - d * .5f, cy - d * .5f, d, d);
-    cv_->rrect(ir.x - 3, ir.y - 3, d + 6, d + 6, 15, fg);
-    cv_->quad(ic->second.tex, ir, Rect(0, 0, (float)ic->second.w, (float)ic->second.h), Col(1, 1, 1, 1), 12);
+    cv_->rrect(ir.x - 3, ir.y - 3, d + 6, d + 6, d * .24f + 3, fg);
+    cv_->quad(ic->second.tex, ir, Rect(0, 0, (float)ic->second.w, (float)ic->second.h), Col(1, 1, 1, 1), d * .24f);
     return;
   }
   // not installed (or no icon yet): the ink letter
@@ -48,7 +49,7 @@ void App::gameCard(int i, Rect r) {
   uint32_t id = Ui::id(("gc" + g.pkg).c_str());
   cv_->rrect(r.x, r.y, r.w, r.h, 2, ui.th.card);
   roughBox(*cv_, r, 200 + i, su ? 2.4f : 1.6f, ui.th.ink);
-  Rect art(r.x + 7, r.y + 7, r.w - 14, 100);
+  Rect art(r.x + 7, r.y + 7, r.w - 14, 118);
   gameArt(g, art, su);
   // mode pill
   const char* pl = su ? "Suhsin" : "Hsin";
@@ -62,11 +63,11 @@ void App::gameCard(int i, Rect r) {
   fn_->wrap(F_DISP, g.label, 15, r.w - 24, &ls);
   for (int k = 0; k < (int)ls.size() && k < 2; k++) {
     std::string t = (k == 1 && ls.size() > 2) ? ui.fit(F_DISP, ls[k] + " " + ls[2], 15, r.w - 24) : ls[k];
-    ui.text(F_DISP, t, r.x + 12, r.y + 111 + k * 17, 15, ui.th.ink);
+    ui.text(F_DISP, t, r.x + 12, r.y + 129 + k * 17, 15, ui.th.ink);
   }
   std::string sub = su ? std::string(L(m, "Batas ", "Limit ")) + std::to_string(g.fps) + " FPS \xC2\xB7 " + std::to_string(g.res) + "%"
                        : std::string(L(m, "Otomatis, FPS stabil", "Auto, steady FPS"));
-  ui.text(F_BODY, ui.fit(F_BODY, sub, 11.5f, r.w - 24), r.x + 12, r.y + 111 + (ls.size() > 1 ? 2 : 1) * 17 + 2, 11.5f, ui.th.ink2);
+  ui.text(F_BODY, ui.fit(F_BODY, sub, 11.5f, r.w - 24), r.x + 12, r.y + 129 + (ls.size() > 1 ? 2 : 1) * 17 + 2, 11.5f, ui.th.ink2);
   // actions
   Rect play(r.x + 10, r.y + r.h - 50, r.w - 20 - 46, 40), gear(r.x + r.w - 10 - 40, r.y + r.h - 50, 40, 40);
   BtnStyle st; st.filled = true; st.iconId = IC_PLAY; st.size = 14;
@@ -114,11 +115,13 @@ void App::drawGame() {
 void App::openSheet(int kind) {
   sheetKind_ = kind; sheetClosing_ = false; sheetT0_ = ui.now; sheetScroll_ = Scroll();
   confirmDel_ = false; sheetFrame_ = frameNo_;
+  ui.ping("open", 4);
   if (!animOn()) sheetT0_ = ui.now - 10;
 }
 void App::closeSheet() {
   if (sheetKind_ == SH_NONE || sheetClosing_) return;
   sheetClosing_ = true; sheetT0_ = ui.now;
+  ui.ping("close", 3);
   if (!animOn()) sheetKind_ = SH_NONE;
 }
 float App::sheetOpen() {
@@ -151,7 +154,16 @@ void App::drawGameSheet(Rect s) {
   GameInfo* g = m.game(sheetPkg_);
   if (!g) { closeSheet(); return; }
   bool su = g->mode == "suhsin";
-  ui.text(F_DISP, ui.fit(F_DISP, g->label, 20, s.w - 330), s.x + 18, s.y + 14, 20, ui.th.ink);
+  float hx = s.x + 18;
+  {
+    auto ic = icons_.find(g->pkg);
+    if (ic != icons_.end() && ic->second.tex) {
+      cv_->rrect(hx - 2, s.y + 8, 34, 34, 9, ui.th.ink);
+      cv_->quad(ic->second.tex, Rect(hx, s.y + 10, 30, 30), Rect(0, 0, (float)ic->second.w, (float)ic->second.h), Col(1, 1, 1, 1), 7);
+      hx += 42;
+    }
+  }
+  ui.text(F_DISP, ui.fit(F_DISP, g->label, 20, s.w - 330 - (hx - s.x - 18)), hx, s.y + 14, 20, ui.th.ink);
   // mode seg + close
   Rect cl(s.x + s.w - 14 - 36, s.y + 10, 36, 34);
   BtnStyle cs; cs.iconId = IC_CLOSE; cs.size = 16;

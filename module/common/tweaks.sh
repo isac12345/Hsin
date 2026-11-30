@@ -239,6 +239,18 @@ tw_ra_restore() {
 # Thermal: zona kernel dimatikan (mode=disabled) dan penjaga HSIN ikut mati. Sengaja TIDAK permanen:
 # tidak disimpan di tweaks.conf, hilang saat reboot, dan dikembalikan saat Puncak berhenti.
 TW_THERM_PREV="$TW_STATE/.tw_thermal_prev"
+# Status thermal yang dilihat app (PowerManager.getCurrentThermalStatus, Android 11+). Game sering menurunkan kualitas sendiri
+# begitu status naik ke THROTTLING; saat thermal dimatikan, status dilaporkan NONE supaya game tidak ikut menurun.
+# Murni override di system_server (hilang sendiri saat reboot); 0 = pasang NONE, 1 = lepas ke nilai asli. Gagal/ tidak ada = dilewati.
+tw_therm_status() { # $1=1 pasang override NONE | 0 lepas
+    command -v cmd >/dev/null 2>&1 || return 0
+    case "$1" in
+        1) cmd thermalservice override-status 0 >/dev/null 2>&1 && tw_log APPLIED "status thermal untuk app dilaporkan NONE" ;;
+        0) cmd thermalservice reset >/dev/null 2>&1 && tw_log RESTORED "status thermal untuk app dikembalikan" ;;
+    esac
+    return 0
+}
+
 tw_thermal_off() { # $1=0|1
     case "$1" in
         1)
@@ -252,12 +264,14 @@ tw_thermal_off() { # $1=0|1
             done
             mv -f "$TW_THERM_PREV.tmp" "$TW_THERM_PREV" 2>/dev/null
             [ -f "$TW_STATE/THERMAL_GUARD_OFF" ] || { : > "$TW_STATE/THERMAL_GUARD_OFF"; : > "$TW_STATE/.tw_guard_set"; }
+            tw_therm_status 1
             tw_log APPLIED "thermal dimatikan (zona kernel dan penjaga HSIN)" ;;
         0)
             [ -f "$TW_THERM_PREV" ] || return 0
             while IFS='|' read -r _z _m; do [ -w "$_z/mode" ] && printf '%s\n' "$_m" > "$_z/mode" 2>/dev/null; done < "$TW_THERM_PREV"
             rm -f "$TW_THERM_PREV"
             [ -f "$TW_STATE/.tw_guard_set" ] && rm -f "$TW_STATE/THERMAL_GUARD_OFF" "$TW_STATE/.tw_guard_set"
+            tw_therm_status 0
             tw_log RESTORED "thermal dikembalikan" ;;
     esac
 }

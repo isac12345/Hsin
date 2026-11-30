@@ -74,6 +74,9 @@ class App {
   void gameArt(const GameInfo& g, Rect r, bool su);
   struct Launch { bool on = false; double t0 = 0; float cx = 0, cy = 0; std::string name, pkg; bool sent = false; } launch_;
   void drawLaunch();
+  // opening animation: ensō draws itself, HSIN fades in, then the paper lifts (played once per process start)
+  struct Intro { bool on = false, started = false; double t0 = 0; } intro_;
+  void drawIntro();
   void startLaunch(const GameInfo& g, float cx, float cy);
 
   // sheets

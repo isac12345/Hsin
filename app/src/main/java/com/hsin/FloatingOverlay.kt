@@ -71,7 +71,6 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         private const val MODE_THIN = 2
         private const val MODE_MENU = 3
         private const val MENU_BOX = 264
-        private const val ORB = 68
         private const val BONE = 0xFFEBE7DC.toInt()
         private const val PAPER = 0xFF101013.toInt()
         private const val PAPER2 = 0xFF1A1A1F.toInt()
@@ -1244,7 +1243,7 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         Toast.makeText(ctx, "Orb disembunyikan. Munculkan lagi lewat notifikasi.", Toast.LENGTH_LONG).show()
     }
 
-    private fun orbDp(): Int = ORB
+    private fun orbDp(): Int = prefs.flOrbSize
 
     private fun menuPad(): Int = (px(MENU_BOX) - px(orbDp())) / 2
 

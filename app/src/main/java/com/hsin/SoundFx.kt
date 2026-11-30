@@ -161,12 +161,33 @@ object SoundFx {
         "adaptdn2" -> wheelSnd(8, 0.8f, 0.84f)
         "adaptdn3" -> wheelSnd(12, 1.05f, 0.95f)
         "wheelin" -> wheelSnd(6, 0.6f, 1.0f)
+        // ---- set tinta (UI v6): lembut dan pendek, tanpa bass agresif
+        "i_tap" -> 0.2f to { b -> osc(b, "sine", 700f, 440f, 0.09f, 0.7f); noise(b, 0.02f, 0.2f, "bandpass", 2400f, 1900f, 2f) }
+        "i_tab" -> 0.45f to { b -> noise(b, 0.2f, 0.35f, "bandpass", 900f, 2800f, 1.2f); osc(b, "sine", 330f, 220f, 0.14f, 0.5f, 0.17f) }
+        "i_on" -> 0.6f to { b -> osc(b, "sine", 523f, 523f, 0.4f, 0.5f); osc(b, "sine", 1046f, 1046f, 0.25f, 0.12f); osc(b, "sine", 784f, 784f, 0.45f, 0.45f, 0.07f) }
+        "i_off" -> 0.6f to { b -> osc(b, "sine", 784f, 784f, 0.3f, 0.45f); osc(b, "sine", 523f, 523f, 0.45f, 0.5f, 0.07f); osc(b, "sine", 1046f, 1046f, 0.2f, 0.1f, 0.07f) }
+        "i_open" -> 0.6f to { b -> noise(b, 0.22f, 0.3f, "bandpass", 700f, 2600f, 1.1f); osc(b, "sine", 880f, 880f, 0.35f, 0.35f, 0.14f); osc(b, "sine", 1760f, 1760f, 0.2f, 0.08f, 0.14f) }
+        "i_close" -> 0.5f to { b -> noise(b, 0.18f, 0.28f, "bandpass", 2600f, 700f, 1.1f); osc(b, "sine", 440f, 330f, 0.25f, 0.4f, 0.08f) }
+        "i_hsin" -> 0.9f to { b -> osc(b, "sine", 330f, 330f, 0.7f, 0.5f); osc(b, "sine", 495f, 495f, 0.6f, 0.3f, 0.05f); osc(b, "sine", 990f, 990f, 0.3f, 0.06f) }
+        "i_suhsin" -> 1.0f to { b -> osc(b, "sine", 150f, 60f, 0.3f, 0.7f); noise(b, 0.25f, 0.3f, "bandpass", 500f, 2400f, 1f, 0.05f); osc(b, "sine", 440f, 440f, 0.7f, 0.4f, 0.1f); osc(b, "sine", 660f, 660f, 0.6f, 0.3f, 0.14f); osc(b, "sine", 1320f, 1320f, 0.3f, 0.06f, 0.14f) }
+        "i_launch" -> 1.2f to { b -> noise(b, 0.45f, 0.3f, "bandpass", 500f, 3000f, 1f); osc(b, "sine", 120f, 50f, 0.35f, 0.7f, 0.35f); osc(b, "sine", 392f, 392f, 0.7f, 0.4f, 0.4f); osc(b, "sine", 588f, 588f, 0.6f, 0.3f, 0.45f) }
+        "i_splash" -> 1.6f to { b -> noise(b, 0.5f, 0.3f, "bandpass", 600f, 2400f, 1f); osc(b, "sine", 523f, 523f, 1.0f, 0.5f, 0.25f); osc(b, "sine", 784f, 784f, 0.9f, 0.35f, 0.3f); osc(b, "sine", 1046f, 1046f, 0.7f, 0.2f, 0.35f); osc(b, "sine", 2093f, 2093f, 0.4f, 0.04f, 0.35f) }
         else -> null
     }
 
+    /** Semua nama lama (floating, notifikasi) dipetakan ke set tinta supaya seluruh app bersuara sama lembut. */
     private fun alias(kind: String) = when (kind) {
-        "tab" -> "tap2"; "click" -> "tap"; "battery" -> "cool"; "balanced" -> "on"; "adapt" -> "on"; "performance" -> "perf"
-        "overdrive" -> "boost"; "ritual" -> "ignition"; "good" -> "ok"; "bad" -> "err"; else -> kind
+        "tap", "click", "swipe" -> "i_tap"
+        "tab", "tap2" -> "i_tab"
+        "on", "clean", "ok", "good", "done", "loaded" -> "i_on"
+        "off", "err", "bad", "hot", "fps" -> "i_off"
+        "open", "wheelin", "notif" -> "i_open"
+        "close" -> "i_close"
+        "boost", "overdrive", "perf", "performance" -> "i_suhsin"
+        "boostoff", "battery", "balanced", "adapt", "cool" -> "i_hsin"
+        "launch", "ignition", "ritual" -> "i_launch"
+        "splash", "loading" -> "i_splash"
+        else -> if (kind.startsWith("adapt")) "i_hsin" else kind
     }
 
     private fun render(kind: String): ShortArray? {
@@ -175,6 +196,7 @@ object SoundFx {
         var peak = 0.0001f
         for (v in b.d) peak = max(peak, abs(v))
         val g = 1f / peak
+        if (kind.startsWith("i_")) return ShortArray(b.d.size) { i -> (b.d[i] * g * 0.55f * 32000f).toInt().coerceIn(-32767, 32767).toShort() }
         val drive = 2.4f; val nrm = tanh(drive)
         return ShortArray(b.d.size) { i -> (tanh(drive * b.d[i] * g * 0.9f) / nrm * 32000f).toInt().coerceIn(-32767, 32767).toShort() }
     }

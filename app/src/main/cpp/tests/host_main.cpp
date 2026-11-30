@@ -18,7 +18,7 @@ struct Rig {
   SoftCanvas cv; Fonts fn{&cv}; App* app; std::vector<std::vector<uint8_t>> keep;
   Rig() {
     for (const char* f : {"disp", "body", "bold"}) { keep.push_back(rd(root + "/fonts/" + f + ".ttf")); fn.add(keep.back().data(), keep.back().size()); }
-    app = new App(&cv, &fn);
+    app = new App(&cv, &fn); app->m.set("pref.intro", "0");
     const char* names[] = {"bgMode", "bgGame", "bgSet", "av0", "av1", "av2", "av3", "avS"};
     for (int i = 0; i < 8; i++) {
       std::ifstream sz(imgDir + "/" + names[i] + ".txt"); int w = 0, h = 0; if (!(sz >> w >> h)) continue;

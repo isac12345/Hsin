@@ -58,3 +58,10 @@ Suhsin (`ovd start`) no longer needs a running game: it runs with the pseudo-gam
 `tweak set perf_trip 1` is accepted as +10 C (stored as 10000 m°C); `tweak list` reports `perf_trip_offset=<m°C>` and `tools_led=<off|red|green|blue>`.
 `profile adapt|puncak` is recorded in `active_profile` so the monitor does not revert it.
 `game scan add` defaults to `adapt`.
+
+## Tambahan v6-beta (fix2)
+
+- `tweak set thermal_off 1` kini juga memasang `cmd thermalservice override-status 0` (app melihat status thermal NONE, game tidak menurunkan kualitas sendiri); `thermal_off 0` memanggil `cmd thermalservice reset`. Gagal/tak ada = dilewati, tidak mengubah hasil `thermal_off`.
+- `hud_sample.sh` menyalakan daemon `fpsd` juga untuk app non-game (mode ringan) supaya orb menampilkan FPS asli; tanpa daemon APK jatuh ke refresh rate layar.
+- Perintah native -> Kotlin baru: `snd <nama>` (tap, tab, on, off, open, close, hsin, suhsin, launch, splash). Kotlin memainkan `SoundFx` set tinta (`i_*`) bila `pref.sound=1`, volume `pref.svol` 40/70/100.
+- `pref.orb` = diameter orb (dp, 60..120, bawaan 68); sebelumnya tersimpan sebagai 0..2 sehingga slider tidak berefek.

@@ -109,10 +109,10 @@ class Prefs(ctx: Context) {
         set(v) { sp.edit().putBoolean("game_opts_clean_613", v).apply() }
     /** Suara dalam app (disintesis sendiri), default mati. */
     var soundOn: Boolean
-        get() = sp.getBoolean("sound_on", false)
+        get() = sp.getBoolean("sound_on", true)
         set(v) { sp.edit().putBoolean("sound_on", v).apply() }
     var soundVol: Int
-        get() = sp.getInt("sound_vol", 100).coerceIn(10, 100)
+        get() = sp.getInt("sound_vol", 70).coerceIn(10, 100)
         set(v) { sp.edit().putInt("sound_vol", v.coerceIn(10, 100)).apply() }
     /** Mesin rekam layar: 0 cepat (root, tanpa suara), 1 suara (mic/internal, minta izin tiap rekam). */
     var recEngine: Int
@@ -210,10 +210,10 @@ class Prefs(ctx: Context) {
     var flAccentColor: Int
         get() = sp.getInt("fl_accent_color", 0xFFF5A524.toInt())
         set(v) { sp.edit().putInt("fl_accent_color", v).apply() }
-    /** 0 kecil, 1 sedang, 2 besar */
+    /** Diameter orb dalam dp (60..120), sama dengan slider "Ukuran orb" di Setting. */
     var flOrbSize: Int
-        get() = sp.getInt("fl_orb_size", 1).coerceIn(0, 2)
-        set(v) { sp.edit().putInt("fl_orb_size", v.coerceIn(0, 2)).apply() }
+        get() = sp.getInt("fl_orb_px", 68).coerceIn(60, 120)
+        set(v) { sp.edit().putInt("fl_orb_px", v.coerceIn(60, 120)).apply() }
     var flBarThrough: Boolean
         get() = sp.getBoolean("fl_bar_through", false)
         set(v) { sp.edit().putBoolean("fl_bar_through", v).apply() }
