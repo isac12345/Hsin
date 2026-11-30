@@ -90,9 +90,9 @@ const std::vector<Feat>& catalog() {
     {2, "rekam", "rec_cd", FK_SW, "Hitung mundur 3 detik", "3-second countdown",
      "Memberi waktu pindah ke game sebelum rekaman mulai.", "Gives you time to switch to the game before recording starts.",
      N, N, false, "1", "1", "Berguna bila merekam dari floating.", "Useful when recording from the floating panel.", "rec.set", "cd", N, true, {}, 0, 0, 0, N},
-    {2, "rekam", "fpsrec", FK_SW, "Rekam FPS otomatis saat main", "Record FPS automatically",
-     "Menyimpan rata-rata, 1% terendah, dan jumlah patah tiap sesi.", "Saves the average, 1% low, and stutter count for each session.",
-     N, N, false, "1", "1", "Dipakai untuk riwayat sesi.", "Used for the session history.", N, N, N, true, {}, 0, 0, 0, N},
+    {2, "rekam", "fpsrec", FK_SW, "Simpan grafik FPS tiap sesi main", "Save an FPS graph for every game session",
+     "Disimpan di dalam app, bukan file di memori. Grafiknya ada di bawah.", "Kept inside the app, not as files on storage. The graphs are below.",
+     N, N, false, "1", "1", "Hidup supaya tahu bagian mana yang patah.", "Keep on to see where it stuttered.", N, N, N, true, {}, 0, 0, 0, N},
     // ---------------- tools
     {2, "alat", "charge", FK_CHIPS, "Atur pengisian", "Charging limit",
      "Normal mengisi sampai penuh. 80% menjaga baterai awet.", "Normal charges to full. 80% keeps the battery healthy.",

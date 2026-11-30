@@ -34,6 +34,8 @@ GH_RENDER_MAP="$GH_STATE/game_render.conf"
 GH_OPTS="$GH_STATE/game_opts.conf"
 GH_CPU_PREV="$GH_STATE/.gh_cpucap_prev"
 GH_CPU_CAP="$GH_STATE/.cpu_cap"
+GH_GPU_PREV="$GH_STATE/.gh_gpucap_prev"
+GH_GPU_CAP="$GH_STATE/.gpu_cap"
 GH_MIT="$GH_STATE/device_mitigation.conf"
 GH_GM_MARK="$GH_STATE/.gh_gm_pkg"
 GH_ANGLE_PREV="$GH_STATE/.gh_angle_prev"
@@ -891,6 +893,67 @@ _gh_cpu_off() {
     _gh_log RESTORED "batas CPU dikembalikan"
 }
 
+
+# ---------------------------------------------------------------- batas GPU + atur langsung saat main
+# Batas GPU hanya berlaku selama game ini main (tidak disimpan): dikembalikan di gh_stop.
+_gh_gpu_dir() {
+    for _ggd in /sys/class/devfreq/*gpu* /sys/class/devfreq/*mali* /sys/class/devfreq/*kgsl* /sys/class/devfreq/*ged* /sys/class/devfreq/*pvr* /sys/class/devfreq/*3d0* /sys/class/kgsl/kgsl-3d0/devfreq; do
+        [ -f "$_ggd/min_freq" ] && [ -w "$_ggd/max_freq" ] && [ -f "$_ggd/available_frequencies" ] && { printf '%s' "$_ggd"; return 0; }
+    done
+    return 1
+}
+_gh_gpu_off() {
+    [ -f "$GH_GPU_PREV" ] || return 0
+    rm -f "$GH_GPU_CAP"
+    IFS='|' read -r _ggp _ggmx _ggmn < "$GH_GPU_PREV"
+    if [ -w "$_ggp/max_freq" ]; then
+        case "$_ggmx" in ''|*[!0-9]*) ;; *) printf '%s' "$_ggmx" > "$_ggp/max_freq" 2>/dev/null ;; esac
+    fi
+    rm -f "$GH_GPU_PREV"
+    _gh_log RESTORED "batas GPU dikembalikan"
+}
+_gh_gpu_on() {   # $1=persen 20..99
+    _ggd=$(_gh_gpu_dir) || return 1
+    _ggav=$(tr -s ' \n' ' ' < "$_ggd/available_frequencies" 2>/dev/null)
+    [ -n "$_ggav" ] || return 1
+    _ggl=$(printf '%s\n' $_ggav | sort -n | tr '\n' ' ')
+    set -- "$1" $_ggl
+    _ggp=$1; shift
+    _ggn=$#; _ggi=$(( ((_ggn - 1) * _ggp) / 100 )); _ggk=0; _ggt=""
+    for _ggf in "$@"; do [ "$_ggk" -eq "$_ggi" ] && { _ggt=$_ggf; break; }; _ggk=$((_ggk + 1)); done
+    [ -n "$_ggt" ] || return 1
+    [ -f "$GH_GPU_PREV" ] || printf '%s|%s|%s\n' "$_ggd" "$(tr -d '[:space:]' < "$_ggd/max_freq")" "$(tr -d '[:space:]' < "$_ggd/min_freq")" > "$GH_GPU_PREV" 2>/dev/null
+    _ggm=$(tr -d '[:space:]' < "$_ggd/min_freq" 2>/dev/null)
+    [ -n "$_ggm" ] && [ "$(printf '%s\n%s\n' "$_ggm" "$_ggt" | sort -n | tail -n 1)" = "$_ggm" ] && [ "$_ggm" != "$_ggt" ] && printf '%s' "$_ggt" > "$_ggd/min_freq" 2>/dev/null
+    printf '%s' "$_ggt" > "$_ggd/max_freq" 2>/dev/null
+    printf '%s\n' "$_ggp" > "$GH_GPU_CAP" 2>/dev/null
+    _gh_log APPLIED "batas GPU $_ggp% dipasang"
+}
+
+# $1=pkg $2=cpu|gpu $3=persen. CPU disimpan sebagai opsi game (ikut dipakai buka berikutnya); GPU hanya sesi ini.
+gh_live_set() {
+    _glp="$1"; _glk="$2"; _glv="$3"
+    case "$_glv" in ''|*[!0-9]*) echo "ERROR: nilai = angka persen"; return 1 ;; esac
+    [ "$_glv" -ge 20 ] && [ "$_glv" -le 100 ] || { echo "ERROR: persen 20 sampai 100"; return 1; }
+    _glact=0; [ "$(cat "$GH_MARK" 2>/dev/null)" = "$_glp" ] && _glact=1
+    case "$_glk" in
+        cpu)
+            [ "$_glact" = 1 ] && _gh_cpu_off
+            gh_opt_set "$_glp" cpu "$_glv" >/dev/null || return 1
+            if [ "$_glact" = 1 ]; then
+                [ "$_glv" -lt 100 ] && _gh_cpu_on "$_glp"
+                echo "OK: batas CPU $_glv% langsung dipasang"
+            else
+                echo "OK: batas CPU $_glv% tersimpan, berlaku saat game dibuka"
+            fi ;;
+        gpu)
+            [ "$_glact" = 1 ] || { echo "ERROR: game tidak sedang main"; return 1; }
+            if [ "$_glv" -ge 100 ]; then _gh_gpu_off; echo "OK: batas GPU dilepas"
+            else _gh_gpu_on "$_glv" && echo "OK: batas GPU $_glv% dipasang sampai game ditutup" || { echo "ERROR: GPU tidak mendukung"; return 1; }; fi ;;
+        *) echo "ERROR: kunci = cpu|gpu"; return 1 ;;
+    esac
+}
+
 gh_start() {
     printf '%s\n' "$1" > "$GH_MARK" 2>/dev/null
     if [ ! -f "$GH_STATE/.perf_stable_v1" ]; then printf '' > "$GH_STATE/GAME_DND_ON" 2>/dev/null; printf '' > "$GH_STATE/.perf_stable_v1" 2>/dev/null; fi
@@ -917,6 +980,7 @@ gh_stop() {
     # Puncak bebas (_all) tidak terikat game: hanya Puncak milik game ini yang ikut ditutup.
     if _gh_ovd_exists && [ "$(sed -n '1p' "$GH_STATE/.ovd_active" 2>/dev/null)" != "_all" ]; then _gh_ovd stop "game selesai"; fi
     _gh_cpu_off
+    _gh_gpu_off
     _gh_dnd_off
     _gh_idle_off
     _gh_refresh_off

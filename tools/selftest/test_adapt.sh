@@ -531,6 +531,21 @@ ad_auto_tune com.game.a
 chk "AUTO=off: tidak diubah" "$(sed -n 's/^com.game.a:downscale=//p' "$AD_STATE/game_opts.conf")" "0.85"
 sh "$C/hsinctl.sh" gameauto mode com.game.a off >/dev/null 2>&1
 chk "mode off mengembalikan bawaan" "$(sed -n 's/^com.game.a:downscale=//p' "$AD_STATE/game_opts.conf")" ""
+echo "== game Suhsin: resolusi pilihan pengguna tidak digeser otomatis"
+export HSIN_STATE_DIR="$AD_STATE" AD_HSC="$C/hsinctl.sh"
+printf 'com.game.s:performance\ncom.game.a:adapt\n' > "$AD_STATE/game_profile_map.conf"
+printf 'com.game.s:downscale=off\n' > "$AD_STATE/game_opts.conf"; T_FPS_CUR=30
+printf 'n=500\np1_avg=15\njank_pct=52\nstall_max=900\n' > "$AD_DIR/com.game.s.conf"
+ad_auto_tune com.game.s
+chk "Suhsin: resolusi 100 tetap (tidak jadi 95)" "$(sed -n 's/^com.game.s:downscale=//p' "$AD_STATE/game_opts.conf")" "off"
+chk "Suhsin: statistik tidak direset" "$(conf com.game.s n)" "500"
+chk "Suhsin: gameauto set dilewati" "$(sh "$C/hsinctl.sh" gameauto set com.game.s 0.95 45 2>&1 | grep -c 'mode Suhsin')" "1"
+chk "Suhsin: benih tidak dipasang" "$(ad_seed_game com.game.s; sed -n 's/^com.game.s:downscale=//p' "$AD_STATE/game_opts.conf")" "off"
+printf 'com.game.a:downscale=off\n' > "$AD_STATE/game_opts.conf"
+printf 'n=500\np1_avg=15\njank_pct=52\nstall_max=900\n' > "$AD_DIR/com.game.a.conf"
+ad_auto_tune com.game.a
+chk "Hsin: tetap disetel otomatis (100 -> 95)" "$(sed -n 's/^com.game.a:downscale=//p' "$AD_STATE/game_opts.conf")" "0.95"
+rm -f "$AD_STATE/game_profile_map.conf"
 rm -f "$AD_STATE/game_opts.conf"; unset AD_HSC HSIN_STATE_DIR
 
 echo "== hsinctl gamepreset"

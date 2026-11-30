@@ -158,7 +158,7 @@ void App::drawHeader(const char* title, float* outW) {
   roughBox(*cv_, r, 77, 1.8f, ui.th.ink);
   ui.text(F_DISP, title, r.x + tw * .5f, r.y + 5, 26, ui.th.ink, 1);
   if (outW) *outW = tw;
-  // avatar + fps badge
+  // avatar
   bool su = m.str("mode", "hsin") == "suhsin";
   int slot = su ? IMG_AVS : IMG_AV0 + std::min(3, std::max(0, m.num("beban", 1)));
   float d = 56, ax = CR - d, ay = 10;
@@ -167,14 +167,6 @@ void App::drawHeader(const char* title, float* outW) {
   cv_->rrect(ax - 4, ay - 4, d + 8, d + 8, (d + 8) * .5f, ui.th.ink, 2.2f);
   enso(*cv_, ax + d * .5f, ay + d * .5f, d * .5f + 7, 2.2f, ui.th.ink.withA(.8f), 0.02f, .82f, 9);
   if (ui.clicked(Ui::id("avatarTap"), Rect(ax - 6, ay - 6, d + 12, d + 12)) && tab != 0) gotoTab(0);
-  int fps = m.num("fps", 0);
-  if (fps > 0) {
-    std::string fs = std::to_string(fps) + " FPS";
-    float bw = ui.tw_(F_BOLD, fs, 12.5f) + 18;
-    Rect b(ax - 12 - bw, ay + 17, bw, 22);
-    cv_->rrect(b.x, b.y, b.w, b.h, 2, ui.th.ink);
-    ui.text(F_BOLD, fs, b.x + b.w * .5f, b.y + 3, 12.5f, ui.th.paper, 1);
-  }
 }
 
 void App::drawToast() {
@@ -273,14 +265,15 @@ void App::drawMode() {
   // quick tiles
   struct Tile { Icon ic; std::string name, sub; int act; };
   std::string last = m.str("lastgame.label");
-  int fps = m.num("fps", 0);
+  std::string lastRec = L(m, "Belum ada sesi", "No sessions yet");
+  if (!m.hist.empty()) lastRec = std::to_string(m.hist[0].avg) + " FPS \xC2\xB7 " + m.hist[0].dur;
   int ram = m.num("ram.free", 0);
   char buf[48];
   std::string ramS = ram > 0 ? (std::snprintf(buf, sizeof buf, "%.1f GB %s", ram / 1024.0, L(m, "bebas", "free")), std::string(buf)) : std::string(L(m, "Tutup app latar", "Close background apps"));
   std::string tempS = m.num("temp", 0) > 0 ? std::to_string(m.num("temp")) + " \xC2\xB0" "C" : "--";
   Tile tiles[4] = {
     {IC_PLAY, L(m, "Lanjut", "Resume"), last.empty() ? L(m, "Belum ada game", "No game yet") : last, 0},
-    {IC_FPS, "FPS", fps > 0 ? std::to_string(fps) + " " + L(m, "sekarang", "now") : L(m, "Belum ada game", "No game yet"), 1},
+    {IC_FPS, L(m, "Rekaman FPS", "FPS records"), lastRec, 1},
     {IC_RAM, L(m, "Bersihkan RAM", "Clean RAM"), ramS, 2},
     {IC_TEMP, L(m, "Suhu", "Temperature"), tempS, 3}};
   float tg = 10, tw = (CR - CL - tg * 3) / 4, ty = 226, th = 76;

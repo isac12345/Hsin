@@ -84,6 +84,89 @@ object SoundFx {
         }
     }
 
+    // ---- bahan bunyi tinta/kertas (UI v6): serat kertas, sapuan kuas, ketukan kayu, petikan koto, mangkuk, tetes tinta
+    private fun bell(x: Float, peak: Float): Float {   // amplop sapuan: naik pelan sampai puncak, turun lebih panjang
+        val q = x.coerceIn(0f, 1f)
+        return if (q < peak) (q / peak).pow(2f) else ((1f - q) / (1f - peak)).pow(1.5f)
+    }
+
+    /** Gemerisik kertas: letupan kecil acak lewat saringan tinggi. */
+    private fun paper(b: Buf, dur: Float, vol: Float, t0: Float = 0f, density: Float = 110f) {
+        val s0 = (t0 * SR).toInt(); val n = (dur * SR).toInt()
+        val hp = Bq(); hp.set(1, 2300f, 0.7f)
+        val bp = Bq(); bp.set(2, 4600f, 0.8f)
+        var burst = 0f
+        for (i in 0 until n) {
+            val x = i.toFloat() / n
+            if (rnd.nextFloat() < density / SR) burst = 0.4f + rnd.nextFloat() * 0.6f
+            burst *= 0.9962f
+            val nz = rnd.nextFloat() * 2f - 1f
+            val y = (hp.p(nz) * 0.7f + bp.p(nz) * 0.5f) * burst * bell(x, 0.3f)
+            val k = s0 + i
+            if (k < b.d.size) b.d[k] += y * vol
+        }
+    }
+
+    /** Sapuan kuas basah di kertas: napas "ssshh" dengan tekstur serat, frekuensi menyapu f1 ke f2. */
+    private fun brush(b: Buf, dur: Float, vol: Float, f1: Float, f2: Float, t0: Float = 0f, peak: Float = 0.35f) {
+        val s0 = (t0 * SR).toInt(); val n = (dur * SR).toInt()
+        val bq = Bq(); val r = f2 / f1
+        var tex = 0f
+        for (i in 0 until n) {
+            val x = i.toFloat() / n
+            if (i % 16 == 0) bq.set(2, f1 * r.pow(x), 0.9f)
+            tex += ((rnd.nextFloat() * 2f - 1f) - tex) * 0.03f
+            val am = (0.8f + tex * 5f).coerceIn(0.35f, 1.2f)
+            val y = bq.p(rnd.nextFloat() * 2f - 1f) * bell(x, peak) * am
+            val k = s0 + i
+            if (k < b.d.size) b.d[k] += y * vol
+        }
+    }
+
+    /** Ketukan kayu (hyoshigi): klik pendek + nada kayu yang cepat padam. */
+    private fun wood(b: Buf, f: Float, vol: Float, t0: Float = 0f) {
+        osc(b, "sine", f, f * 0.92f, 0.085f, vol, t0)
+        osc(b, "triangle", f * 2.3f, f * 2.2f, 0.04f, vol * 0.25f, t0)
+        noise(b, 0.012f, vol * 0.9f, "bandpass", f * 3.2f, f * 2.6f, 3f, t0)
+    }
+
+    /** Senar petik (koto): Karplus-Strong, hangat dan cepat padam. */
+    private fun pluck(b: Buf, f: Float, dur: Float, vol: Float, t0: Float = 0f, decay: Float = 0.9965f) {
+        val n = max(2, (SR / f - 0.5f).toInt())
+        val line = FloatArray(n) { rnd.nextFloat() * 2f - 1f }
+        for (i in 1 until n) line[i] = 0.55f * line[i] + 0.45f * line[i - 1]
+        val s0 = (t0 * SR).toInt(); val cnt = (dur * SR).toInt()
+        var idx = 0
+        for (i in 0 until cnt) {
+            val cur = line[idx]; val nxt = line[(idx + 1) % n]
+            line[idx] = decay * 0.5f * (cur + nxt)
+            idx = (idx + 1) % n
+            val e = (if (i < 60) i / 60f else 1f) * (if (i > cnt * 0.85f) (cnt - i) / (cnt * 0.15f) else 1f)
+            val k = s0 + i
+            if (k < b.d.size) b.d[k] += cur * vol * e
+        }
+    }
+
+    /** Mangkuk tembaga: sebagian nada tak harmonis yang berdenyut pelan. */
+    private fun bowl(b: Buf, f: Float, dur: Float, vol: Float, t0: Float = 0f) {
+        osc(b, "sine", f, f, dur, vol, t0)
+        osc(b, "sine", f * 1.004f, f * 1.004f, dur, vol * 0.55f, t0)
+        osc(b, "sine", f * 2.76f, f * 2.76f, dur * 0.6f, vol * 0.3f, t0)
+        osc(b, "sine", f * 5.4f, f * 5.4f, dur * 0.3f, vol * 0.1f, t0)
+    }
+
+    /** Setetes tinta jatuh ke air: nada naik cepat lalu hilang. */
+    private fun drop(b: Buf, f: Float, vol: Float, t0: Float = 0f) {
+        osc(b, "sine", f, f * 1.9f, 0.13f, vol, t0)
+        osc(b, "sine", f * 2f, f * 3.4f, 0.07f, vol * 0.18f, t0)
+    }
+
+    /** Tabuh drum rendah (taiko) yang lembut. */
+    private fun taiko(b: Buf, t0: Float, vol: Float = 0.8f) {
+        osc(b, "sine", 150f, 52f, 0.36f, vol, t0)
+        noise(b, 0.05f, vol * 0.4f, "lowpass", 1800f, 300f, 0.8f, t0)
+    }
+
     private fun engine(b: Buf, f1: Float, f2: Float, dur: Float, vol: Float, t0: Float = 0f) {
         val s0 = (t0 * SR).toInt(); val n = (dur * SR).toInt()
         var pa = 0f; var pb = 0f; var pl = 0f
@@ -162,16 +245,16 @@ object SoundFx {
         "adaptdn3" -> wheelSnd(12, 1.05f, 0.95f)
         "wheelin" -> wheelSnd(6, 0.6f, 1.0f)
         // ---- set tinta (UI v6): lembut dan pendek, tanpa bass agresif
-        "i_tap" -> 0.2f to { b -> osc(b, "sine", 700f, 440f, 0.09f, 0.7f); noise(b, 0.02f, 0.2f, "bandpass", 2400f, 1900f, 2f) }
-        "i_tab" -> 0.45f to { b -> noise(b, 0.2f, 0.35f, "bandpass", 900f, 2800f, 1.2f); osc(b, "sine", 330f, 220f, 0.14f, 0.5f, 0.17f) }
-        "i_on" -> 0.6f to { b -> osc(b, "sine", 523f, 523f, 0.4f, 0.5f); osc(b, "sine", 1046f, 1046f, 0.25f, 0.12f); osc(b, "sine", 784f, 784f, 0.45f, 0.45f, 0.07f) }
-        "i_off" -> 0.6f to { b -> osc(b, "sine", 784f, 784f, 0.3f, 0.45f); osc(b, "sine", 523f, 523f, 0.45f, 0.5f, 0.07f); osc(b, "sine", 1046f, 1046f, 0.2f, 0.1f, 0.07f) }
-        "i_open" -> 0.6f to { b -> noise(b, 0.22f, 0.3f, "bandpass", 700f, 2600f, 1.1f); osc(b, "sine", 880f, 880f, 0.35f, 0.35f, 0.14f); osc(b, "sine", 1760f, 1760f, 0.2f, 0.08f, 0.14f) }
-        "i_close" -> 0.5f to { b -> noise(b, 0.18f, 0.28f, "bandpass", 2600f, 700f, 1.1f); osc(b, "sine", 440f, 330f, 0.25f, 0.4f, 0.08f) }
-        "i_hsin" -> 0.9f to { b -> osc(b, "sine", 330f, 330f, 0.7f, 0.5f); osc(b, "sine", 495f, 495f, 0.6f, 0.3f, 0.05f); osc(b, "sine", 990f, 990f, 0.3f, 0.06f) }
-        "i_suhsin" -> 1.0f to { b -> osc(b, "sine", 150f, 60f, 0.3f, 0.7f); noise(b, 0.25f, 0.3f, "bandpass", 500f, 2400f, 1f, 0.05f); osc(b, "sine", 440f, 440f, 0.7f, 0.4f, 0.1f); osc(b, "sine", 660f, 660f, 0.6f, 0.3f, 0.14f); osc(b, "sine", 1320f, 1320f, 0.3f, 0.06f, 0.14f) }
-        "i_launch" -> 1.2f to { b -> noise(b, 0.45f, 0.3f, "bandpass", 500f, 3000f, 1f); osc(b, "sine", 120f, 50f, 0.35f, 0.7f, 0.35f); osc(b, "sine", 392f, 392f, 0.7f, 0.4f, 0.4f); osc(b, "sine", 588f, 588f, 0.6f, 0.3f, 0.45f) }
-        "i_splash" -> 1.6f to { b -> noise(b, 0.5f, 0.3f, "bandpass", 600f, 2400f, 1f); osc(b, "sine", 523f, 523f, 1.0f, 0.5f, 0.25f); osc(b, "sine", 784f, 784f, 0.9f, 0.35f, 0.3f); osc(b, "sine", 1046f, 1046f, 0.7f, 0.2f, 0.35f); osc(b, "sine", 2093f, 2093f, 0.4f, 0.04f, 0.35f) }
+        "i_tap" -> 0.16f to { b -> wood(b, 760f, 0.7f); paper(b, 0.05f, 0.4f, 0f, 400f) }
+        "i_tab" -> 0.42f to { b -> brush(b, 0.2f, 0.9f, 900f, 2600f); wood(b, 620f, 0.55f, 0.2f) }
+        "i_on" -> 0.7f to { b -> pluck(b, 587f, 0.5f, 0.7f); pluck(b, 880f, 0.5f, 0.6f, 0.08f); drop(b, 1320f, 0.12f, 0.1f) }
+        "i_off" -> 0.7f to { b -> pluck(b, 880f, 0.45f, 0.6f); pluck(b, 587f, 0.55f, 0.7f, 0.08f); brush(b, 0.14f, 0.25f, 2600f, 900f, 0.05f) }
+        "i_open" -> 0.75f to { b -> paper(b, 0.3f, 0.8f); brush(b, 0.28f, 0.6f, 700f, 3000f, 0.02f, 0.5f); pluck(b, 440f, 0.5f, 0.55f, 0.2f); pluck(b, 659f, 0.45f, 0.4f, 0.25f) }
+        "i_close" -> 0.5f to { b -> brush(b, 0.2f, 0.7f, 3000f, 700f, 0f, 0.3f); paper(b, 0.12f, 0.4f, 0.04f); wood(b, 520f, 0.6f, 0.2f) }
+        "i_hsin" -> 1.0f to { b -> brush(b, 0.3f, 0.4f, 800f, 1800f); bowl(b, 330f, 0.9f, 0.6f, 0.12f); drop(b, 660f, 0.2f, 0.14f) }
+        "i_suhsin" -> 1.1f to { b -> taiko(b, 0f, 0.85f); brush(b, 0.3f, 0.6f, 500f, 2800f, 0.02f, 0.5f); bowl(b, 440f, 0.8f, 0.45f, 0.12f); pluck(b, 660f, 0.5f, 0.5f, 0.16f) }
+        "i_launch" -> 1.3f to { b -> paper(b, 0.3f, 0.5f); brush(b, 0.45f, 0.7f, 500f, 3200f, 0f, 0.6f); taiko(b, 0.38f, 0.8f); pluck(b, 294f, 0.7f, 0.6f, 0.42f); pluck(b, 440f, 0.7f, 0.55f, 0.5f); pluck(b, 587f, 0.8f, 0.5f, 0.58f) }
+        "i_splash" -> 1.8f to { b -> brush(b, 0.5f, 0.6f, 600f, 2600f, 0f, 0.5f); drop(b, 520f, 0.5f, 0.3f); bowl(b, 523f, 1.2f, 0.55f, 0.3f); pluck(b, 392f, 0.9f, 0.5f, 0.4f); pluck(b, 587f, 0.9f, 0.45f, 0.48f); pluck(b, 784f, 0.9f, 0.4f, 0.56f) }
         else -> null
     }
 
@@ -190,13 +273,19 @@ object SoundFx {
         else -> if (kind.startsWith("adapt")) "i_hsin" else kind
     }
 
+    /** Tiap bunyi tinta dinormalkan ke tingkat sendiri: ketuk kecil, pembuka besar. */
+    private fun inkLevel(kind: String): Float = when (kind) {
+        "i_tap" -> 0.3f; "i_tab" -> 0.38f; "i_close" -> 0.4f; "i_on", "i_off" -> 0.5f; "i_open" -> 0.52f
+        else -> 0.6f
+    }
+
     private fun render(kind: String): ShortArray? {
         val (secs, f) = build(kind) ?: return null
         val b = Buf(secs); f(b)
         var peak = 0.0001f
         for (v in b.d) peak = max(peak, abs(v))
         val g = 1f / peak
-        if (kind.startsWith("i_")) return ShortArray(b.d.size) { i -> (b.d[i] * g * 0.55f * 32000f).toInt().coerceIn(-32767, 32767).toShort() }
+        if (kind.startsWith("i_")) return ShortArray(b.d.size) { i -> (b.d[i] * g * inkLevel(kind) * 32000f).toInt().coerceIn(-32767, 32767).toShort() }
         val drive = 2.4f; val nrm = tanh(drive)
         return ShortArray(b.d.size) { i -> (tanh(drive * b.d[i] * g * 0.9f) / nrm * 32000f).toInt().coerceIn(-32767, 32767).toShort() }
     }

@@ -914,8 +914,17 @@ ad_dev_seed() {
     return 0
 }
 
+# Game mode Suhsin (profil performance/puncak) = pengguna yang mengatur. Penyetel otomatis (resolusi, FPS)
+# hanya boleh menyentuh game Hsin; angka yang dipilih pengguna di game Suhsin tidak boleh bergeser sendiri.
+ad_game_manual() {   # $1=pkg -> 0 bila game ini mode Suhsin
+    _gmp=$(sed -n "s/^$(printf '%s' "$1" | sed 's/\./\\./g'):\(.*\)$/\1/p" "${AD_STATE:-/data/adb/hsin}/game_profile_map.conf" 2>/dev/null | tail -n 1 | tr -d '[:space:]')
+    case "$_gmp" in performance|puncak) return 0 ;; esac
+    return 1
+}
+
 ad_seed_game() {   # $1=pkg game tanpa riwayat: pasang benih resolusi + FPS lewat hsinctl gameauto
     _sgp="$1"
+    ad_game_manual "$_sgp" && return 0
     _sgo=$(printf '%s' "$_sgp" | sed 's/\./\\./g')
     [ "$(sed -n "s/^$_sgo:AUTO=//p" "$AD_STATE/game_opts.conf" 2>/dev/null | tail -n 1)" = "off" ] && return 0
     # pilihan yang sudah ada (pengguna atau sesi lama) tidak ditimpa
@@ -1044,6 +1053,7 @@ ad_ds_fmt() {   # persen -> nilai downscale (100 = off)
 AD_AUTO_MIN_N="${AD_AUTO_MIN_N:-24}"   # 24 sampel x 10 dtk = 4 menit main
 ad_auto_tune() {   # $1=pkg game
     _ap="$1"
+    ad_game_manual "$_ap" && { ad_log "auto: $_ap mode Suhsin, resolusi/FPS tidak disentuh"; return 0; }
     _ore=$(printf '%s' "$_ap" | sed 's/\./\\./g')
     [ "$(sed -n "s/^$_ore:AUTO=//p" "$AD_STATE/game_opts.conf" 2>/dev/null | tail -n 1)" = "off" ] && return 0
     _jp=$(ad_cget "$_ap" jank_pct); _pa=$(ad_cget "$_ap" p1_avg); _sn=$(ad_cget "$_ap" n)

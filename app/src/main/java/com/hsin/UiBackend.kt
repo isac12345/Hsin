@@ -32,7 +32,6 @@ class UiBackend(private val act: ComponentActivity, private val vm: AppViewModel
     private var fpMap: Map<String, String> = emptyMap()
     private var shownMsg: String? = null
     private var shownBusy: String? = null
-    private var lastFpsPush = 0L
     @Volatile private var running = false
 
     fun start() {
@@ -144,7 +143,9 @@ class UiBackend(private val act: ComponentActivity, private val vm: AppViewModel
             val name = vm.label(s.pkg).replace('|', ' ')
             val dur = (s.secs / 60).toString() + " " + tx("mnt", "min")
             val temp = s.sTemp.maxOrNull() ?: 0
-            "$name|${s.avg}|${s.low1}|$dur|${s.jank}|$temp"
+            // name|avg|low|dur|jank|temp|secs|epoch|fps,..|jank,..|stab|maxFt|bigJank
+            "$name|${s.avg}|${s.low1}|$dur|${s.jank}|$temp|${s.secs}|${s.epoch / 1000L}|" +
+                s.sFps.joinToString(",") + "|" + s.sJank.joinToString(",") + "|${s.stab}|${s.maxFt}|${s.bigJank}"
         }
 
     private fun gameLines(): List<String> = vm.games.map { g ->
@@ -223,8 +224,6 @@ class UiBackend(private val act: ComponentActivity, private val vm: AppViewModel
         sb.block("hist", histLines())
         sb.block("vid", vids.map { "${it.first}|${it.second}|${it.third}" })
         sb.block("log", vm.logs.takeLast(12).map { it.raw })
-        val now = android.os.SystemClock.uptimeMillis()
-        if (fpsNow > 0 && now - lastFpsPush >= 1000L) { lastFpsPush = now; sb.append("fps ").append(fpsNow).append('\n') }
         val bz = vm.busy
         if (bz != null && bz != shownBusy) { shownBusy = bz; sb.append("toast ").append(bz.replace('\n', ' ')).append('\n') } else if (bz == null) shownBusy = null
         val m = vm.msg

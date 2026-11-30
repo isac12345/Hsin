@@ -188,15 +188,16 @@ data class FpsSession(
         private fun ints(s: String?): List<Int> = if (s.isNullOrEmpty()) emptyList() else s.split(',').mapNotNull { it.toIntOrNull() }
 
         /** Perkecil deret menjadi maks [n] titik: rata-rata tiap ember (atau jumlah bila [sum]). */
-        fun down(v: List<Number>, n: Int = 90, sum: Boolean = false): List<Int> {
+        fun down(v: List<Number>, n: Int = 90, sum: Boolean = false, min: Boolean = false): List<Int> {
             if (v.isEmpty()) return emptyList()
             if (v.size <= n) return v.map { it.toDouble().let { d -> Math.round(d).toInt() } }
             val out = ArrayList<Int>(n)
             for (i in 0 until n) {
                 val a = i * v.size / n; val b = maxOf(a + 1, (i + 1) * v.size / n)
-                var t = 0.0
-                for (j in a until b) t += v[j].toDouble()
-                out.add(Math.round(if (sum) t else t / (b - a)).toInt())
+                var t = 0.0; var lo = Double.MAX_VALUE
+                for (j in a until b) { val d = v[j].toDouble(); t += d; if (d < lo) lo = d }
+                // mode min: titik jatuh tidak ikut "terhaluskan" saat sesi panjang diperkecil
+                out.add(Math.round(if (min) lo else if (sum) t else t / (b - a)).toInt())
             }
             return out
         }

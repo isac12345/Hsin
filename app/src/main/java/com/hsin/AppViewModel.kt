@@ -171,33 +171,11 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     var fpsSkipped by mutableStateOf(0)   // berkas CSV tanpa data FPS (sumber FPS tidak tersedia)
     var fpsView by mutableStateOf("")   // rekaman yang dibuka di tampilan detail
 
-    fun loadFpsFiles() {
-        viewModelScope.launch {
-            fpsLoading = true
-            val r = Root.exec(
-                "for f in \$(ls -t /sdcard/Download/HSIN_fps_*.csv 2>/dev/null | head -6); do echo \"@@FILE \$f\"; cat \"\$f\"; done",
-                40_000L,
-            )
-            val blocks = r.out.split("@@FILE ").drop(1)
-            fpsFiles = blocks.mapNotNull { blk ->
-                val nl = blk.indexOf('\n')
-                if (nl < 0) null else FpsFile.parse(blk.substring(0, nl).trim().substringAfterLast('/'), blk.substring(nl + 1))
-            }
-            fpsSkipped = blocks.size - fpsFiles.size
-            if (fpsFiles.none { it.name == fpsView }) fpsView = fpsFiles.firstOrNull()?.name.orEmpty()
-            fpsSel = fpsSel.filter { n -> fpsFiles.any { it.name == n } }
-            fpsLoading = false
-        }
-    }
+    /** Data FPS kini hanya di dalam app (Setting > Rekaman). Berkas CSV lama tidak dibaca lagi. */
+    fun loadFpsFiles() {}
 
     fun toggleFpsSel(name: String) {
         fpsSel = if (name in fpsSel) fpsSel - name else (fpsSel + name).takeLast(2)
-    }
-
-    fun toggleFpsLog() {
-        if (!Settings.canDrawOverlays(app)) { askOverlay = true; return }
-        BubbleService.start(app)
-        app.startService(Intent(app, BubbleService::class.java).setAction(BubbleService.ACT_FPSLOG))
     }
 
     fun updateHudOn(on: Boolean) {

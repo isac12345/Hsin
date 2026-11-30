@@ -17,7 +17,7 @@ static std::string at(const std::vector<std::string>& v, size_t i) { return i < 
 //   set <key> <value...>      store a value
 //   games.clear / game <pkg>|<label>|<mode>|<fps>|<res>|<cpu>|<render>|<dex 0/1>
 //   apps.clear / app <pkg>|<label>          frozen.clear / frozen <pkg>|<label>
-//   hist.clear / hist <name>|<avg>|<low>|<dur>|<jank>|<temp>
+//   hist.clear / hist <name>|<avg>|<low>|<dur>|<jank>|<temp>|<secs>|<epoch>|<fps,..>|<jank,..>|<stab>|<maxFt>|<big>
 //   vid.clear / vid <id>|<name>|<info>
 //   fps <n>                   append to the live FPS graph
 //   log.clear / log <text>
@@ -52,7 +52,12 @@ void Model::push(const std::string& text) {
     else if (c == "hist.clear") hist.clear();
     else if (c == "hist") {
       auto f = split(r, '|'); HistEntry h; h.name = at(f, 0); h.avg = std::atoi(at(f, 1).c_str()); h.low = std::atoi(at(f, 2).c_str());
-      h.dur = at(f, 3); h.jank = std::atoi(at(f, 4).c_str()); h.temp = std::atoi(at(f, 5).c_str()); hist.push_back(h);
+      h.dur = at(f, 3); h.jank = std::atoi(at(f, 4).c_str()); h.temp = std::atoi(at(f, 5).c_str());
+      h.secs = std::atoi(at(f, 6).c_str()); h.epoch = std::atoll(at(f, 7).c_str());
+      for (auto& t : split(at(f, 8), ',')) if (!t.empty()) h.fps.push_back(std::atoi(t.c_str()));
+      for (auto& t : split(at(f, 9), ',')) if (!t.empty()) h.jankS.push_back(std::atoi(t.c_str()));
+      h.stab = std::atoi(at(f, 10).c_str()); h.maxFt = std::atoi(at(f, 11).c_str()); h.big = std::atoi(at(f, 12).c_str());
+      hist.push_back(h);
     } else if (c == "vid.clear") vids.clear();
     else if (c == "vid") { auto f = split(r, '|'); vids.push_back({at(f, 0), at(f, 1), at(f, 2)}); }
     else if (c == "fps") { fpsLive.push_back(std::atoi(r.c_str())); if (fpsLive.size() > 60) fpsLive.erase(fpsLive.begin()); }

@@ -15,7 +15,11 @@ struct GameInfo {
   std::vector<int> fpsOpts;  // at most 5 limits for this game, 0 = free; refreshed after each play session
 };
 struct AppEntry { std::string pkg, label; };
-struct HistEntry { std::string name; int avg = 0, low = 0, jank = 0, temp = 0; std::string dur; };
+struct HistEntry {
+  std::string name; int avg = 0, low = 0, jank = 0, temp = 0; std::string dur;
+  int secs = 0, stab = 0, maxFt = 0, big = 0; long long epoch = 0;   // epoch in seconds
+  std::vector<int> fps, jankS;                                       // per-bucket series (fps = worst second in bucket)
+};
 struct VidEntry { std::string id, name, info; };
 
 struct Model {

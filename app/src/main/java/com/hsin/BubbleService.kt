@@ -109,6 +109,13 @@ class BubbleService : Service() {
         else startForeground(NID, n)
         prefs.sp.registerOnSharedPreferenceChangeListener(prefListener)
         harden()
+        // rekaman FPS kini hanya di dalam app: hapus sekali berkas CSV lama di Download supaya tidak memenuhi memori
+        if (!prefs.sp.getBoolean("csv_cleaned", false)) {
+            scope.launch {
+                val r = Root.exec("rm -f /sdcard/Download/HSIN_fps_*.csv", 8_000L)
+                if (r.code == 0) prefs.sp.edit().putBoolean("csv_cleaned", true).apply()
+            }
+        }
         screenOn = object : android.content.BroadcastReceiver() {
             override fun onReceive(c: android.content.Context?, i: Intent?) {
                 // layar menyala / buka kunci: pasang floating lagi seketika, tanpa menunggu siklus 8 dtk
@@ -137,6 +144,32 @@ class BubbleService : Service() {
         f.onPause = {
             if (prefs.recEngine == 1 && com.hsin.zrec.ZRec.mode() >= 2) com.hsin.zrec.ZRec.pause(this)
             else Toast.makeText(this, "ℹ " + trn("Jeda hanya untuk mesin rekam Suara"), Toast.LENGTH_SHORT).show()
+        }
+        f.onTuneOpen = {
+            scope.launch {
+                val pkg = gamePkg.ifEmpty { hudPkg }.ifEmpty { prefs.lastGame }
+                val gx = if (pkg.isNotEmpty()) Hsin.gamefx(pkg) else emptyMap()
+                val tw = Hsin.tweakList()
+                val fp = Hsin.framepacing()
+                floating?.setTuneState(
+                    gx["cpu"]?.toIntOrNull() ?: 100, gx["gpucap"]?.toIntOrNull() ?: 100,
+                    tw["perf_cpuidle"]?.let { it == "1" }, tw["perf_turbo"]?.let { it == "1" },
+                    if (fp.isEmpty()) null else fp["framepacing"] == "true",
+                )
+            }
+        }
+        f.onTune = { key, v ->
+            scope.launch {
+                val pkg = gamePkg.ifEmpty { hudPkg }.ifEmpty { prefs.lastGame }
+                val r = when (key) {
+                    "cpu", "gpu" -> if (pkg.isEmpty()) Root.Res(1, "ERROR") else Hsin.gamefxLive(pkg, key, v.toIntOrNull() ?: 100)
+                    "idle" -> Hsin.tweakSet("perf_cpuidle", v)
+                    "turbo" -> Hsin.tweakSet("perf_turbo", v)
+                    "fp" -> Hsin.setFramepacing(v == "1")
+                    else -> Root.Res(1, "ERROR")
+                }
+                if (!r.ok) Toast.makeText(this@BubbleService, "ℹ " + trn("Gagal mengatur (game harus sedang jalan)"), Toast.LENGTH_SHORT).show()
+            }
         }
         f.onRam = {
             SoundFx.play(prefs, "clean")
@@ -246,7 +279,7 @@ class BubbleService : Service() {
                     hudPkg = s.hudPkg.ifEmpty { s.gamePkg }
                     recOn = s.rec || (prefs.recEngine == 1 && com.hsin.zrec.ZRec.mode() >= 2)
                     floating?.setOvd(effOvd(s.ovd), s.ovdLevel, s.hudPkg.isNotEmpty() || s.gamePkg.isNotEmpty())
-                    floating?.setSession(s.gamePkg)
+                    floating?.setSession(if (prefs.flAutoLog) s.gamePkg else "")
                     floating?.setGameName(gameLabel(hudPkg.ifEmpty { prefs.lastGame }))
                     floating?.setProfileState(profile, recOn)
                     if (!orbAllowed()) {
@@ -320,11 +353,7 @@ class BubbleService : Service() {
                 floating?.testLoad(n)
                 if (n >= 0) SoundFx.play(prefs, "adapt$n")
             }
-            ACT_FPSLOG -> {
-                // layar Performa di app: mulai/berhenti rekam data FPS; pastikan floating terpasang (aliran HUD)
-                if (!FpsLog.on) { prefs.bubbleHidden = false; rebuild() }
-                floating?.toggleFpsLog()
-            }
+            ACT_FPSLOG -> { /* rekam FPS manual dihapus: data sesi otomatis tersimpan di app */ }
             ACT_SHOW -> {
                 prefs.bubbleHidden = false
                 rebuild()

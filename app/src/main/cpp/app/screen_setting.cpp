@@ -3,6 +3,9 @@
 #include "widgets.h"
 #include <algorithm>
 #include <functional>
+#include <ctime>
+#include <cstdio>
+#include <cmath>
 
 namespace hs {
 
@@ -202,7 +205,7 @@ float App::groupBox(const std::string& key, const std::string& name, const std::
 float App::pageFitur(int tier, float x, float y, float w) {
   float cy = y;
   const char* intro = tier == 0 ? L(m, "Fitur dasar, aman dipakai di Hsin maupun Suhsin. Tiap fitur punya saran yang cocok untuk HP-mu.", "Basic features, safe in both Hsin and Suhsin. Each one has a suggestion for your phone.")
-                                : L(m, "Atur sendiri. Nyalakan yang perlu saja; kalau ragu, ikuti saran.", "Set it yourself. Turn on only what you need; when unsure, follow the suggestion.");
+                                : L(m, "Berlaku untuk seluruh HP dan langsung aktif, termasuk saat game jalan. Pengaturan satu game saja (FPS, resolusi, CPU maks) ada di tab Game. Nyalakan yang perlu; kalau ragu, ikuti saran.", "Applies to the whole phone and takes effect at once, also while a game runs. Settings for one game only (FPS, resolution, CPU cap) are in the Game tab. Turn on only what you need; when unsure, follow the suggestion.");
   cy += note(intro, x, cy, w) + 8;
   std::string dev = m.str("dev.line", "itel P65 \xC2\xB7 Unisoc T606 \xC2\xB7 8 GB \xC2\xB7 720x1600");
   std::string dl = std::string(L(m, "HP: ", "Phone: ")) + dev;
@@ -280,61 +283,106 @@ float App::lockBox(float x, float y, float w) {
 }
 
 // ---------------------------------------------------------------- Rekaman
+// ---------------------------------------------------------------- grafik sesi FPS
+static std::string clk(int sec) { char b[16]; std::snprintf(b, sizeof b, "%d:%02d", sec / 60, sec % 60); return b; }
+
+static std::string histDate(long long epoch, int lang) {
+  if (epoch <= 0) return "";
+  static const char* mi[] = {"Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"};
+  static const char* me[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+  time_t t = (time_t)epoch; struct tm lt; localtime_r(&t, &lt);
+  char b[40]; std::snprintf(b, sizeof b, "%d %s %02d:%02d", lt.tm_mday, (lang ? me : mi)[lt.tm_mon % 12], lt.tm_hour, lt.tm_min);
+  return b;
+}
+
+// Titik jatuh: minimum lokal yang jauh di bawah rata-rata, maksimal 3, saling berjauhan.
+static std::vector<int> histDips(const HistEntry& s) {
+  std::vector<int> out; int n = (int)s.fps.size();
+  if (n < 4) return out;
+  std::vector<int> idx(n); for (int i = 0; i < n; i++) idx[i] = i;
+  std::sort(idx.begin(), idx.end(), [&](int a, int b) { return s.fps[a] < s.fps[b]; });
+  int gap = std::max(2, n / 12);
+  for (int i : idx) {
+    if (s.fps[i] >= s.avg * 0.8f) break;
+    bool ok = true; for (int j : out) if (std::abs(j - i) < gap) { ok = false; break; }
+    if (ok) out.push_back(i);
+    if (out.size() >= 3) break;
+  }
+  std::sort(out.begin(), out.end());
+  return out;
+}
+
+static const float kGraphH = 96;
+static std::string histWorst(const Model& m, const HistEntry& s) {
+  auto dips = histDips(s); int n = (int)s.fps.size();
+  if (n < 2) return "";
+  if (dips.empty()) return L(m, "Tidak ada titik jatuh berarti. Sesi ini mulus.", "No significant drops. This session was smooth.");
+  std::string wm = L(m, "Paling patah di (menit:detik) ", "Worst at (min:sec) ");
+  for (size_t k = 0; k < dips.size(); k++) { if (k) wm += " \xC2\xB7 "; wm += clk((int)((long long)dips[k] * s.secs / (n - 1))) + " (" + std::to_string(s.fps[dips[k]]) + " FPS)"; }
+  return wm;
+}
+
+float App::histDetailH(const HistEntry& s, float w) {
+  if (s.fps.size() < 2) return 22 + 40;
+  return 22 + kGraphH + 22 + para(histWorst(m, s), 0, 0, w, 11.5f, ui.th.ink, F_BODY, false) + 6 + 14 + 10;
+}
+
+void App::histDetail(const HistEntry& s, float x, float y, float w) {
+  // baris angka
+  std::string st = std::string(L(m, "Terendah ", "Lowest ")) + std::to_string(s.low) + " FPS \xC2\xB7 " + L(m, "patah ", "drops ") + std::to_string(s.jank) +
+                   (s.maxFt > 0 ? std::string(" \xC2\xB7 ") + L(m, "frame terlama ", "slowest frame ") + std::to_string(s.maxFt) + " ms" : "") +
+                   (s.temp > 0 ? std::string(" \xC2\xB7 ") + L(m, "suhu maks ", "max temp ") + std::to_string(s.temp) + " \xC2\xB0" "C" : "") +
+                   (s.stab > 0 ? std::string(" \xC2\xB7 ") + L(m, "stabil ", "steady ") + std::to_string(s.stab) + "%" : "");
+  ui.text(F_BODY, ui.fit(F_BODY, st, 11.5f, w), x, y, 11.5f, ui.th.ink2);
+  float gy = y + 22, lm = 28;
+  Rect g(x + lm, gy, w - lm - 4, kGraphH);
+  int n = (int)s.fps.size();
+  if (n < 2) { ui.text(F_BODY, L(m, "Sesi terlalu singkat untuk digambar.", "Session too short to draw."), x, gy + 30, 12, ui.th.ink2); return; }
+  int mx = 0; for (int v : s.fps) mx = std::max(mx, v);
+  int top = std::max(30, ((mx + 29) / 30) * 30);
+  auto Y = [&](float v) { return g.y + g.h - std::min(1.f, v / top) * g.h; };
+  auto X = [&](int i) { return g.x + i * g.w / (n - 1); };
+  // kotak + garis bantu (0, tengah, atas)
+  cv_->rrect(g.x, g.y, g.w, g.h, 1, ui.th.paper2.withA(.55f));
+  for (int k = 0; k <= 2; k++) {
+    float yy = g.y + g.h - g.h * k / 2.f;
+    ui.cv->line(g.x, yy, g.x + g.w, yy, 1.f, ui.th.line);
+    ui.text(F_BODY, std::to_string(top * k / 2), x + lm - 5, yy - 7, 9.5f, ui.th.ink2, 2);
+  }
+  // garis rata-rata putus-putus
+  float ay = Y((float)s.avg);
+  for (float dx = 0; dx < g.w; dx += 9) ui.cv->line(g.x + dx, ay, g.x + std::min(g.w, dx + 5), ay, 1.2f, ui.th.ink2);
+  // tanda patah (jank) di dasar grafik
+  for (int i = 0; i < (int)s.jankS.size() && i < n; i++)
+    if (s.jankS[i] > 0) ui.cv->line(X(i), g.y + g.h - 7, X(i), g.y + g.h - 1, 2.f, ui.th.ink);
+  // garis FPS
+  for (int i = 1; i < n; i++) ui.cv->line(X(i - 1), Y((float)s.fps[i - 1]), X(i), Y((float)s.fps[i]), 1.9f, ui.th.ink);
+  // titik jatuh
+  auto dips = histDips(s);
+  for (int i : dips) {
+    float px = X(i), py = Y((float)s.fps[i]);
+    cv_->rrect(px - 5, py - 5, 10, 10, 5, ui.th.paper);
+    cv_->rrect(px - 5, py - 5, 10, 10, 5, ui.th.ink, 1.8f);
+    cv_->rrect(px - 2, py - 2, 4, 4, 2, ui.th.ink);
+  }
+  // sumbu waktu
+  float ly = g.y + g.h + 3;
+  ui.text(F_BODY, "0:00", g.x, ly, 10, ui.th.ink2, 0);
+  ui.text(F_BODY, clk(s.secs / 2), g.x + g.w * .5f, ly, 10, ui.th.ink2, 1);
+  ui.text(F_BODY, clk(s.secs), g.x + g.w, ly, 10, ui.th.ink2, 2);
+  // momen terparah + keterangan
+  float ph = para(histWorst(m, s), x, ly + 17, w, 11.5f, ui.th.ink, F_BODY, true);
+  ui.text(F_BODY, ui.fit(F_BODY, L(m, "Putus-putus = rata-rata \xC2\xB7 bulat = jatuh \xC2\xB7 garis di dasar = patah", "Dashed = average \xC2\xB7 round = drop \xC2\xB7 bar at the bottom = stutter"), 10, w), x, ly + 17 + ph + 6, 10, ui.th.ink2);
+}
+
 float App::pageRekam(float x, float y, float w) {
   float cy = y;
-  // live graph card
-  {
-    float h = 146;
-    Rect r(x, cy, w, h);
-    ui.cv->rrect(r.x, r.y, r.w, r.h, 2, ui.th.card);
-    roughBox(*cv_, r, 601, 1.6f, ui.th.ink);
-    ui.text(F_DISP, L(m, "FPS langsung", "Live FPS"), x + 14, cy + 8, 15, ui.th.ink);
-    auto& fp = m.fpsLive;
-    int last = fp.empty() ? 0 : fp.back();
-    ui.text(F_BOLD, fp.empty() ? "--" : std::to_string(last) + " FPS", x + w - 14, cy + 9, 13, ui.th.ink2, 2);
-    Rect g(x + 14, cy + 34, w - 28, 74);
-    ui.cv->line(g.x, g.y + g.h * .25f, g.x + g.w, g.y + g.h * .25f, 1.f, ui.th.line);
-    ui.cv->line(g.x, g.y + g.h * .75f, g.x + g.w, g.y + g.h * .75f, 1.f, ui.th.line);
-    int n = (int)fp.size(); long sum = 0; int mn = 999, jank = 0, base = 0;
-    for (int v : fp) base = std::max(base, v);
-    for (int i = 0; i < n; i++) {
-      sum += fp[i]; mn = std::min(mn, fp[i]); if (fp[i] < base - 9) jank++;
-      if (i) {
-        float x0 = g.x + (i - 1) * g.w / 59.f, x1 = g.x + i * g.w / 59.f;
-        float y0 = g.y + g.h - (fp[i - 1] / 150.f) * g.h, y1 = g.y + g.h - (fp[i] / 150.f) * g.h;
-        ui.cv->line(x0, std::max(g.y, y0), x1, std::max(g.y, y1), 2.2f, ui.th.ink);
-      }
-    }
-    std::string st = n ? std::string(L(m, "Rata-rata ", "Average ")) + std::to_string(sum / n) + " \xC2\xB7 " + L(m, "terendah ", "lowest ") + std::to_string(mn) + " \xC2\xB7 " + L(m, "patah ", "drops ") + std::to_string(jank) + L(m, " kali (30 dtk)", " (30 s)")
-                       : std::string(L(m, "Buka game untuk melihat FPS di sini.", "Open a game to see FPS here."));
-    ui.text(F_BODY, st, x + 14, cy + h - 26, 11.5f, ui.th.ink2);
-    cy += h + 10;
-  }
-  cy += groupBox("rk_set", L(m, "Rekam layar", "Screen recording"), L(m, "Pengaturan video. Tombol rekam ada di panel floating.", "Video settings. The record button is in the floating panel."), x, cy, w, true, [&](float gx, float gy, float gw) {
+  cy += groupBox("rk_set", L(m, "Rekam layar", "Screen recording"), L(m, "Pengaturan video. Tombol rekam ada di panel floating.", "Video settings. The record button is in the floating panel."), x, cy, w, false, [&](float gx, float gy, float gw) {
     float h = 0; bool first = true;
     for (auto& f : catalog()) if (f.tier == 2 && !std::strcmp(f.grp, "rekam") && std::strncmp(f.id, "fpsrec", 6)) { h += drawFeature(&f, gx, gy + h, gw, true, first); first = false; }
     return h;
   });
-  cy += groupBox("rk_hist", L(m, "Riwayat FPS", "FPS history"), L(m, "Ringkasan tiap sesi game.", "Summary of every game session."), x, cy, w, true, [&](float gx, float gy, float gw) {
-    float h = drawFeature(findFeat("fpsrec"), gx, gy, gw, true, true);
-    if (m.hist.empty()) { h += para(L(m, "Belum ada sesi.", "No sessions yet."), gx, gy + h + 4, gw, 12, ui.th.ink2, F_BODY, true) + 8; return h; }
-    for (size_t i = 0; i < m.hist.size(); i++) {
-      auto& s = m.hist[i];
-      float ry = gy + h;
-      bool open = histOpen_[(int)i];
-      float rh = open ? 78 : 44;
-      ui.rule(gx, ry, gx + gw, ry);
-      ui.text(F_BOLD, ui.fit(F_BOLD, s.name, 13.5f, gw - 190), gx, ry + 6, 13.5f, ui.th.ink);
-      ui.text(F_BODY, std::string(L(m, "Rata-rata ", "Average ")) + std::to_string(s.avg) + " FPS \xC2\xB7 " + s.dur, gx, ry + 24, 11.5f, ui.th.ink2);
-      BtnStyle sm; sm.size = 11.5f;
-      if (ui.button(Ui::id("hDet", (int)i), Rect(gx + gw - 138, ry + 8, 64, 26), L(m, "Detail", "Details"), sm)) histOpen_[(int)i] = !open;
-      if (ui.button(Ui::id("hDel", (int)i), Rect(gx + gw - 68, ry + 8, 64, 26), L(m, "Hapus", "Delete"), sm)) { m.cmd("hist.del", std::to_string(i)); m.hist.erase(m.hist.begin() + i); return h + rh; }
-      if (open) ui.text(F_BODY, std::string(L(m, "Terendah ", "Lowest ")) + std::to_string(s.low) + " FPS \xC2\xB7 " + L(m, "patah ", "drops ") + std::to_string(s.jank) + " \xC2\xB7 " + L(m, "suhu maks ", "max temp ") + std::to_string(s.temp) + " \xC2\xB0" "C", gx, ry + 48, 11.5f, ui.th.ink2);
-      h += rh;
-    }
-    return h + 4;
-  });
-  cy += groupBox("rk_vid", L(m, "Video rekaman", "Recorded videos"), L(m, "Putar atau hapus video yang sudah direkam.", "Play or delete recorded videos."), x, cy, w, false, [&](float gx, float gy, float gw) {
+  cy += groupBox("rk_vid", L(m, "Video rekaman", "Recorded videos"), L(m, "Putar atau hapus video yang sudah direkam.", "Play or delete recorded videos."), x, cy, w, true, [&](float gx, float gy, float gw) {
     if (m.vids.empty()) return para(L(m, "Belum ada video.", "No videos yet."), gx, gy + 4, gw, 12, ui.th.ink2, F_BODY, true) + 10;
     float h = 0;
     for (size_t i = 0; i < m.vids.size(); i++) {
@@ -346,6 +394,26 @@ float App::pageRekam(float x, float y, float w) {
       if (ui.button(Ui::id("vPlay", (int)i), Rect(gx + gw - 138, ry + 8, 64, 26), L(m, "Putar", "Play"), sm)) m.cmd("vid.play", v.id);
       if (ui.button(Ui::id("vDel", (int)i), Rect(gx + gw - 68, ry + 8, 64, 26), L(m, "Hapus", "Delete"), sm)) { m.cmd("vid.del", v.id); m.vids.erase(m.vids.begin() + i); return h + 44; }
       h += 44;
+    }
+    return h + 4;
+  });
+  cy += groupBox("rk_hist", L(m, "Grafik FPS", "FPS graphs"), L(m, "Hasil tiap sesi game, tersimpan di app (bukan file). Buka Detail untuk lihat titik patahnya.", "Every game session, kept inside the app (no files). Open Details to see where it stuttered."), x, cy, w, true, [&](float gx, float gy, float gw) {
+    float h = drawFeature(findFeat("fpsrec"), gx, gy, gw, true, true);
+    if (m.hist.empty()) { h += para(L(m, "Belum ada sesi. Main game lewat HSIN, grafiknya muncul di sini.", "No sessions yet. Play a game through HSIN and its graph shows up here."), gx, gy + h + 4, gw, 12, ui.th.ink2, F_BODY, true) + 8; return h; }
+    for (size_t i = 0; i < m.hist.size(); i++) {
+      auto& s = m.hist[i];
+      float ry = gy + h;
+      bool open = histOpen_[(int)i];
+      float detH = open ? histDetailH(s, gw) : 0;
+      float rh = 44 + detH;
+      ui.rule(gx, ry, gx + gw, ry);
+      ui.text(F_BOLD, ui.fit(F_BOLD, s.name, 13.5f, gw - 190), gx, ry + 6, 13.5f, ui.th.ink);
+      ui.text(F_BODY, ui.fit(F_BODY, histDate(s.epoch, m.lang) + " \xC2\xB7 " + std::to_string(s.avg) + " FPS \xC2\xB7 " + s.dur, 11.5f, gw - 150), gx, ry + 24, 11.5f, ui.th.ink2);
+      BtnStyle sm; sm.size = 11.5f;
+      if (ui.button(Ui::id("hDet", (int)i), Rect(gx + gw - 138, ry + 8, 64, 26), open ? L(m, "Tutup", "Close") : L(m, "Detail", "Details"), sm)) histOpen_[(int)i] = !open;
+      if (ui.button(Ui::id("hDel", (int)i), Rect(gx + gw - 68, ry + 8, 64, 26), L(m, "Hapus", "Delete"), sm)) { m.cmd("hist.del", std::to_string(i)); m.hist.erase(m.hist.begin() + i); histOpen_.clear(); return h + 44; }
+      if (open && ry + rh >= visTop_ && ry <= visBot_) histDetail(s, gx, ry + 46, gw);
+      h += rh;
     }
     return h + 4;
   });

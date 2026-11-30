@@ -377,6 +377,10 @@ cmd_gameauto() {
         set)    # dipanggil adapt.sh: <pkg> <downscale|off> <fps|keep>
             valid_pkg "$2" || { echo "ERROR: package tidak valid"; return 1; }
             [ "$(gh_opt_get "$2" AUTO on)" = "off" ] && { echo "OK: auto mati untuk $2"; return 0; }
+            # game mode Suhsin diatur pengguna: penyetel otomatis tidak menimpa resolusi/FPS-nya
+            case "$(sed -n "s/^$(printf '%s' "$2" | sed 's/\./\\./g'):\(.*\)$/\1/p" "$STATE_DIR/game_profile_map.conf" 2>/dev/null | tail -n 1 | tr -d '[:space:]')" in
+                performance|puncak) echo "OK: $2 mode Suhsin, auto dilewati"; return 0 ;;
+            esac
             gh_opt_set "$2" downscale "$3" >/dev/null || return 1
             case "$4" in ''|keep) ;; *) tw_game_fps "$2" "$4" >/dev/null || return 1 ;; esac
             gh_opt_set "$2" gamemode performance >/dev/null
@@ -465,6 +469,7 @@ cmd_gamefx() {
             printf 'fps=%s\n' "$(gh_opt_get "$2" fps off)"
             printf 'preload=%s\n' "$(gh_opt_get "$2" preload off)"
             printf 'cpu=%s\n' "$(gh_opt_get "$2" cpu off)"
+            printf 'gpucap=%s\n' "$([ "$(cat "$STATE_DIR/.gh_active" 2>/dev/null)" = "$2" ] && cat "$STATE_DIR/.gpu_cap" 2>/dev/null)"
             printf 'preset=%s\n' "$(gh_opt_get "$2" PRESET manual)"
             _gx=$(gh_render_get "$2"); printf 'render=%s\n' "${_gx:-default}"
             ;;
@@ -476,8 +481,11 @@ cmd_gamefx() {
                 *) echo "ERROR: kunci = gamemode|downscale|fps|preload|cpu|render"; return 1 ;;
             esac
             ;;
+        live)   # atur langsung saat game jalan: <pkg> <cpu|gpu> <persen>
+            valid_pkg "$2" || { echo "ERROR: package tidak valid"; return 1; }
+            gh_live_set "$2" "$3" "$4" ;;
         list) gh_opt_list; gh_render_list | sed 's/^\([^:]*\):/\1:render=/' ;;
-        *) echo "Usage: gamefx get <pkg> | set <pkg> <gamemode|downscale|fps|preload|cpu|render> <nilai> | list"; return 1 ;;
+        *) echo "Usage: gamefx get <pkg> | set <pkg> <gamemode|downscale|fps|preload|cpu|render> <nilai> | live <pkg> <cpu|gpu> <persen> | list"; return 1 ;;
     esac
 }
 

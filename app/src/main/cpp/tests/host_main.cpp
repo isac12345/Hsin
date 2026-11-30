@@ -85,6 +85,12 @@ int main(int, char** argv) {
   for (int i = 1; i < 6; i++) { r.tap(sx[i], 84); r.settle(); r.shot(nm[i]); }
   a.m.push("set mode suhsin\n");
   r.tap(sx[1], 84); r.settle(); r.shot("15_set_suhsin");
+  a.m.push("set mode hsin\n");
+  r.tap(sx[2], 84); r.settle(); r.shot("16_rekam_default");
+  r.drag(500, 330, 500, 110, 10); r.settle(); r.shot("17_rekam_scrolled");
+  r.drag(500, 330, 500, 110, 10); r.settle(); r.shot("18_rekam_hist");
+  r.tap(656, 255); r.settle(); r.shot("19_rekam_detail");
+  r.drag(500, 330, 500, 200, 10); r.settle(); r.shot("20_rekam_detail2");
   printf("%d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
 }

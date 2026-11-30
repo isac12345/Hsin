@@ -171,8 +171,8 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("rec_with_fps", false)
         set(v) { sp.edit().putBoolean("rec_with_fps", v).apply() }
     var flAutoLog: Boolean
-        get() = sp.getBoolean("fl_auto_log", false)
-        set(v) { sp.edit().putBoolean("fl_auto_log", v).apply() }
+        get() = sp.getBoolean("fps_hist_on", true)
+        set(v) { sp.edit().putBoolean("fps_hist_on", v).apply() }
     var introDone: Boolean
         get() = sp.getBoolean("intro_done", false)
         set(v) { sp.edit().putBoolean("intro_done", v).apply() }

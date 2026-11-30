@@ -65,3 +65,10 @@ Suhsin (`ovd start`) no longer needs a running game: it runs with the pseudo-gam
 - `hud_sample.sh` menyalakan daemon `fpsd` juga untuk app non-game (mode ringan) supaya orb menampilkan FPS asli; tanpa daemon APK jatuh ke refresh rate layar.
 - Perintah native -> Kotlin baru: `snd <nama>` (tap, tab, on, off, open, close, hsin, suhsin, launch, splash). Kotlin memainkan `SoundFx` set tinta (`i_*`) bila `pref.sound=1`, volume `pref.svol` 40/70/100.
 - `pref.orb` = diameter orb (dp, 60..120, bawaan 68); sebelumnya tersimpan sebagai 0..2 sehingga slider tidak berefek.
+
+## Tambahan v6-beta (fix3)
+
+- `gamefx live <pkg> cpu|gpu <20..100>`: atur batas frekuensi saat game sedang jalan (floating > Atur, hanya Suhsin). `cpu` disimpan sebagai opsi game (sama dengan `gamefx set <pkg> cpu`) dan langsung dipasang bila `<pkg>` sedang aktif; `gpu` hanya berlaku sesi ini (state `.gpu_cap`, dikembalikan di `gh_stop`, dihormati lantai Overdrive) dan ditolak bila game tidak aktif. `gamefx get <pkg>` kini juga mencetak `gpucap=<n>` (kosong bila tak ada batas).
+- Penyetel otomatis (`ad_auto_tune`, `ad_seed_game`, `gameauto set`) tidak lagi menyentuh resolusi/FPS game yang profilnya `performance`/`puncak` (mode Suhsin). Sebelumnya resolusi pilihan pengguna turun 5 poin tiap sesi (100 -> 95). Game mode Hsin tetap otomatis.
+- APK tidak lagi menulis `/sdcard/Download/HSIN_fps_*.csv`; data FPS tiap sesi hanya di dalam app (Setting > Rekaman). Berkas CSV lama dihapus sekali saat service pertama jalan.
+- Native: baris `hist` memuat `name|avg|low|dur|jank|temp|secs|epoch|fps,..|jank,..|stab|maxFt|bigJank`; baris `fps` (angka langsung) tidak dikirim lagi.

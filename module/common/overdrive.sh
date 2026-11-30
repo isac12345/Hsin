@@ -225,7 +225,10 @@ apply_floors() {
     if _g=$(gpu_dir); then
         _av=$(rd "$_g/available_frequencies")
         if [ -n "$_av" ]; then
-            _fl=$(pick_freq "$_av" "$2"); _mx=$(top_freq "$_av")
+            _gp="$2"; _mx=$(top_freq "$_av"); _gc=$(rd "$STATE_DIR/.gpu_cap")
+            # batas GPU dari floating (Suhsin > Atur): max diturunkan, lantai tidak boleh di atas max
+            if num "$_gc" && [ "$_gc" -lt 100 ]; then _mx=$(pick_freq "$_av" "$_gc"); [ "$_gp" -gt "$_gc" ] && _gp="$_gc"; fi
+            _fl=$(pick_freq "$_av" "$_gp")
             if [ -n "$_fl" ] && [ -n "$_mx" ]; then
                 [ "$(rd "$_g/max_freq")" = "$_mx" ] || wr "$_g/max_freq" "$_mx"
                 [ "$(rd "$_g/min_freq")" = "$_fl" ] || wr "$_g/min_freq" "$_fl"
@@ -273,7 +276,9 @@ verify_floors() {
     if _g=$(gpu_dir); then
         _av=$(rd "$_g/available_frequencies")
         if [ -n "$_av" ]; then
-            _fl=$(pick_freq "$_av" "$2"); _mx=$(top_freq "$_av")
+            _gp="$2"; _mx=$(top_freq "$_av"); _gc=$(rd "$STATE_DIR/.gpu_cap")
+            if num "$_gc" && [ "$_gc" -lt 100 ]; then _mx=$(pick_freq "$_av" "$_gc"); [ "$_gp" -gt "$_gc" ] && _gp="$_gc"; fi
+            _fl=$(pick_freq "$_av" "$_gp")
             if [ -n "$_fl" ] && [ -n "$_mx" ]; then
                 _rmax=$(rd "$_g/max_freq"); _rmin=$(rd "$_g/min_freq")
                 if [ "$_rmax" != "$_mx" ]; then

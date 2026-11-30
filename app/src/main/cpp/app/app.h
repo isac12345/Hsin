@@ -107,6 +107,8 @@ class App {
   float groupBox(const std::string& key, const std::string& name, const std::string& desc, float x, float y, float w, bool openDef, const std::function<float(float, float, float)>& content);
   float pageFitur(int tier, float x, float y, float w);
   float pageRekam(float x, float y, float w);
+  float histDetailH(const HistEntry& s, float w);
+  void histDetail(const HistEntry& s, float x, float y, float w);
   float pageAlat(float x, float y, float w);
   float pageUmum(float x, float y, float w);
   float pageInfo(float x, float y, float w);

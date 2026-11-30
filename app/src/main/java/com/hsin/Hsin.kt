@@ -239,6 +239,13 @@ object Hsin {
         return ctl("gamefx set $pkg $key $v")
     }
 
+    /** Atur langsung saat game jalan (floating > Atur): key = cpu | gpu, pct 20..100. */
+    suspend fun gamefxLive(pkg: String, key: String, pct: Int): Root.Res {
+        if (!PKG_RE.matches(pkg)) return Root.Res(1, "ERROR: package tidak valid")
+        if (key != "cpu" && key != "gpu") return Root.Res(1, "ERROR: kunci tidak dikenal")
+        return ctl("gamefx live $pkg $key ${pct.coerceIn(20, 100)}")
+    }
+
     /** Cek nyata: apakah sistem benar-benar menyimpan skala resolusi untuk game ini. Teks kosong = tidak perlu ditampilkan. */
     suspend fun downscaleStatus(pkg: String, want: String): String {
         if (!PKG_RE.matches(pkg)) return ""

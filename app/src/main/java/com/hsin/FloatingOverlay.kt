@@ -107,6 +107,10 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
     private val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    /** Animasi floating memakai jam sendiri (SystemClock), jadi tetap jalan walau skala animasi sistem 0.
+     *  Hanya pilihan "Mati" di pengaturan yang mematikannya; penurunan otomatis aplikasi tidak ikut. */
+    private fun anim(): Boolean = prefs.animMode != 2
     private val probe = View(ctx)
     private var probeOn = false
 
@@ -171,82 +175,6 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
     }
     private val recFps = ArrayList<Float>(512)
 
-    // ---- rekam data FPS ke CSV (bukan video) ----
-    private var csvOn = false
-    private var csvStart = 0L
-    private val csvBuf = StringBuilder()
-    private var csvRows = 0
-    private var csvBtnLbl: TextView? = null
-    private var csvDot: View? = null
-
-    fun toggleFpsLog() {
-        if (!csvOn) {
-            csvOn = true
-            FpsLog.on = true; FpsLog.rows = 0
-            csvStart = SystemClock.elapsedRealtime()
-            csvRows = 0
-            csvBuf.setLength(0)
-            csvBuf.append("t_detik,paket,fps,gpu_persen,gpu_mhz,cpu_persen,suhu_soc,suhu_baterai,profil,overdrive\n")
-            paintCsv()
-            Toast.makeText(ctx, trn("Rekam data FPS dimulai"), Toast.LENGTH_SHORT).show()
-        } else {
-            csvOn = false
-            FpsLog.on = false
-            paintCsv()
-            saveCsv()
-        }
-    }
-
-    private fun paintCsv() {
-        paintThinBtns()
-        paintMenu()
-        csvBtnLbl?.text = if (csvOn) "Stop FPS" else trn("Rekam FPS")
-        csvDot?.background = GradientDrawable().apply {
-            shape = if (csvOn) GradientDrawable.RECTANGLE else GradientDrawable.OVAL
-            cornerRadius = pf(3)
-            setColor(Color.WHITE)
-        }
-    }
-
-    private fun csvRow(s: Sample) {
-        if (csvRows >= 40000) return
-        val t = (SystemClock.elapsedRealtime() - csvStart) / 1000.0
-        csvBuf.append("%.1f".format(java.util.Locale.US, t)).append(',').append(curFg).append(',')
-        csvBuf.append(s.fps?.let { "%.1f".format(java.util.Locale.US, it) } ?: "").append(',')
-        csvBuf.append(s.gpu?.toString() ?: "").append(',').append(s.gpuMhz?.toString() ?: "").append(',')
-        csvBuf.append(s.cpu?.toString() ?: "").append(',')
-        csvBuf.append(s.socC?.let { "%.0f".format(java.util.Locale.US, it) } ?: "").append(',')
-        csvBuf.append(s.batC?.let { "%.0f".format(java.util.Locale.US, it) } ?: "").append(',')
-        csvBuf.append(profile).append(',').append(if (odOn) 1 else 0).append('\n')
-        csvRows++
-        FpsLog.rows = csvRows
-    }
-
-    private fun saveCsv() {
-        if (csvRows == 0) {
-            Toast.makeText(ctx, trn("Tidak ada data FPS yang terekam"), Toast.LENGTH_SHORT).show()
-            return
-        }
-        val text = csvBuf.toString()
-        val rows = csvRows
-        csvBuf.setLength(0)
-        scope.launch(Dispatchers.IO) {
-            val ts = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
-            val name = "HSIN_fps_$ts.csv"
-            val tmp = java.io.File(ctx.cacheDir, name)
-            val ok = try {
-                tmp.writeText(text)
-                val r = Root.exec("mkdir -p /sdcard/Download && cp '${tmp.absolutePath}' /sdcard/Download/$name && echo OK", 20_000L)
-                r.out.contains("OK")
-            } catch (_: Exception) { false }
-            try { tmp.delete() } catch (_: Exception) { }
-            kotlinx.coroutines.withContext(Dispatchers.Main) {
-                FpsLog.saved++
-                Toast.makeText(ctx, if (ok) "Data FPS ($rows baris) disimpan: Download/$name" else "Gagal menyimpan data FPS", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-
     /** Dipanggil tiap polling status: pkg = game terdaftar yang aktif (kosong = tidak ada). Ganti game = sesi lama selesai. */
     fun setSession(pkg: String) {
         if (pkg == sesPkg) return
@@ -271,7 +199,7 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
                 sesJank, sesBig, sesMaxFt, FpsSession.stability(sesFps),
                 if (sesWattN > 0) (sesWattSum / sesWattN).toInt() else 0,
                 gst.first, gst.second, FpsSession.stability(gp),
-                FpsSession.down(sesFps), FpsSession.down(sesTempL), FpsSession.down(sesWattL), FpsSession.down(sesJankL, sum = true)))
+                FpsSession.down(sesFps, 160, min = true), FpsSession.down(sesTempL, 160), FpsSession.down(sesWattL, 160), FpsSession.down(sesJankL, 160, sum = true)))
         }
         sesFps.clear()
         sesPkg = ""
@@ -288,7 +216,6 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
     private val barViews = arrayOfNulls<BarView>(4)
     private val cards = arrayOfNulls<View>(4)
     private val thinVals = arrayOfNulls<TextView>(4)
-    private var autoLogged = false
     private var thinBatGrp: View? = null
     private var thinBatV: TextView? = null
     private var lastBat = -1
@@ -319,7 +246,28 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
     private var extraRow: View? = null
     private var suhsinBox: View? = null
     private var recBtn: TextView? = null
-    private var logBtn: TextView? = null
+    private var atrBtn: TextView? = null
+    private var pauseBtn: TextView? = null
+    private var actsRow2: View? = null
+    private var mainCol: LinearLayout? = null
+    private var aturCol: LinearLayout? = null
+    private var aturOpen = false
+    private var scrollBg: ScrollBg? = null
+    private var recDotOn = false
+    // keadaan Atur Suhsin (CPU/GPU maks dalam persen; saklar null = HP tidak mendukung)
+    private var tuneCpu = 100
+    private var tuneGpu = 100
+    private var tuneIdle: Boolean? = null
+    private var tuneTurbo: Boolean? = null
+    private var tuneFp: Boolean? = null
+    private var tuneCpuTv: TextView? = null
+    private var tuneGpuTv: TextView? = null
+    private var tuneSw: List<View> = emptyList()
+    private var tunePend: Runnable? = null
+    /** key = cpu | gpu | idle | turbo | fp; nilai persen atau "1"/"0". Dijalankan service (root). */
+    var onTune: ((String, String) -> Unit)? = null
+    /** Panel Atur dibuka: service mengisi keadaan terbaru lewat setTuneState. */
+    var onTuneOpen: (() -> Unit)? = null
     private var dndBtn: TextView? = null
     private var thermalSw: View? = null
     private var gameNameTv: TextView? = null
@@ -381,19 +329,6 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
             probeOn = false
         }
         stopStream()
-        if (csvOn) {
-            // rekaman FPS jangan hilang kalau service mati: simpan di thread sendiri (scope akan dibatalkan)
-            val text = csvBuf.toString(); val rows = csvRows
-            csvOn = false; FpsLog.on = false; csvBuf.setLength(0); csvRows = 0
-            if (rows > 0) Thread {
-                try {
-                    val name = "HSIN_fps_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date()) + ".csv"
-                    val tmp = java.io.File(ctx.cacheDir, name); tmp.writeText(text)
-                    Root.execBlocking("mkdir -p /sdcard/Download && cp '${tmp.absolutePath}' /sdcard/Download/$name", 20_000L)
-                    tmp.delete(); FpsLog.saved++
-                } catch (_: Exception) { }
-            }.start()
-        }
         FpsLog.on = false
         scope.cancel()
     }
@@ -416,7 +351,7 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         thinGroups.fill(null)
         rings.clear()
         orbs.clear(); loadTags.clear(); recDots.clear()
-        extraRow = null; suhsinBox = null; recBtn = null; logBtn = null; dndBtn = null; thermalSw = null; gameNameTv = null
+        extraRow = null; suhsinBox = null; recBtn = null; atrBtn = null; pauseBtn = null; actsRow2 = null; mainCol = null; aturCol = null; aturOpen = false; scrollBg = null; tuneCpuTv = null; tuneGpuTv = null; tuneSw = emptyList(); dndBtn = null; thermalSw = null; gameNameTv = null
         panelWheel = null; modeSw = null
         menuBtns.clear()
         menu = null
@@ -648,7 +583,6 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
     private fun apply(s: Sample) {
         if (prefs.bubbleHidden) return
         if (recOn) tickTimer()
-        if (csvOn) csvRow(s)
         // tahan angka FPS terakhir yang valid 2,5 dtk supaya tidak berkedip ke 0/-- saat sampel meleset
         val nowMs = SystemClock.uptimeMillis()
         val raw = s.fps
@@ -756,14 +690,111 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         }
     }
 
+    /** Jeda hanya ada di perekam video bawaan (ZRec) dan hanya berarti saat video sedang direkam. */
+    private fun pauseSupported(): Boolean = prefs.recEngine == 1 && com.hsin.zrec.ZRec.mode() >= 2
+
     private fun tickTimer() {
         val start = recStart
         val secs = if (recOn && start > 0L) ((SystemClock.elapsedRealtime() - start) / 1000L).toInt() else 0
         val mm = secs / 60
         val ss = secs % 60
         val txt = (if (mm < 10) "0" else "") + mm + ":" + (if (ss < 10) "0" else "") + ss
-        setText(recBtn, if (recOn) trn("Berhenti") + " " + txt else trn("Rekam"))
+        val paused = recOn && pauseSupported() && com.hsin.zrec.ZRec.mode() == 3
+        recDotOn = !recDotOn
+        val lead = if (!recOn) "\u25CB " else if (paused) "II " else if (recDotOn) "\u25CF " else "\u25CB "
+        setText(recBtn, if (recOn) lead + txt else lead + trn("Rekam"))
+        setText(pauseBtn, if (paused) trn("Lanjut") else trn("Jeda"))
         setText(topRow?.findViewWithTag<TextView>("timer"), txt)
+    }
+
+
+    // ---------------- Atur Suhsin (halaman di dalam panel) ----------------
+
+    private fun showTune(on: Boolean) {
+        val m = mainCol ?: return
+        val a = aturCol ?: return
+        if (on && !odOn) return
+        aturOpen = on
+        m.visibility = if (on) View.GONE else View.VISIBLE
+        a.visibility = if (on) View.VISIBLE else View.GONE
+        if (on) { paintTune(); onTuneOpen?.invoke() }
+        paintTiles()
+        if (mode == MODE_PANEL && attached) anchorPanel()
+        root?.requestLayout()
+    }
+
+    /** Diisi service setelah halaman Atur dibuka (baca dari modul). null = tidak diketahui / tidak didukung. */
+    fun setTuneState(cpu: Int?, gpu: Int?, idle: Boolean?, turbo: Boolean?, fp: Boolean?) {
+        if (cpu != null) tuneCpu = cpu.coerceIn(30, 100)
+        if (gpu != null) tuneGpu = gpu.coerceIn(30, 100)
+        tuneIdle = idle; tuneTurbo = turbo; tuneFp = fp
+        paintTune()
+    }
+
+    private val tunePends = HashMap<String, Runnable>()
+    private var tuneRows: List<View> = emptyList()
+
+    private fun queueTune(key: String, v: Int) {
+        tunePends[key]?.let { root?.removeCallbacks(it) }
+        val r = Runnable { tunePends.remove(key); onTune?.invoke(key, v.toString()) }
+        tunePends[key] = r
+        root?.postDelayed(r, 450L)
+    }
+
+    private fun paintTune() {
+        setText(tuneCpuTv, tuneCpu.toString() + "%")
+        setText(tuneGpuTv, tuneGpu.toString() + "%")
+        val st = listOf(tuneIdle, tuneTurbo, tuneFp)
+        for (i in tuneRows.indices) tuneRows[i].visibility = if (st[i] == null) View.GONE else View.VISIBLE
+        for (w in tuneSw) w.invalidate()
+    }
+
+    private fun buildTunePage(): LinearLayout {
+        val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT
+        val MATCH = LinearLayout.LayoutParams.MATCH_PARENT
+        val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val head = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(inkBtn("\u2039 " + trn("Kembali"), 30, 11.5f) { showTune(false) }.apply { setPadding(px(10), 0, px(10), 0) }, lpw(WRAP, WRAP))
+        head.addView(textView("Atur Suhsin", 13f, TEXT, true).apply { gravity = Gravity.CENTER }, lpw(0, WRAP, 1f))
+        head.addView(View(ctx), lpw(px(66), 1))
+        col.addView(head, lpw(MATCH, WRAP, mt = px(10)))
+        col.addView(textView("Berlaku untuk game ini selagi main.", 10.5f, LABEL, false).apply {
+            gravity = Gravity.CENTER; setPadding(0, px(8), 0, px(4))
+        }, lpw(MATCH, WRAP))
+
+        fun stepper(label: String, key: String, get: () -> Int, put: (Int) -> Unit, sink: (TextView) -> Unit): View {
+            val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = px(38) }
+            row.addView(textView(label, 12.5f, TEXT, true), lpw(0, WRAP, 1f))
+            row.addView(inkBtn("\u2212", 30, 15f) { val v = (get() - 10).coerceIn(30, 100); put(v); paintTune(); queueTune(key, v) }, lpw(px(34), WRAP))
+            val tv = textView("100%", 12.5f, TEXT, true).apply { gravity = Gravity.CENTER }
+            sink(tv)
+            row.addView(tv, lpw(px(46), WRAP))
+            row.addView(inkBtn("+", 30, 15f) { val v = (get() + 10).coerceIn(30, 100); put(v); paintTune(); queueTune(key, v) }, lpw(px(34), WRAP))
+            return row
+        }
+        col.addView(stepper("CPU maks", "cpu", { tuneCpu }, { tuneCpu = it }, { tuneCpuTv = it }), lpw(MATCH, WRAP))
+        col.addView(stepper("GPU maks", "gpu", { tuneGpu }, { tuneGpu = it }, { tuneGpuTv = it }), lpw(MATCH, WRAP))
+
+        val sws = ArrayList<View>()
+        val rows = ArrayList<View>()
+        fun swRow(label: String, key: String, get: () -> Boolean?, put: (Boolean) -> Unit) {
+            val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = px(34) }
+            row.addView(textView(label, 12.5f, TEXT, true), lpw(0, WRAP, 1f))
+            val sw = InkSwitch({ get() == true }, { val n = get() != true; put(n); onTune?.invoke(key, if (n) "1" else "0") })
+            sws.add(sw)
+            row.addView(sw, LinearLayout.LayoutParams(px(46), px(26)))
+            rows.add(row)
+            col.addView(row, lpw(MATCH, WRAP))
+        }
+        swRow("Inti besar siaga", "idle", { tuneIdle }, { tuneIdle = it })
+        swRow("Turbo bawaan vendor", "turbo", { tuneTurbo }, { tuneTurbo = it })
+        swRow("Perataan frame", "fp", { tuneFp }, { tuneFp = it })
+        tuneSw = sws; tuneRows = rows
+        col.addView(textView("Resolusi, FPS, dan renderer diatur dari tab Game sebelum main. GPU kembali normal saat game ditutup.", 10f, LABEL, false).apply {
+            gravity = Gravity.CENTER; setPadding(0, px(8), 0, 0)
+        }, lpw(MATCH, WRAP))
+        paintTune()
+        return col
     }
 
     // ---------------- jendela ----------------
@@ -830,11 +861,8 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         try {
             wm.addView(r, p)
             attached = true
-            if (!shownOnce) {
-                shownOnce = true
-                for (o in orbs) o.appear()
-                SoundFx.play(prefs, "wheelin")
-            }
+            if (!shownOnce) { shownOnce = true; SoundFx.play(prefs, "wheelin") }
+            if (anim()) for (o in orbs) o.appear()
             if (mode == MODE_PANEL) { applyMode(); anchorPanel() }
             addedAt = SystemClock.uptimeMillis()
             markActive()
@@ -870,10 +898,6 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
     private fun syncProbe(game: Boolean) {
         if (game == gameFg) return
         gameFg = game
-        if (prefs.flAutoLog) {
-            if (game && !csvOn) { toggleFpsLog(); autoLogged = true }
-            else if (!game && csvOn && autoLogged) { toggleFpsLog(); autoLogged = false }
-        }
         if (game) {
             if (attached) ensureProbe()
         } else if (probeOn) {
@@ -1180,13 +1204,20 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
                 val v: View? = if (mode == MODE_PANEL) panel else if (mode == MODE_THIN) thin else null
                 if (v != null) {
                     val st = prefs.flStyle
-                    val t = if (prefs.reduceAnim) 1f else ((now - enterT0) / (if (st >= 3 && v === panel) 180f else 160f)).coerceIn(0f, 1f)
+                    val t = if (!anim()) 1f else ((now - enterT0) / (if (st >= 3 && v === panel) 380f else 160f)).coerceIn(0f, 1f)
                     val e = easeOut(t)
                     if (st >= 3 && v === panel) {
-                        // tema gaming: panel meluncur masuk dari tepinya sendiri
-                        v.alpha = e
+                        // gulungan terbuka ke bawah: rol bawah turun, isi terpotong sampai rol
+                        v.alpha = min(1f, e * 3f)
                         v.scaleX = 1f; v.scaleY = 1f; v.translationX = 0f; v.translationY = 0f
-                        if (t >= 1f) { v.alpha = 1f; enterT0 = 0L }
+                        val sb = scrollBg
+                        if (t < 1f) {
+                            sb?.prog = e; sb?.invalidateSelf()
+                            v.clipBounds = android.graphics.Rect(0, 0, v.width, max(px(62), (v.height * e).toInt()))
+                        } else {
+                            sb?.prog = 1f; sb?.invalidateSelf()
+                            v.clipBounds = null; v.alpha = 1f; enterT0 = 0L
+                        }
                     } else {
                     v.alpha = e
                     val sc = 0.92f + 0.08f * e
@@ -1233,7 +1264,7 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
             }
             // animasi mati: tidak minta frame tiap vsync kalau tidak ada yang bergerak
             val moving = enterT0 != 0L || snapping || mode == MODE_MENU || scanView?.visibility == View.VISIBLE || kotlin.math.abs(dimA - wantDim) > 0.01f
-            if (!moving) r.postDelayed(this, if (prefs.reduceAnim) 250L else 100L) else r.postOnAnimation(this)
+            if (!moving) r.postDelayed(this, if (!anim()) 250L else 100L) else r.postOnAnimation(this)
         }
     }
 
@@ -1257,9 +1288,10 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
             if (n == MODE_MENU) { p.x -= menuPad(); p.y -= menuPad() }
         }
         mode = n
+        if (n != MODE_PANEL) { panel?.clipBounds = null; scrollBg?.prog = 1f; if (aturOpen) showTune(false) }
         if (n == MODE_PANEL) { SoundFx.play(prefs, "wheelin"); panelWheel?.appear() } else if (n == MODE_MENU) SoundFx.play(prefs, "tap") else if (old == MODE_MENU || old == MODE_PANEL) SoundFx.play(prefs, "tap")
         applyMode()
-        if (n == MODE_PANEL && prefs.flStyle >= 3) { panel?.alpha = 0f; enterT0 = 0L; enterPending = true; markActive() }
+        if (n == MODE_PANEL && prefs.flStyle >= 3) { panel?.alpha = 0f; if (anim()) scrollBg?.prog = 0.05f; enterT0 = 0L; enterPending = true; markActive() }
         else if (n == MODE_PANEL || n == MODE_THIN) { enterT0 = SystemClock.uptimeMillis(); markActive() }
         if (n == MODE_PANEL) {
             anchorPanel()
@@ -1277,6 +1309,13 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
 
     private fun openDetail() {
         setMode(if (prefs.flStartThin) MODE_THIN else MODE_PANEL)
+    }
+
+    /** Dari menu bulat: buka panel langsung di halaman Atur (khusus Suhsin). */
+    private fun openTune() {
+        if (prefs.flStyle < 3) { openDetail(); return }
+        setMode(MODE_PANEL)
+        root?.post { showTune(true) }
     }
 
     /** Putar mode: Hemat > Seimbang > Performa > Puncak > Hemat. */
@@ -1339,9 +1378,9 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
             background = roundBg(acc, pf(26), 0)
         }
         menuBtns[1].apply {
-            text = "FPS"
-            setTextColor(if (csvOn) Color.WHITE else TEXT)
-            background = roundBg(if (csvOn) 0xFF5A5750.toInt() else 0xE61B1B1E.toInt(), pf(26), if (csvOn) 0 else acc)
+            text = if (odOn) "ATUR" else "SHOT"
+            setTextColor(TEXT)
+            background = roundBg(0xE61B1B1E.toInt(), pf(26), acc)
         }
         menuBtns[2].apply {
             text = if (recOn) "STOP" else "REC"
@@ -1367,7 +1406,7 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
     private fun buildMenu(): FrameLayout {
         val m = FrameLayout(ctx)
         m.layoutParams = FrameLayout.LayoutParams(px(MENU_BOX), px(MENU_BOX))
-        val acts = listOf<() -> Unit>({ cycleMode() }, { toggleFpsLog() }, { onRec?.invoke() }, { openDetail() })
+        val acts = listOf<() -> Unit>({ cycleMode() }, { if (odOn) openTune() else onShot?.invoke() }, { onRec?.invoke() }, { openDetail() })
         for (a in acts) {
             val b = menuBtn(a)
             m.addView(b, FrameLayout.LayoutParams(px(52), px(52)))
@@ -1566,9 +1605,6 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         val bo = thinBtn { if (odOn || odAvail) onOvd?.invoke(!odOn) }
         thinOd = bo
         row.addView(bo, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, px(40)).apply { marginStart = px(8) })
-        val bc = thinBtn { toggleFpsLog() }
-        thinCsv = bc
-        row.addView(bc, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, px(40)).apply { marginStart = px(8) })
         paintThinBtns()
         val rb = recCircle()
         row.addView(rb, LinearLayout.LayoutParams(px(44), px(44)).apply { marginStart = px(8) })
@@ -1577,7 +1613,6 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
 
     private var thinProf: TextView? = null
     private var thinOd: TextView? = null
-    private var thinCsv: TextView? = null
 
     private fun thinBtn(onClick: () -> Unit): TextView =
         textView("", 12f, Color.WHITE, true).apply {
@@ -1601,10 +1636,6 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
                          else roundBg(0x1AEBE7DC, pf(20), 0x8CEBE7DC.toInt())
             alpha = if (!odOn && !odAvail) 0.5f else 1f
         }
-        thinCsv?.apply {
-            text = if (csvOn) "STOP" else "FPS"
-            background = roundBg(if (csvOn) 0xCC5A5750.toInt() else 0x33FFFFFF, pf(20), 0)
-        }
     }
 
     private fun recCircle(): View {
@@ -1619,26 +1650,6 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         }
         box.addView(dot, FrameLayout.LayoutParams(px(16), px(16), Gravity.CENTER))
         return box
-    }
-
-    private fun csvButton(): View {
-        val row = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(px(14), 0, px(16), 0)
-            background = roundBg(0x33FFFFFF, pf(22), 0)
-            minimumHeight = px(44)
-            isClickable = true
-            setOnClickListener { toggleFpsLog() }
-        }
-        val dot = View(ctx)
-        csvDot = dot
-        row.addView(dot, LinearLayout.LayoutParams(px(12), px(12)))
-        val lbl = textView(if (csvOn) "Stop FPS" else trn("Rekam FPS"), 13f, Color.WHITE, true)
-        csvBtnLbl = lbl
-        row.addView(lbl, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = px(8) })
-        paintCsv()
-        return row
     }
 
     private fun recButton(stop: Boolean): View {
@@ -1745,7 +1756,6 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
 
         val foot = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         foot.addView(recButton(false), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, px(44)))
-        foot.addView(csvButton(), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, px(44)).apply { marginStart = px(8) })
         foot.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
         val hint = textView("Ketuk: ringkas\nTahan: sembunyikan", 11f, HINT, false).apply {
             gravity = Gravity.END
@@ -1769,7 +1779,7 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
 
     // ---------------- panel tema gaming (tata letak sendiri per tema) ----------------
 
-    private fun panelBg(edge: Int): android.graphics.drawable.Drawable = ScrollBg(edge)
+    private fun panelBg(edge: Int): android.graphics.drawable.Drawable = ScrollBg(edge).also { scrollBg = it }
 
     private fun lpw(w: Int, h: Int, wt: Float = 0f, ms: Int = 0, mt: Int = 0) =
         LinearLayout.LayoutParams(w, h, wt).apply { marginStart = ms; topMargin = mt }
@@ -1804,14 +1814,21 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
     }
 
     private fun paintTiles() {
-        recBtn?.let { styleBtn(it, true) }
-        logBtn?.let { styleBtn(it, csvOn) }
+        recBtn?.let { styleBtn(it, recOn) }
+        pauseBtn?.let { styleBtn(it, false) }
+        atrBtn?.let { styleBtn(it, aturOpen) }
         dndBtn?.let { styleBtn(it, dndOn) }
+        paintActs()
         thermalSw?.invalidate()
     }
 
     /** Tombol meniru preview: kotak bertepi tulang; terisi (teks gelap) untuk aksi utama atau yang sedang aktif. */
     private fun styleBtn(t: TextView, filled: Boolean) {
+        t.tag = filled
+        paintBtn(t, filled)
+    }
+
+    private fun paintBtn(t: TextView, filled: Boolean) {
         t.background = GradientDrawable().apply { cornerRadius = pf(2f); setColor(if (filled) BONE else Color.TRANSPARENT); setStroke(px(2), BONE) }
         t.setTextColor(if (filled) DARK else BONE)
     }
@@ -1822,7 +1839,43 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
             isClickable = true
             setOnClickListener { markActive(); onClick() }
             styleBtn(this, false)
+            // tekan: skala mengecil + warna terbalik sesaat, lepas: kembali membal. Jam sendiri, jalan walau skala animasi sistem 0.
+            setOnTouchListener { v, e ->
+                val tv = v as TextView
+                val on = (tv.tag as? Boolean) ?: false
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> { paintBtn(tv, !on); tv.scaleX = 0.94f; tv.scaleY = 0.94f }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { paintBtn(tv, on); springBack(tv) }
+                }
+                false
+            }
         }
+
+    private fun springBack(v: View) {
+        if (!anim()) { v.scaleX = 1f; v.scaleY = 1f; return }
+        val t0 = SystemClock.uptimeMillis()
+        val from = v.scaleX
+        v.postOnAnimation(object : Runnable {
+            override fun run() {
+                val t = ((SystemClock.uptimeMillis() - t0) / 170f).coerceIn(0f, 1f)
+                val sc = from + (1f - from) * easeOutBack(t)
+                v.scaleX = sc; v.scaleY = sc
+                if (t < 1f) v.postOnAnimation(this) else { v.scaleX = 1f; v.scaleY = 1f }
+            }
+        })
+    }
+
+    /** Baris tombol kedua: Atur (hanya Suhsin) dan Jeda (hanya saat video direkam). Kosong = baris hilang. */
+    private fun paintActs() {
+        val showAtur = odOn
+        val showPause = recOn && pauseSupported()
+        atrBtn?.visibility = if (showAtur) View.VISIBLE else View.GONE
+        pauseBtn?.visibility = if (showPause) View.VISIBLE else View.GONE
+        val want = if (showAtur || showPause) View.VISIBLE else View.GONE
+        actsRow2?.let { if (it.visibility != want) { it.visibility = want; if (mode == MODE_PANEL && attached) anchorPanel() } }
+        // Suhsin dimatikan saat halaman Atur terbuka: kembali ke halaman utama
+        if (!showAtur && aturOpen) showTune(false)
+    }
 
     /** Saklar tinta (46x26 seperti preview): bingkai tulang, kenop tulang di kiri saat mati, terisi dan kenop gelap di kanan saat hidup. */
     private inner class InkSwitch(val get: () -> Boolean, val onTap: () -> Unit) : View(ctx) {
@@ -2027,14 +2080,29 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         acts.addView(sh, lpw(0, WRAP, 1f, px(7)))
         footRow = acts
         box.addView(acts, lpw(MATCH, WRAP, mt = px(10)))
-        // fitur lama tetap ada: catat FPS ke CSV dan jeda rekam
+        // baris kedua: Atur (khusus Suhsin) dan Jeda (hanya saat video direkam)
         val acts2 = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        val lg = inkBtn("Catat FPS", 32, 11.5f) { toggleFpsLog() }
-        logBtn = lg
+        val ab = inkBtn("Atur", 32, 11.5f) { showTune(!aturOpen) }
+        atrBtn = ab
         val pz = inkBtn("Jeda", 32, 11.5f) { onPause?.invoke() }
-        acts2.addView(lg, lpw(0, WRAP, 1f))
+        pauseBtn = pz
+        acts2.addView(ab, lpw(0, WRAP, 1f))
         acts2.addView(pz, lpw(0, WRAP, 1f, px(7)))
+        actsRow2 = acts2
         box.addView(acts2, lpw(MATCH, WRAP, mt = px(7)))
+
+        // halaman Atur menggantikan isi utama (nama game tetap di atas), supaya panel tidak makin tinggi
+        val main = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val kids = ArrayList<View>()
+        for (i in 1 until box.childCount) kids.add(box.getChildAt(i))
+        box.removeViews(1, box.childCount - 1)
+        for (k in kids) main.addView(k)
+        mainCol = main
+        box.addView(main, lpw(MATCH, WRAP))
+        val atur = buildTunePage()
+        atur.visibility = View.GONE
+        aturCol = atur
+        box.addView(atur, lpw(MATCH, WRAP))
 
         val wf = prefs.flPanelW / 100f
         box.layoutParams = FrameLayout.LayoutParams((px(206) * wf).toInt().coerceAtMost((sw * 0.94f).toInt()), FrameLayout.LayoutParams.WRAP_CONTENT)
@@ -2156,10 +2224,13 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
     private inner class ScrollBg(@Suppress("unused") private val edge: Int) : android.graphics.drawable.Drawable() {
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         private val r = android.graphics.RectF()
+        /** 0..1: seberapa terbuka gulungan (1 = penuh). Rol bawah turun mengikuti saat dibuka. */
+        var prog = 1f
 
         override fun draw(c: Canvas) {
             val b = bounds
-            val l = b.left.toFloat(); val t = b.top.toFloat(); val rt = b.right.toFloat(); val bt = b.bottom.toFloat()
+            val l = b.left.toFloat(); val t = b.top.toFloat(); val rt = b.right.toFloat()
+            val bt = if (prog < 1f) t + max(pf(62f), (b.bottom - b.top) * prog) else b.bottom.toFloat()
             val rh = pf(14f); val cap = pf(3f); val cord = pf(14f)
             val yT = t + cord + cap
             val yB = bt - cap - rh
