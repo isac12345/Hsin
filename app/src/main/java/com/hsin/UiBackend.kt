@@ -266,7 +266,7 @@ class UiBackend(private val act: ComponentActivity, private val vm: AppViewModel
                     d.setBounds(-pad, -pad, sz + pad, sz + pad)
                     d.draw(Canvas(b))
                     b
-                } catch (_: Throwable) { null }
+                } catch (e: Throwable) { android.util.Log.w("HSINICON", "ikon " + pkg + " gagal: " + e.javaClass.simpleName); null }
             } ?: continue
             iconOk.add(pkg)
             view.setGameIcon(pkg, bmp)
