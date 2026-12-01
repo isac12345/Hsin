@@ -861,8 +861,13 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         try {
             wm.addView(r, p)
             attached = true
-            if (!shownOnce) { shownOnce = true; SoundFx.play(prefs, "wheelin") }
-            if (anim()) for (o in orbs) o.appear()
+            // Animasi masuk (cincin dulu, gambar menyusul) hanya saat orb pertama kali muncul. Muncul lagi setelah game
+            // pindah/overlay dipasang ulang langsung utuh, kalau tidak terlihat seperti gambar orb hilang sesaat.
+            if (!shownOnce) {
+                shownOnce = true
+                SoundFx.play(prefs, "wheelin")
+                if (anim()) for (o in orbs) o.appear()
+            }
             if (mode == MODE_PANEL) { applyMode(); anchorPanel() }
             addedAt = SystemClock.uptimeMillis()
             markActive()

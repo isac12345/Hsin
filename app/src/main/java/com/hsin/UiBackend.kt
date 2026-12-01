@@ -251,7 +251,7 @@ class UiBackend(private val act: ComponentActivity, private val vm: AppViewModel
 
     /** Ikon asli tiap game yang terpasang. Yang belum terpasang dilewati: kartu memakai huruf tinta. */
     private suspend fun loadIcons() {
-        val todo = vm.games.map { it.pkg }.filter { it !in iconOk }
+        val todo = vm.games.map { it.pkg }.filter { it !in iconOk && !view.hasGameIcon(it) }
         if (todo.isEmpty()) return
         for (pkg in todo) {
             val bmp = withContext(Dispatchers.Default) {

@@ -31,14 +31,17 @@ object Native {
     external fun gotoTab(tab: Int)
 }
 
+private class Img(val slot: Int, val w: Int, val h: Int, val buf: ByteBuffer)
+private class Icon(val w: Int, val h: Int, val buf: ByteBuffer)
+
+// Cache seluruh proses: bila Activity dibuat ulang (mis. dimatikan sistem saat game berat jalan) GlView baru langsung
+// punya gambar & ikon, jadi tidak ada jeda cincin kosong / ikon hilang sebelum dimuat ulang.
+private val images = ArrayList<Img>()
+private val icons = HashMap<String, Icon>()
+
 /** Seluruh tampilan HSIN digambar oleh mesin C++ di permukaan GLES3 ini. */
 class GlView(ctx: Context, private val onCommands: (String) -> Unit) : GLSurfaceView(ctx) {
-    private class Img(val slot: Int, val w: Int, val h: Int, val buf: ByteBuffer)
-
-    private val images = ArrayList<Img>()
-    private class Icon(val w: Int, val h: Int, val buf: ByteBuffer)
-    private val icons = HashMap<String, Icon>()
-    private var surfaceReady = false
+    @Volatile private var surfaceReady = false
     @Volatile private var dark = false
 
     init {
@@ -59,6 +62,7 @@ class GlView(ctx: Context, private val onCommands: (String) -> Unit) : GLSurface
 
     /** Muat gambar latar dari assets/img (urutan slot sama dengan enum IMG_* di C++). */
     fun loadImages(am: AssetManager) {
+        if (synchronized(images) { images.isNotEmpty() }) { queueEvent { sendImages() }; requestRender(); return }
         val names = listOf("bgMode", "bgGame", "bgSet", "av0", "av1", "av2", "av3", "avS")
         val out = ArrayList<Img>()
         for ((slot, n) in names.withIndex()) {
@@ -81,8 +85,11 @@ class GlView(ctx: Context, private val onCommands: (String) -> Unit) : GLSurface
 
     private fun sendImages() {
         if (!surfaceReady) return
-        synchronized(images) { for (i in images) Native.setImage(i.slot, i.w, i.h, i.buf) }
+        synchronized(images) { for (i in images) { i.buf.rewind(); Native.setImage(i.slot, i.w, i.h, i.buf) } }
     }
+
+    /** Sudah ada ikon game ini di cache (tidak perlu dimuat ulang dari PackageManager). */
+    fun hasGameIcon(pkg: String): Boolean = synchronized(icons) { icons.containsKey(pkg) }
 
     /** Ikon asli game terpasang untuk kartu Game. Disimpan supaya dikirim ulang bila permukaan GL dibuat ulang. */
     fun setGameIcon(pkg: String, bmp: Bitmap) {
@@ -97,7 +104,7 @@ class GlView(ctx: Context, private val onCommands: (String) -> Unit) : GLSurface
 
     private fun sendIcons() {
         if (!surfaceReady) return
-        synchronized(icons) { for ((k, i) in icons) Native.setGameIcon(k, i.w, i.h, i.buf) }
+        synchronized(icons) { for ((k, i) in icons) { i.buf.rewind(); Native.setGameIcon(k, i.w, i.h, i.buf) } }
     }
 
     fun setDarkMode(d: Boolean) {
