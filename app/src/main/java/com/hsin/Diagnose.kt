@@ -64,7 +64,7 @@ fun tierLine(device: Map<String, String>): String? {
 private fun diagWarnText(w: String): String = when (w) {
     "below_20_fps" -> tx("FPS 1% terendah di bawah 20 (game patah)", "1% low FPS is under 20 (game stutters)")
     "soc_hot" -> tx("Suhu SoC tinggi", "SoC temperature is high")
-    "ovd_profile_mismatch" -> tx("Mode Puncak aktif tapi profil bukan performa", "Peak is on but the profile is not performance")
+    "ovd_profile_mismatch" -> tx("Mode Suhsin aktif tapi profil bukan performa", "Suhsin is on but the profile is not performance")
     else -> w
 }
 

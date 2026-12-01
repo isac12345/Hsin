@@ -29,7 +29,7 @@ private val EN: Map<String, String> = mapOf(
     "Berlaku hanya jika game dibuka lewat tombol di bawah. Game yang sedang jalan tidak berubah; tutup dulu." to "Only applies when the game is opened with the button below. A running game is unchanged; close it first.",
     "Bersihkan saat tekanan tinggi" to "Clean under high pressure", "Blur background" to "Background blur",
     "Blur butuh Android 12 ke atas." to "Blur needs Android 12 or newer.", "Boost balik" to "Boost back", "Boost penuh setelah dingin" to "Turbo after cooldown",
-    "Buka game, lalu tekan MULAI. Data FPS, GPU, CPU, suhu, profil, dan status Puncak disimpan ke Download/HSIN_fps_*.csv." to "Open a game, then press START. FPS, GPU, CPU, temperature, profile and Peak status are saved to Download/HSIN_fps_*.csv.",
+    "Buka game, lalu tekan MULAI. Data FPS, GPU, CPU, suhu, profil, dan status Suhsin disimpan ke Download/HSIN_fps_*.csv." to "Open a game, then press START. FPS, GPU, CPU, temperature, profile and Suhsin status are saved to Download/HSIN_fps_*.csv.",
     "Bukan untuk game: manfaat terbukti hanya untuk multitasking, dan bisa membuat stutter. Nilai asli dikembalikan saat dimatikan." to "Not for games: proven benefit is only for multitasking and it can cause stutter. The original value is restored when turned off.",
     "CARI GAME TERPASANG" to "FIND INSTALLED GAMES", "CARI MODULE" to "FIND MODULE", "CARI ULANG" to "SEARCH AGAIN", "CEK SEMUA FITUR" to "CHECK ALL FEATURES", "CEK ULANG" to "RECHECK",
     "Cari aplikasi..." to "Search apps...", "Cari game..." to "Search games...", "Cek fitur" to "Feature check", "Cpuset game dipersempit" to "Game core focus",
@@ -57,20 +57,20 @@ private val EN: Map<String, String> = mapOf(
     "Menguji sungguhan apakah tweak modul jalan di HP ini. Selesai sekitar 10 detik. Buka game dulu kalau mau ikut cek sumber FPS." to "Really tests whether the module tweaks work on this phone (about 10 s). Open a game first to include the FPS source.",
     "Menutup proses latar belakang saja. Termux, Magisk, KernelSU, HSIN, launcher, keyboard, dan game yang sedang jalan tidak disentuh." to "Only closes background processes. Terminal, root manager, launcher, keyboard and the running game are left alone.",
     "Mesin" to "Engine", "Metrik yang ditampilkan" to "Metrics shown", "Minimal FPS atau satu metrik harus aktif" to "FPS or at least one metric must stay on",
-    "Mode" to "Mode", "Mode Puncak otomatis" to "Auto Peak mode", "Mode dexopt" to "Dexopt mode", "Mode fas-rs" to "fas-rs mode", "Mode hemat" to "Saver mode", "Mode ringan" to "Light mode",
+    "Mode" to "Mode", "Mode Suhsin otomatis" to "Auto Suhsin mode", "Mode dexopt" to "Dexopt mode", "Mode fas-rs" to "fas-rs mode", "Mode hemat" to "Saver mode", "Mode ringan" to "Light mode",
     "Modul HSIN tidak ditemukan. Flash modulnya dulu, lalu cari ulang." to "HSIN module not found. Flash the module first, then search again.",
     "Monitor" to "Monitor", "Mulus" to "Smooth", "Mulus (>=27 FPS)" to "Smooth (>=27 FPS)", "Native" to "Native", "Nyalakan MGLRU" to "Enable MGLRU",
     "Otomatis lewat profil per game" to "Automatic via per-game mode", "PILIH GAMBAR BACKGROUND" to "PICK BACKGROUND IMAGE", "PILIH GAMBAR BANNER" to "PICK BANNER IMAGE", "PILIH SEMUA" to "SELECT ALL",
     "PRATINJAU AKSEN" to "ACCENT PREVIEW", "Panas" to "Hot", "Patah (<15 FPS)" to "Choppy (<15 FPS)", "Patah-patah" to "Choppiness", "Pembersih adaptif" to "Adaptive cleaner",
     "Pengaturan game ini" to "This game's settings", "Penyesuaian gambar" to "Image fit", "Peralatan" to "Tools", "Perbandingan" to "Comparison", "Performa & FPS" to "Performance & FPS",
     "Perlu perhatian" to "Needs attention", "Perubahan langsung terlihat di floating." to "Changes show up in the orb right away.",
-    "Pilih 2 rekaman di bawah (tekan BANDINGKAN) untuk membandingkan, mis. Performa vs Puncak di game yang sama." to "Pick 2 records below (press COMPARE) to compare, e.g. Performance vs Peak in the same game.",
+    "Pilih 2 rekaman di bawah (tekan BANDINGKAN) untuk membandingkan, mis. Performa vs Suhsin di game yang sama." to "Pick 2 records below (press COMPARE) to compare, e.g. Performance vs Suhsin in the same game.",
     "Pilih aplikasi di atas" to "Pick apps above", "Preload cache" to "Preload cache",
     "baca file game ke cache lebih dulu supaya loading awal lebih cepat (butuh RAM bebas)" to "reads game files into cache first for faster loading (needs free RAM)",
     "Prioritas proses" to "Process priority", "Prioritas proses game" to "Game process priority", "Profil" to "Mode", "Profil awal" to "Starting mode",
     "Proteksi mati. Batas kritis 95°C tetap jalan." to "Protection off. The 95°C critical limit still applies.", "Proteksi thermal" to "Thermal protection", "RAM tersedia" to "Free RAM",
     "RESET POSISI" to "RESET POSITION", "Rata-rata FPS" to "Average FPS", "Rata-rata FPS hampir sama." to "Average FPS is nearly the same.", "Refresh rate" to "Refresh rate", "Refresh rate saat game" to "Game refresh rate",
-    "Rekam data FPS" to "FPS recording", "Rekam data FPS, riwayat sesi, dan bandingkan Performa vs Puncak: semua di satu layar." to "Record FPS data, session history and compare Performance vs Peak: all on one screen.",
+    "Rekam data FPS" to "FPS recording", "Rekam data FPS, riwayat sesi, dan bandingkan Performa vs Suhsin: semua di satu layar." to "Record FPS data, session history and compare Performance vs Suhsin: all on one screen.",
     "Rekaman FPS" to "FPS records", "Rekaman tersimpan" to "Saved records", "Render" to "Render", "Render khusus game" to "Per-game renderer", "Riwayat" to "History", "Riwayat sesi otomatis" to "Automatic session history",
     "Root OK · modul tidak ditemukan" to "Root OK · module not found", "Root belum diberikan" to "Root not granted", "SEMUA LOG" to "FULL LOG", "STOP & SIMPAN" to "STOP & SAVE", "STOP REKAM" to "STOP RECORDING",
     "Sedang menguji, tunggu sekitar 10 detik..." to "Testing, wait about 10 seconds...", "Sekali tiap game dibuka." to "Once every time a game opens.", "Selalu dilindungi" to "Always protected",
@@ -120,13 +120,13 @@ private val EN2: Map<String, String> = mapOf(
     "Background diganti" to "Background changed", "Background dihapus" to "Background removed", "Banner diganti" to "Banner changed", "Banner default dipakai" to "Default banner in use",
     "Resolusi dipertahankan" to "Resolution kept", "Resolusi dikembalikan" to "Resolution restored", "Resolusi direset" to "Resolution reset",
     "Dexopt dibatalkan" to "Dexopt cancelled", "Floating selalu tampil" to "Always show floating",
-    "Buka game dulu untuk mode Puncak" to "Open a game first for Peak mode", "Gagal mengakses rekaman" to "Could not access the recording",
+    "Buka game dulu untuk mode Suhsin" to "Open a game first for Suhsin mode", "Gagal mengakses rekaman" to "Could not access the recording",
     "Orb disembunyikan · ketuk untuk memunculkan" to "Orb hidden · tap to show it", "Rekam data FPS dimulai" to "FPS recording started",
-    "Rekam FPS" to "Record FPS", "Tidak ada data FPS yang terekam" to "No FPS data recorded", "Sudah di mode Puncak" to "Already in Peak mode",
-    "Puncak hanya aktif saat game berjalan" to "Peak only works while a game is running", "Mulai rekam" to "Start recording", "SUHU HP" to "PHONE TEMP",
-    "Buka game terdaftar dulu, Puncak hanya untuk game" to "Open a registered game first; Peak is for games only",
-    "Puncak aktif, dibatasi karena panas" to "Peak on, limited because of heat", "Puncak aktif, diturunkan sedikit karena hangat" to "Peak on, lowered slightly because it is warm",
-    "Puncak aktif sampai game ditutup" to "Peak stays on until the game closes", "Puncak butuh game yang sedang dibuka" to "Peak needs a game that is open",
+    "Rekam FPS" to "Record FPS", "Tidak ada data FPS yang terekam" to "No FPS data recorded", "Sudah di mode Suhsin" to "Already in Suhsin mode",
+    "Suhsin hanya aktif saat game berjalan" to "Suhsin only works while a game is running", "Mulai rekam" to "Start recording", "SUHU HP" to "PHONE TEMP",
+    "Buka game terdaftar dulu, Suhsin hanya untuk game" to "Open a registered game first; Suhsin is for games only",
+    "Suhsin aktif, dibatasi karena panas" to "Suhsin on, limited because of heat", "Suhsin aktif, diturunkan sedikit karena hangat" to "Suhsin on, lowered slightly because it is warm",
+    "Suhsin aktif sampai game ditutup" to "Suhsin stays on until the game closes", "Suhsin butuh game yang sedang dibuka" to "Suhsin needs a game that is open",
     "Game terakhir" to "Last game", "Belum ada" to "None yet", "Modul HSIN tidak terbaca" to "HSIN module not readable", "Modul tidak terbaca" to "Module not readable",
     "Aktif, mode aman (panas)" to "On, safe mode (hot)", "Aktif, turun sedikit (panas)" to "On, slightly lowered (hot)", "Butuh game aktif" to "Needs an active game",
     "Belum bisa dicek di ROM ini. Cek setelah game dibuka." to "Cannot be checked on this ROM. Check after the game is open.",
@@ -138,7 +138,7 @@ private val EN2: Map<String, String> = mapOf(
     "App yang dibekukan tidak jalan sama sekali di latar belakang dan ikonnya hilang, tapi datanya aman. Cairkan kapan saja dari sini. App sistem, launcher, keyboard, dan HSIN tidak bisa dibekukan." to "Frozen apps do not run at all in the background and their icon disappears, but data is safe. Unfreeze any time from here. System apps, launcher, keyboard and HSIN cannot be frozen.",
     "CAIRKAN SEMUA" to "UNFREEZE ALL",
     "Belum ada sesi. Main game dengan floating aktif, sesi tersimpan otomatis (minimal ±10 detik)." to "No sessions yet. Play a game with floating on; sessions save automatically (at least ~10 s).",
-    "Ketuk dua sesi untuk dibandingkan (misal Hemat vs Puncak di game yang sama)." to "Tap two sessions to compare them (e.g. Saver vs Peak in the same game).",
+    "Ketuk dua sesi untuk dibandingkan (misal Hemat vs Suhsin di game yang sama)." to "Tap two sessions to compare them (e.g. Saver vs Suhsin in the same game).",
     "Menguji (±6 detik)..." to "Testing (~6 s)...", "Batas pengisian" to "Charge limit", "batas persen kernel" to "kernel percent limit", "Batas isi" to "Charge cap",
     "Menghentikan pengisian di persen tertentu supaya baterai lebih awet. Berhasil atau tidaknya tergantung kernel HP: HSIN mencari node pengisian yang bisa dipakai." to "Stops charging at a set percent so the battery lasts longer. Whether it works depends on the phone kernel: HSIN looks for a usable charging node.",
     "OFF = isi sampai penuh seperti biasa. Batas dipulihkan otomatis saat HP restart dan dimatikan saat modul dihapus." to "OFF = charge to full as usual. The limit is restored automatically after a restart and removed when the module is deleted.",
@@ -147,10 +147,10 @@ private val EN2: Map<String, String> = mapOf(
     "Cukup kencang untuk kebanyakan game, suhu dan baterai tetap terjaga." to "Fast enough for most games, with temperature and battery kept in check.",
     "Tenaga tinggi untuk game berat" to "High power for heavy games", "CPU dan GPU agresif, tetap dijaga pengaman panas." to "Aggressive CPU and GPU, still guarded by thermal protection.",
     "CPU dan GPU dikunci frekuensi tertinggi, batas panas dilonggarkan. Paling kencang, HP lebih hangat." to "CPU and GPU locked at top frequency, heat limit relaxed. Fastest, but the phone gets warmer.",
-    "Hemat" to "Saver", "Seimbang" to "Balanced", "Performa" to "Performance", "Puncak" to "Peak", "Rekam" to "Record", "Berhenti" to "Stop",
+    "Hemat" to "Saver", "Seimbang" to "Balanced", "Performa" to "Performance", "Suhsin" to "Suhsin", "Rekam" to "Record", "Berhenti" to "Stop",
     "CPU PAKAI" to "CPU USE", "GPU PAKAI" to "GPU USE", "RAM PAKAI" to "RAM USE", "SUHU HP" to "PHONE TEMP", "SUHU" to "TEMP", "Ringkas" to "Compact", "Sembunyikan" to "Hide",
     "Ketuk: ringkas\nTahan: sembunyikan" to "Tap: compact\nHold: hide", "Profil terkunci selama merekam. Satu sesi = satu file video." to "Profile locked while recording. One session = one video file.",
-    "Puncak: tenaga penuh, turun sendiri kalau panas" to "Peak: full power, steps down by itself when hot",
+    "Suhsin: tenaga penuh, turun sendiri kalau panas" to "Suhsin: full power, steps down by itself when hot",
     "Bersih RAM" to "Clean RAM", "Jangan ganggu" to "Do not disturb", "RAM dibersihkan (app latar belakang)" to "RAM cleaned (background apps)", "Gagal membersihkan RAM" to "Could not clean RAM",
     "Jangan ganggu aktif saat game" to "Do not disturb is on during games", "Jangan ganggu dimatikan" to "Do not disturb is off",
     "Screenshot" to "Screenshot", "Jeda" to "Pause", "Screenshot tersimpan di Pictures/HSIN" to "Screenshot saved in Pictures/HSIN", "Gagal mengambil screenshot" to "Could not take screenshot",
@@ -161,7 +161,12 @@ private val EN2: Map<String, String> = mapOf(
     "STANDAR" to "STANDARD", "KACA" to "GLASS", "KAPSUL" to "CAPSULE",
     "UJI SEMUA MODE (otomatis)" to "TEST ALL MODES (automatic)", "Menguji..." to "Testing...", "Uji semua mode selesai" to "Test all modes finished",
     "Jeda dingin " to "Cooldown ", "Mode " to "Mode ", "dtk" to "s", "Tweak kembali otomatis" to "Tweak will revert automatically", "Ringkasan disalin" to "Summary copied",
-    "Mode Puncak aktif" to "Peak mode on", "Mode gagal diterapkan" to "Mode could not be applied", "game booster" to "game booster",
+    "Mode Suhsin aktif" to "Suhsin mode on", "Mode gagal diterapkan" to "Mode could not be applied", "game booster" to "game booster",
+    "Laporan disalin" to "Report copied", "Lanjut" to "Resume",
+    "Gagal mengatur (game harus sedang jalan)" to "Could not apply (a game must be running)",
+    "Gagal mengubah thermal" to "Could not change thermal", "HP ini tidak mendukung mematikan thermal" to "This phone does not support turning thermal off",
+    "Resolusi disimpan. Aktif setelah game dibuka ulang." to "Resolution saved. Applies after the game is reopened.",
+    "Thermal dikembalikan" to "Thermal restored", "Thermal dimatikan, awasi suhu HP" to "Thermal off, watch the phone temperature",
 )
 
 fun trn(s: String): String {
@@ -170,7 +175,7 @@ fun trn(s: String): String {
     EN[s]?.let { return it }
     var r = s
     val frag = listOf(" disimpan" to " saved", " dihapus" to " removed", " game ditambahkan" to " games added", " game baru ditambahkan" to " new games added",
-        " app ditutup" to " apps closed", "Batas suhu " to "Temperature limit ", "Dexopt selesai: " to "Dexopt finished: ", " berhasil, " to " ok, ", " gagal" to " failed")
+        " app ditutup" to " apps closed", "Batas suhu " to "Temperature limit ", "Dexopt selesai: " to "Dexopt finished: ", " berhasil, " to " ok, ", " gagal" to " failed", "Gagal: " to "Failed: ")
     for ((a, b) in frag) r = r.replace(a, b)
     for ((a, b) in MODFRAG) r = r.replace(a, b)
     return r
@@ -179,6 +184,12 @@ fun trn(s: String): String {
 
 /** Potongan pesan dari modul (hsinctl) yang sering muncul. */
 private val MODFRAG = listOf(
+    "Suhsin sudah aktif" to "Suhsin is already on", "Suhsin aktif (" to "Suhsin on (", "Suhsin berhenti" to "Suhsin stopped",
+    "terlalu rendah untuk Suhsin" to "too low for Suhsin", "suhu terlalu tinggi untuk Suhsin" to "temperature too high for Suhsin",
+    "penjaga Suhsin gagal start" to "Suhsin guard failed to start", "baterai " to "battery ",
+    "Hsin memegang frekuensi saat game (berlaku di sesi berikutnya)" to "Hsin holds the frequencies during games (applies next session)",
+    "Hsin tidak memegang frekuensi (tabel profil + gameboost, berlaku di sesi berikutnya)" to "Hsin does not hold the frequencies (profile table + gameboost, applies next session)",
+    "profil tidak valid (adapt=Hsin|puncak=Suhsin)" to "invalid profile (adapt=Hsin|puncak=Suhsin)",
     " tidak didukung perangkat ini" to " is not supported on this device",
     "HP ini tidak punya node kontrol pengisian" to "This phone has no charge control node",
     "buka game terdaftar dulu" to "open a registered game first",
@@ -195,5 +206,5 @@ private val MODFRAG = listOf(
     "angka derajat" to "a number in degrees", "angka 50-100" to "a number from 50 to 100",
     "nilai tidak valid" to "invalid value", "nama tidak valid" to "invalid name", "package tidak valid" to "invalid package",
     "tidak ditemukan" to "not found", "tidak ada" to "not available", "tidak dikenal" to "unknown",
-    "Overdrive hanya untuk game" to "Peak is for games only",
+    "Suhsin hanya untuk game" to "Suhsin is for games only",
 )

@@ -103,6 +103,7 @@ class BubbleService : Service() {
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
+        UiState.initLang(prefs)
         createChannel()
         val n = buildNotification()
         if (Build.VERSION.SDK_INT >= 34) startForeground(NID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -194,8 +195,8 @@ class BubbleService : Service() {
                 val gp = try { Hsin.games().firstOrNull { it.pkg == st0.pkg }?.profile.orEmpty() } catch (_: Exception) { "" }
                 val st = if (rank(gp) > rank(st0.profile)) st0.copy(profile = gp) else st0
                 prefs.fpsSessions = listOf(st) + prefs.fpsSessions
-                val mode = if (st.ovdPct >= 50) "Puncak" else profileLabel(st.profile)
-                Toast.makeText(this@BubbleService, "Sesi selesai ($mode): rata-rata ${st.avg} FPS, 1% terendah ${st.low1} FPS", Toast.LENGTH_LONG).show()
+                val mode = if (st.ovdPct >= 50) "Suhsin" else profileLabel(st.profile)
+                Toast.makeText(this@BubbleService, tx("Sesi selesai ($mode): rata-rata ${st.avg} FPS, 1% terendah ${st.low1} FPS", "Session finished ($mode): average ${st.avg} FPS, 1% low ${st.low1} FPS"), Toast.LENGTH_LONG).show()
             }
         }
         f.onThermal = { on ->
@@ -295,9 +296,9 @@ class BubbleService : Service() {
                     val ep = rp.getOrNull(0)?.trim()?.toLongOrNull() ?: 0L
                     if (ep > 0L && ep != prefs.rescueEpoch) {
                         prefs.rescueEpoch = ep
-                        val why = rp.getOrNull(3)?.trim().orEmpty().ifEmpty { "tak jelas" }
+                        val why = rp.getOrNull(3)?.trim().orEmpty().ifEmpty { tx("tak jelas", "unclear") }
                         val act = rp.getOrNull(2)?.trim().orEmpty().ifEmpty { "-" }
-                        if (prefs.rescueToast) Toast.makeText(this@BubbleService, "FPS sempat di bawah 20 (penyebab: $why). Aksi: $act", Toast.LENGTH_LONG).show()
+                        if (prefs.rescueToast) Toast.makeText(this@BubbleService, tx("FPS sempat di bawah 20 (penyebab: $why). Aksi: $act", "FPS dropped below 20 (cause: $why). Action: $act"), Toast.LENGTH_LONG).show()
                     }
                 }
                 // baterai/suhu selalu dari sistem (tanpa su) supaya notifikasi tidak basi walau status gagal/lambat
@@ -333,7 +334,7 @@ class BubbleService : Service() {
         when (intent?.action) {
             ACT_SET -> intent.getStringExtra(EXTRA_P)?.let {
                 if (it == "puncak") {
-                    if (gamePkg.isEmpty() && hudPkg.isEmpty()) Toast.makeText(this, trn("Buka game dulu untuk mode Puncak"), Toast.LENGTH_SHORT).show()
+                    if (gamePkg.isEmpty() && hudPkg.isEmpty()) Toast.makeText(this, tx("Buka game dulu untuk mode Suhsin", "Open a game first for Suhsin mode"), Toast.LENGTH_SHORT).show()
                     else toggleOvd(!ovdOn)
                 } else setProfile(it)
             }
@@ -398,7 +399,7 @@ class BubbleService : Service() {
             pendClear()
             Toast.makeText(
                 this@BubbleService,
-                if (r.ok) "Mode ${profileLabel(p)}" else "Gagal ganti mode",
+                if (r.ok) "Mode ${profileLabel(p)}" else tx("Gagal ganti mode", "Could not change mode"),
                 Toast.LENGTH_SHORT,
             ).show()
             Hsin.status()?.let {
@@ -430,8 +431,8 @@ class BubbleService : Service() {
             val r = if (on) Hsin.ovdStart() else Hsin.ovdStop()
             pendClear()
             if (on && !r.ok) {
-                val msg = r.out.lines().firstOrNull { it.startsWith("ERROR") }?.removePrefix("ERROR:")?.trim() ?: "Puncak gagal"
-                Toast.makeText(this@BubbleService, msg, Toast.LENGTH_LONG).show()
+                val msg = r.out.lines().firstOrNull { it.startsWith("ERROR") }?.removePrefix("ERROR:")?.trim() ?: tx("Suhsin gagal", "Suhsin failed")
+                Toast.makeText(this@BubbleService, trn(msg), Toast.LENGTH_LONG).show()
             }
             Hsin.status()?.let { ovdOn = it.ovd; floating?.setOvd(it.ovd, it.ovdLevel, it.hudPkg.isNotEmpty() || it.gamePkg.isNotEmpty()); updateNotification() }
         }
@@ -472,7 +473,7 @@ class BubbleService : Service() {
     private var lastAdaptLoad = -2
     @Volatile private var testUntil = 0L
 
-    private fun modeNow(): String = if (ovdOn) "Puncak" else profileLabel(profile)
+    private fun modeNow(): String = if (ovdOn) "Suhsin" else profileLabel(profile)
 
     private fun buildNotification(): Notification {
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -495,13 +496,13 @@ class BubbleService : Service() {
             val adPkg = ap.getOrNull(0).orEmpty()
             if (!ovdOn && adPkg.isNotEmpty()) {
                 val an = try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(adPkg, 0)).toString() } catch (_: Exception) { adPkg }
-                append("Beradaptasi: ").append(an).append(" · beban ").append(ap.getOrNull(1).orEmpty())
-            } else if (gameName.isNotEmpty()) append(gameName) else append("Siaga")
+                append(tx("Hsin menyesuaikan: ", "Hsin adapting: ")).append(an).append(tx(" · beban ", " · load ")).append(ap.getOrNull(1).orEmpty())
+            } else if (gameName.isNotEmpty()) append(gameName) else append(tx("Siaga", "Standby"))
         }
         val b = NotificationCompat.Builder(this, CH)
             .setSmallIcon(R.drawable.ic_stat_wheel)
-            .setContentTitle("HSIN · Mode ${modeNow()}")
-            .setContentText(if (hidden) "Orb disembunyikan · ketuk untuk memunculkan" else text)
+            .setContentTitle("HSIN · ${tx("Mode", "Mode")} ${modeNow()}")
+            .setContentText(if (hidden) tx("Orb disembunyikan · ketuk untuk memunculkan", "Orb hidden · tap to show") else text)
             .setContentIntent(content)
             .setOngoing(true)
             .setShowWhen(false)
@@ -510,7 +511,7 @@ class BubbleService : Service() {
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setPriority(NotificationCompat.PRIORITY_LOW)
         val keys = listOf("adapt", "puncak")
-        val labels = listOf("Adapt", "Puncak")
+        val labels = listOf("Hsin", "Suhsin")
         keys.forEachIndexed { i, k ->
             val active = if (k == "puncak") ovdOn else !ovdOn
             val pi = PendingIntent.getService(
@@ -536,7 +537,7 @@ class BubbleService : Service() {
 
     private var saranShown = ""
 
-    /** Satu notifikasi saran per game per nilai; tidak di baterai rendah atau saat Puncak. */
+    /** Satu notifikasi saran per game per nilai; tidak di baterai rendah atau saat Suhsin. */
     private fun maybeSaran(s: Status) {
         if (s.saranNilai.isEmpty() || s.saranPkg.isEmpty() || s.gamePkg != s.saranPkg) return
         if (s.batt in 0..14 || s.ovd) return
@@ -554,14 +555,14 @@ class BubbleService : Service() {
         val why = s.saranWhy.replaceFirstChar { it.uppercase() }
         val n = NotificationCompat.Builder(this, CH)
             .setSmallIcon(R.drawable.ic_stat_wheel)
-            .setContentTitle("Saran: resolusi $pct%")
-            .setContentText("$why. Aktif setelah game dibuka ulang.")
-            .setStyle(NotificationCompat.BigTextStyle().bigText("$why. Aktif setelah game dibuka ulang."))
+            .setContentTitle(tx("Saran: resolusi $pct%", "Suggestion: resolution $pct%"))
+            .setContentText(tx("$why. Aktif setelah game dibuka ulang.", "$why. Applies after the game is reopened."))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(tx("$why. Aktif setelah game dibuka ulang.", "$why. Applies after the game is reopened.")))
             .setAutoCancel(true)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
-            .addAction(0, "Pakai $pct%", act(210, true))
-            .addAction(0, "Tetap", act(211, false))
+            .addAction(0, tx("Pakai $pct%", "Use $pct%"), act(210, true))
+            .addAction(0, tx("Tetap", "Keep"), act(211, false))
             .build()
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NID_SARAN, n)
     }
@@ -572,7 +573,7 @@ class BubbleService : Service() {
         // Isi notifikasi hanya bergantung pada nilai ini; kalau sama, tidak perlu notify().
         // FPS sengaja tidak ikut: tidak tampil di notifikasi, jadi tiap perubahan FPS dulu membangun ulang notifikasi sia-sia.
         // (dulu dipanggil tiap 2 dtk walau angkanya tidak berubah).
-        val sig = "${modeNow()}|$gamePkg|$adaptNow|${prefs.bubbleHidden}|$batt|${tempC.toInt()}"
+        val sig = "${modeNow()}|$gamePkg|$adaptNow|${prefs.bubbleHidden}|$batt|${tempC.toInt()}|${UiState.en}"
         if (sig == notifSig) return
         notifSig = sig
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager

@@ -595,12 +595,15 @@ notify_mode_change() {
     [ "$NOTIFY_AVAILABLE" = "1" ] || return 0
     # Notifikasi mode dikirim oleh app HSIN (ongoing, tombol mode); modul tidak mengirim yang kedua.
     [ -f /data/adb/hsin/.companion_installed ] && return 0
+    # nama yang tampil ke pengguna: Hsin (otomatis) atau Suhsin (manual); bahasa mengikuti locale HP
+    case "$notify_profile" in overdrive|puncak) notify_label="Suhsin" ;; *) notify_label="Hsin" ;; esac
+    _nloc=$(getprop persist.sys.locale 2>/dev/null); [ -n "$_nloc" ] || _nloc=$(getprop ro.product.locale 2>/dev/null)
     if [ -n "$notify_pkg" ]; then
-        notify_title="HSIN: $notify_profile"
-        notify_text="$notify_pkg aktif - profile $notify_profile"
+        notify_title="HSIN: $notify_label"
+        case "$_nloc" in en*) notify_text="$notify_pkg active - mode $notify_label" ;; *) notify_text="$notify_pkg aktif - mode $notify_label" ;; esac
     else
-        notify_title="HSIN: $notify_profile"
-        notify_text="Keluar dari game - kembali ke manual ($notify_profile)"
+        notify_title="HSIN: $notify_label"
+        case "$_nloc" in en*) notify_text="Left the game - back to manual ($notify_label)" ;; *) notify_text="Keluar dari game - kembali ke manual ($notify_label)" ;; esac
     fi
     if cmd notification post -S bigtext -t "$notify_title" "$NOTIFY_TAG" "$notify_text" >/dev/null 2>&1; then
         return 0
@@ -1163,7 +1166,7 @@ check_gb_grace_period() {
                 [ "$gb_high_thr" -gt "$_tk_cap" ] 2>/dev/null && gb_high_thr=$_tk_cap
             fi
 
-            # Overdrive aktif (mode gacor, OVD_STEPDOWN bukan 1): tangga warm/high dimatikan,
+            # Suhsin aktif (mode gacor, OVD_STEPDOWN bukan 1): tangga warm/high dimatikan,
             # batas kritis digeser ke 105C. Rem darurat dipegang overdrive.sh.
             local gb_crit_thr=95000
             if [ -f "$STATE_DIR/.ovd_active" ] && \
@@ -1495,7 +1498,7 @@ check_fps_floor() {
         if [ ! -f "$FPS_RESCUE_FILE" ]; then
             _ff_cause=$(fps_drop_cause)
             printf '%s|%s|ovd|%s\n' "$_ff_now" "$_ff_pkg" "$_ff_cause" > "$FPS_RESCUE_FILE" 2>/dev/null
-            monitor_log "FPS-LOOP" "1% low=${_ff_p1} FPS <20 (${_ff_stall}ms, ${_ff_cause}): Puncak sudah maksimum, tanpa aksi"
+            monitor_log "FPS-LOOP" "1% low=${_ff_p1} FPS <20 (${_ff_stall}ms, ${_ff_cause}): Suhsin sudah maksimum, tanpa aksi"
         fi
         return 0
     fi

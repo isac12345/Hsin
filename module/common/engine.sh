@@ -80,18 +80,18 @@ apply_tweak() {
         return 0
     fi
     
-    # Overdrive memegang freq CPU/GPU selama aktif; apply profil di tengah sesi
-    # game tidak boleh mengembalikannya. Overdrive menulis lewat jalurnya sendiri.
+    # Suhsin memegang freq CPU/GPU selama aktif; apply profil di tengah sesi
+    # game tidak boleh mengembalikannya. Suhsin menulis lewat jalurnya sendiri.
     case "$path" in
         */cpufreq/*/scaling_min_freq|*/cpufreq/*/scaling_max_freq|*/devfreq/*/min_freq|*/devfreq/*/max_freq)
             if [ -f "${HSIN_STATE_DIR:-/data/adb/hsin}/.ovd_active" ]; then
                 SKIPPED_COUNT=$((SKIPPED_COUNT + 1))
-                log_msg "SKIPPED" "$category" "path=$path (Overdrive aktif)"
+                log_msg "SKIPPED" "$category" "path=$path (Suhsin aktif)"
                 return 0
             fi
             if [ -f "${HSIN_STATE_DIR:-/data/adb/hsin}/.adapt_own" ]; then
                 SKIPPED_COUNT=$((SKIPPED_COUNT + 1))
-                log_msg "SKIPPED" "$category" "path=$path (Adapt memegang frekuensi)"
+                log_msg "SKIPPED" "$category" "path=$path (Hsin memegang frekuensi)"
                 return 0
             fi ;;
     esac

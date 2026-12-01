@@ -11,7 +11,7 @@ ui_print "  |  _  | ___) | || |\\  |"
 ui_print "  |_| |_||____/___|_| \\_|"
 ui_print " "
 ui_print "  HSIN v6  -  game booster"
-ui_print "  Mode: Hemat / Seimbang / Performa / Puncak"
+ui_print "  Mode: Hsin (otomatis) / Suhsin (manual, tanpa batas)"
 ui_print "  CPU/frekuensi dipegang fas-rs, bukan Uperf"
 ui_print "================================================="
 

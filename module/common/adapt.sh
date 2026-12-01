@@ -104,7 +104,7 @@ AD_SESS_N=0; AD_SESS_SA=0; AD_SESS_SJ=0   # ringkasan sesi (tidak ikut direset s
 AD_LRUN=0; AD_LLIM=0; AD_LREAL=0; AD_LTAIL=0; AD_LOADSECS=0; AD_WARM_EFF=90
 AD_LAST_MENTOK=0
 
-# Adapt memegang frekuensi CPU/GPU selama game (spek "Adapt pengendali penuh").
+# Hsin memegang frekuensi CPU/GPU selama game (spek "Adapt pengendali penuh").
 # Penanda .adapt_own = Adapt satu-satunya penulis frekuensi; nilai asli di
 # .adapt_prev; pid uperf/fas-rs yang dibekukan di .adapt_stopped.
 AD_CPUFREQ="${HSIN_SYS_CPUFREQ:-/sys/devices/system/cpu/cpufreq}"
@@ -173,7 +173,7 @@ ad_kbase_set() {   # $1=beban -> titip ke gameboost (satu penulis)
     GB_KBASE_UP=${_rest##* }
 }
 
-# ---- Adapt memegang frekuensi: simpan asli, bekukan uperf/fas-rs, pulihkan ----
+# ---- Hsin memegang frekuensi: simpan asli, bekukan uperf/fas-rs, pulihkan ----
 ad_rd() { _adv=""; [ -r "$1" ] && read -r _adv < "$1" 2>/dev/null; printf '%s' "$_adv"; }
 ad_wr() { printf '%s' "$2" > "$1" 2>/dev/null; }
 
@@ -212,7 +212,7 @@ ad_own_mark() {   # penanda: paket, epoch mulai, lantai CPU/GPU sekarang (dibaca
 }
 
 ad_own_thaw() {
-    # Overdrive yang membeku ulang memegang pid-nya sendiri; ENGINE_MODE=off membekukan permanen.
+    # Suhsin yang membeku ulang memegang pid-nya sendiri; ENGINE_MODE=off membekukan permanen.
     if [ ! -f "$AD_STATE/.ovd_stopped" ] && [ "$(cat "$AD_STATE/ENGINE_MODE" 2>/dev/null | tr -d '[:space:]')" != "off" ]; then
         # Pid di daftar plus pid uperf/fas-rs yang hidup sekarang: CONT pada proses yang
         # tidak beku tidak berbuat apa-apa, jadi aman dan menutup sisa dari crash.
@@ -221,7 +221,7 @@ ad_own_thaw() {
     rm -f "$AD_OWN_STOP" "$AD_OWN_STOP.tmp"
 }
 
-ad_own_on() {   # $1=pkg; return 0 = Adapt memegang frekuensi sesi ini
+ad_own_on() {   # $1=pkg; return 0 = Hsin memegang frekuensi sesi ini
     [ "$AD_OWN" = "1" ] && return 0
     ad_own_enabled || return 1
     [ -f "$AD_STATE/.ovd_active" ] && return 1
@@ -1125,9 +1125,9 @@ ad_tick() {   # $1=pkg foreground. Dipanggil tiap tick monitor.
         [ "$AD_OPEN" = "1" ] && ad_end
         return 0
     fi
-    # Hanya Puncak/Overdrive yang aktif mematikan Adapt. Profil performance tetap Adapt
+    # Hanya Puncak/Suhsin yang aktif mematikan Adapt. Profil performance tetap Adapt
     # (mulai dari beban tinggi, lihat ad_tier_beban) supaya tidak mati selamanya setelah Puncak.
-    # Overdrive yang sedang menyala memegang frekuensi: Adapt tidak boleh ikut menulis.
+    # Suhsin yang sedang menyala memegang frekuensi: Adapt tidak boleh ikut menulis.
     [ -f "$AD_STATE/.ovd_active" ] && { [ "$AD_OPEN" = "1" ] && ad_end; return 0; }
     _apf=""; [ -r "$AD_STATE/active_profile" ] && read -r _apf 2>/dev/null < "$AD_STATE/active_profile"
     case "$_apf" in
@@ -1142,7 +1142,7 @@ ad_tick() {   # $1=pkg foreground. Dipanggil tiap tick monitor.
     [ "$AD_OPEN" = "1" ] || { ad_own_recover; ad_open "$_pkg"; }
     prof_lap a_open
 
-    # Adapt memegang frekuensi: pid uperf/fas-rs yang lahir ulang ikut dibekukan (tiap >=20 dtk).
+    # Hsin memegang frekuensi: pid uperf/fas-rs yang lahir ulang ikut dibekukan (tiap >=20 dtk).
     if [ "$AD_OWN" = "1" ]; then
         if [ ! -f "$AD_OWN_FILE" ]; then
             AD_OWN=0   # penanda dicabut pihak lain (Puncak): jangan menulis frekuensi lagi

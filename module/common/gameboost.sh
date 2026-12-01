@@ -107,18 +107,18 @@ _gb_cpuset_eq() {
 _gb_write() {
     local _node="$1" _val="$2" _cat="$3"
     [ -e "$_node" ] || { _gb_log "SKIPPED" "$_cat node=$_node (not found)"; return 0; }
-    # Overdrive aktif = dia yang memegang freq; GameBoost jangan menimpa.
+    # Suhsin aktif = dia yang memegang freq; GameBoost jangan menimpa.
     case "$_node" in
         */cpufreq/*/scaling_min_freq|*/cpufreq/*/scaling_max_freq|*/devfreq/*/min_freq|*/devfreq/*/max_freq)
             [ -f "${HSIN_STATE_DIR:-/data/adb/hsin}/.ovd_active" ] && {
-                _gb_log "SKIPPED" "$_cat node=$_node (Overdrive aktif)"; return 0
+                _gb_log "SKIPPED" "$_cat node=$_node (Suhsin aktif)"; return 0
             } ;;
     esac
-    # Adapt memegang frekuensi selama game: satu penulis saja.
+    # Hsin memegang frekuensi selama game: satu penulis saja.
     case "$_node" in
         */cpufreq/*/scaling_min_freq|*/cpufreq/*/scaling_max_freq|*/devfreq/*/min_freq|*/devfreq/*/max_freq)
             [ -f "${HSIN_STATE_DIR:-/data/adb/hsin}/.adapt_own" ] && {
-                _gb_log "SKIPPED" "$_cat node=$_node (Adapt memegang frekuensi)"; return 0
+                _gb_log "SKIPPED" "$_cat node=$_node (Hsin memegang frekuensi)"; return 0
             } ;;
     esac
     if [ ! -w "$_node" ]; then

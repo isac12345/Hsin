@@ -18,7 +18,7 @@
 #   5. Opsi per game (prioritas/DND/mode ringan)            : file game_opts.conf "package:KEY=nilai"
 #        PRIO=on|off, DND=on|off (kosong = ikut global), LITE=1 (matikan semua ekstra untuk game ini),
 #        HZ=off|<Hz> (refresh rate khusus game; kosong = ikut GAME_REFRESH_HZ global),
-#        OVD=on (Overdrive otomatis tiap game ini dibuka, lihat overdrive.sh)
+#        OVD=on (Suhsin otomatis tiap game ini dibuka, lihat overdrive.sh)
 #
 # Semua perubahan disimpan nilai aslinya dan dikembalikan saat keluar game (setelah grace).
 
@@ -815,7 +815,7 @@ gh_caps() {
     printf 'mitigated=%s\n' "$(gh_mit_check | sed 's/^off://' | tr '\n' ',' | sed 's/,$//')"
 }
 
-# ---------------------------------------------------------------- Overdrive (mesin sendiri, overdrive.sh)
+# ---------------------------------------------------------------- Suhsin (mesin sendiri, overdrive.sh)
 _gh_ovd_sh() {
     for _gc in "${COMMON:-/nonexistent}/overdrive.sh" "${MODDIR:-/nonexistent}/overdrive.sh" \
                "${HSIN_MOD_DIR:-/nonexistent}/common/overdrive.sh" \
@@ -964,7 +964,7 @@ gh_start() {
     _gh_now > "$GH_PRIO_T" 2>/dev/null
     _gh_dnd_on "$1"
     [ "$(_gh_opt "$1" LITE)" = "1" ] || _gh_refresh_on "$1"
-    # Overdrive otomatis untuk game ini (opsi OVD=on); mode ringan menimpa.
+    # Suhsin otomatis untuk game ini (opsi OVD=on); mode ringan menimpa.
     if [ "$(_gh_opt "$1" OVD)" = "on" ] && [ "$(_gh_opt "$1" LITE)" != "1" ]; then
         _gh_ovd start "$1"
     fi
@@ -1020,7 +1020,7 @@ gh_tick() {
         _ght_now=$(_gh_now)
     fi
     _gh_num "$_ght_now" || return 0
-    # Penjaga Overdrive mati tapi uperf/fas-rs masih beku atau frekuensi masih terkunci: pulihkan.
+    # Penjaga Suhsin mati tapi uperf/fas-rs masih beku atau frekuensi masih terkunci: pulihkan.
     if _gh_ovd_exists; then
         _gop=""; [ -r "$GH_STATE/.ovd_pid" ] && read -r _gop < "$GH_STATE/.ovd_pid" 2>/dev/null
         if ! _gh_num "$_gop" || [ ! -d "/proc/$_gop" ]; then _gh_ovd recover; fi

@@ -44,7 +44,7 @@ data class Status(
     val fpsRescue: String = "",
     /** pembaca FPS: ok, dead, none, binder-fail, dump-fail. */
     val fpsdState: String = "",
-    /** sakelar "Adapt pegang frekuensi": true = nyala (bawaan). */
+    /** sakelar "Hsin pegang frekuensi": true = nyala (bawaan). */
     val adaptOwnSwitch: Boolean = true,
     /** uperf/fas-rs: false = dibekukan hanya saat Adapt/Puncak, true = dibekukan permanen. */
     val engineOff: Boolean = false,
@@ -124,9 +124,9 @@ sealed class Dlg {
 fun dsValue(pct: Int): String = if (pct >= 100) "off" else String.format(java.util.Locale.US, "%.2f", pct.coerceAtLeast(10) / 100.0)
 
 fun profileLabel(p: String): String = when (p) {
-    "battery", "balanced", "performance" -> "Adapt"
-    "overdrive" -> "Puncak"
-    "adapt" -> "Adapt"
+    "battery", "balanced", "performance" -> "Hsin"
+    "overdrive", "puncak" -> "Suhsin"
+    "adapt" -> "Hsin"
     else -> "—"
 }
 
@@ -138,10 +138,10 @@ fun profileShort(p: String): String = when (p) {
 }
 
 val PROFILE_KEYS = listOf("battery", "balanced", "performance")
-val PROFILE_LABELS = listOf("Adapt", "Adapt", "Puncak")
-/** Pilihan profil yang tampil di UI: Adapt atau Puncak. */
+val PROFILE_LABELS = listOf("Hsin", "Hsin", "Suhsin")
+/** Pilihan mode yang tampil di UI: Hsin (otomatis) atau Suhsin (manual). */
 val GAME_KEYS = listOf("adapt", "performance")
-val GAME_LABELS = listOf("Adapt", "Puncak")
+val GAME_LABELS = listOf("Hsin", "Suhsin")
 
 /** Ringkasan FPS satu sesi game. low1 = rata-rata 1% sampel terburuk (sampel 1 per detik). */
 data class FpsSession(
@@ -297,7 +297,7 @@ data class FpsFile(
             val low = sorted.take(k).average()
             val mode = when {
                 iOv < 0 -> "?"
-                ov * 2 >= n -> "OVERDRIVE"
+                ov * 2 >= n -> "SUHSIN"
                 else -> profileLabel(prof.maxByOrNull { it.value }?.key ?: "").uppercase()
             }
             // ambang relatif ke target sesi (persentil 95, minimal 20): mulus >= 90% target, patah < 60% target

@@ -36,12 +36,12 @@ recorded in the log instead of being forced.
 
 ## Features
 
-- **Adapt mode** - per-application GPU load levels 0 to 3, chosen from measured
+- **Hsin mode** - per-application GPU load levels 0 to 3, chosen from measured
   frame timing and pressure, with temperature and battery limits.
-- **Peak mode** - fixed performance profile, Overdrive enabled, Adapt disabled.
+- **Suhsin mode** - fixed performance profile, manual limits, no frequency caps, Hsin auto-tuning disabled.
 - **Floating panel and adaptation wheel** - on-screen orb showing load, FPS and
   temperature, with mode switching and screen recording.
-- **Adapt report** - per-application history: load, session count, 1% low,
+- **Hsin report** - per-application history: load, session count, 1% low,
   average FPS, jank percentage, longest stall.
 - **Automatic FPS cap** - for a game without a cap, the module measures the
   device and selects the highest refresh rate it can hold, once per session.
@@ -70,13 +70,13 @@ it. Remove the old app first so that only one HSIN app is present.
 
 ## Basic usage
 
-- Open the app and choose a mode on the first screen. `Adapt` is the
+- Open the app and choose a mode on the first screen. `Hsin` is the
   recommended mode for daily use. `Peak` disables adaptation entirely.
 - Open a game or any application; the module adapts while it is in the
   foreground.
 - The floating orb shows the current load. Double tap records FPS, long press
   switches mode; both can be changed in settings.
-- The Adapt report tab lists every application the module has measured.
+- The Hsin report tab lists every application the module has measured.
 - The command line interface is available for debugging:
   `su -c "sh /data/adb/modules/hsin/common/hsinctl.sh status"`.
 

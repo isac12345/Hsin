@@ -10,6 +10,7 @@ class LastGameTileService : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
+        UiState.initLang(Prefs(applicationContext))
         val t = qsTile ?: return
         val pkg = last()
         t.label = trn("Game terakhir")

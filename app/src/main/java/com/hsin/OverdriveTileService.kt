@@ -18,11 +18,13 @@ class OverdriveTileService : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
+        UiState.initLang(Prefs(applicationContext))
         scope.launch { render(Hsin.status()) }
     }
 
     override fun onClick() {
         super.onClick()
+        UiState.initLang(Prefs(applicationContext))
         scope.launch {
             val s = Hsin.status()
             if (s == null) {
@@ -34,7 +36,7 @@ class OverdriveTileService : TileService() {
             } else {
                 val r = Hsin.ovdStart()
                 if (!r.ok) {
-                    val msg = r.out.lines().firstOrNull { it.startsWith("ERROR") }?.removePrefix("ERROR:")?.trim() ?: "Puncak gagal"
+                    val msg = r.out.lines().firstOrNull { it.startsWith("ERROR") }?.removePrefix("ERROR:")?.trim() ?: tx("Suhsin gagal", "Suhsin failed")
                     Toast.makeText(applicationContext, msg, Toast.LENGTH_LONG).show()
                 }
             }
@@ -44,7 +46,7 @@ class OverdriveTileService : TileService() {
 
     private fun render(s: Status?) {
         val t = qsTile ?: return
-        t.label = "Puncak"
+        t.label = "Suhsin"
         t.state = when {
             s == null -> Tile.STATE_UNAVAILABLE
             s.ovd -> Tile.STATE_ACTIVE
@@ -55,9 +57,9 @@ class OverdriveTileService : TileService() {
                 s == null -> trn("Modul tidak terbaca")
                 s.ovd && s.ovdLevel == "safe" -> trn("Aktif, mode aman (panas)")
                 s.ovd && s.ovdLevel == "mid" -> trn("Aktif, turun sedikit (panas)")
-                s.ovd -> "Aktif"
+                s.ovd -> tx("Aktif", "On")
                 s.gamePkg.isEmpty() -> trn("Butuh game aktif")
-                else -> "Mati"
+                else -> tx("Mati", "Off")
             }
         }
         t.updateTile()

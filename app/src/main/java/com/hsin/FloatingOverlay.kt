@@ -75,7 +75,7 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         private const val PAPER = 0xFF101013.toInt()
         private const val PAPER2 = 0xFF1A1A1F.toInt()
         private const val MENU_R = 104
-        private val PROFILE_TEXT = listOf("Hemat", "Seimbang", "Performa")
+        private val PROFILE_TEXT = listOf("Hsin", "Hsin", "Hsin")
     }
 
     @Volatile var lastFps = 0
@@ -208,7 +208,7 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
     private fun finishRecording() {
         val st = FpsSession.stats(recFps)
         recFps.clear()
-        if (st != null) Toast.makeText(ctx, "Rekaman: rata-rata ${st.first} FPS, 1% terendah ${st.second} FPS", Toast.LENGTH_LONG).show()
+        if (st != null) Toast.makeText(ctx, tx("Rekaman: rata-rata ${st.first} FPS, 1% terendah ${st.second} FPS", "Recording: average ${st.first} FPS, 1% low ${st.second} FPS"), Toast.LENGTH_LONG).show()
     }
     private var fpsBigLbl: TextView? = null
     private var fpsThinLbl: TextView? = null
@@ -755,7 +755,7 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         val head = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         head.addView(inkBtn("\u2039 " + trn("Kembali"), 30, 11.5f) { showTune(false) }.apply { setPadding(px(10), 0, px(10), 0) }, lpw(WRAP, WRAP))
-        head.addView(textView("Atur Suhsin", 13f, TEXT, true).apply { gravity = Gravity.CENTER }, lpw(0, WRAP, 1f))
+        head.addView(textView(tx("Atur Suhsin", "Suhsin settings"), 13f, TEXT, true).apply { gravity = Gravity.CENTER }, lpw(0, WRAP, 1f))
         head.addView(View(ctx), lpw(px(66), 1))
         col.addView(head, lpw(MATCH, WRAP, mt = px(10)))
         col.addView(textView("Berlaku untuk game ini selagi main.", 10.5f, LABEL, false).apply {
@@ -1276,7 +1276,7 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
     private fun hide() {
         prefs.bubbleHidden = true
         onHidden?.invoke()
-        Toast.makeText(ctx, "Orb disembunyikan. Munculkan lagi lewat notifikasi.", Toast.LENGTH_LONG).show()
+        Toast.makeText(ctx, tx("Orb disembunyikan. Munculkan lagi lewat notifikasi.", "Orb hidden. Show it again from the notification."), Toast.LENGTH_LONG).show()
     }
 
     private fun orbDp(): Int = prefs.flOrbSize
@@ -1420,9 +1420,9 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         // tahan tombol mode = langsung ke Puncak
         menuBtns[0].setOnLongClickListener {
             markActive()
-            if (odOn) Toast.makeText(ctx, "✓ " + trn("Sudah di mode Puncak"), Toast.LENGTH_SHORT).show()
+            if (odOn) Toast.makeText(ctx, "✓ " + tx("Sudah di mode Suhsin", "Already in Suhsin mode"), Toast.LENGTH_SHORT).show()
             else if (odAvail) onOvd?.invoke(true)
-            else Toast.makeText(ctx, "ℹ " + trn("Puncak hanya aktif saat game berjalan"), Toast.LENGTH_SHORT).show()
+            else Toast.makeText(ctx, "ℹ " + tx("Suhsin hanya aktif saat game berjalan", "Suhsin only works while a game is running"), Toast.LENGTH_SHORT).show()
             true
         }
         val info = textView("", 11f, TEXT, true).apply {
@@ -2147,7 +2147,7 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
             minimumHeight = px(44)
             isClickable = true
             setOnClickListener {
-                if (!odAvail && !odOn) Toast.makeText(ctx, "ℹ " + trn("Buka game terdaftar dulu, Puncak hanya untuk game"), Toast.LENGTH_SHORT).show()
+                if (!odAvail && !odOn) Toast.makeText(ctx, "ℹ " + tx("Buka game terdaftar dulu, Suhsin hanya untuk game", "Open a registered game first, Suhsin is for games only"), Toast.LENGTH_SHORT).show()
                 else onOvd?.invoke(!odOn)
             }
         }
@@ -2209,13 +2209,13 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
                 odFlame?.color = DARK; odFlame?.invalidate()
                 odName?.setTextColor(DARK)
                 odSmall?.setTextColor(OD_TEXT)
-                setText(odSmall, if (odLevel == "safe") trn("Puncak aktif, dibatasi karena panas") else if (odLevel == "mid") trn("Puncak aktif, diturunkan sedikit karena hangat") else trn("Puncak aktif sampai game ditutup"))
+                setText(odSmall, if (odLevel == "safe") tx("Suhsin aktif, dibatasi karena panas", "Suhsin on, limited because of heat") else if (odLevel == "mid") tx("Suhsin aktif, diturunkan sedikit karena hangat", "Suhsin on, lowered slightly because it is warm") else tx("Suhsin aktif sampai game ditutup", "Suhsin stays on until the game closes"))
             } else {
                 row.background = roundBg(0x1AEBE7DC, pf(10), 0x8CEBE7DC.toInt())
                 odFlame?.color = OD_TEXT; odFlame?.invalidate()
                 odName?.setTextColor(OD_TEXT)
                 odSmall?.setTextColor(HINT)
-                setText(odSmall, if (odAvail) trn("Puncak: tenaga penuh, turun sendiri kalau panas") else trn("Puncak butuh game yang sedang dibuka"))
+                setText(odSmall, if (odAvail) tx("Suhsin: tenaga penuh, turun sendiri kalau panas", "Suhsin: full power, backs off by itself when hot") else tx("Suhsin butuh game yang sedang dibuka", "Suhsin needs a game that is open"))
             }
             row.alpha = if (!odOn && !odAvail) 0.6f else 1f
         }
@@ -2501,7 +2501,7 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         init { isClickable = true; setOnClickListener { markActive(); onToggle() } }
         private fun onToggle() {
             if (recOn) return
-            if (!odOn && !odAvail) { Toast.makeText(ctx, "\u2139 " + trn("Buka game terdaftar dulu, Puncak hanya untuk game"), Toast.LENGTH_SHORT).show(); return }
+            if (!odOn && !odAvail) { Toast.makeText(ctx, "\u2139 " + tx("Buka game terdaftar dulu, Suhsin hanya untuk game", "Open a registered game first, Suhsin is for games only"), Toast.LENGTH_SHORT).show(); return }
             cycleMode()
         }
         private var fromPos = 0f; private var toPos = 0f; private var t0 = 0L; private var moving = false

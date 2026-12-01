@@ -39,7 +39,7 @@
 #   restore                   kembalikan semua ke normal (Puncak, DND, refresh rate, render, resolusi, frekuensi game)
 #   tweak caps|list|get <KEY>|set <KEY> <VAL>|reset|profile <mode>   tweak global (display/perf/tools), BUKAN per game
 #   gamefps get <pkg> | set <pkg> <10-240|off>   satu nilai FPS: batas FPS game + refresh layar (digabung)
-#   adapt own on|off|get      Adapt memegang frekuensi CPU/GPU selama game (bawaan on)
+#   adapt own on|off|get      Hsin memegang frekuensi CPU/GPU selama game (bawaan on)
 #   engine mode freeze|off|get   uperf/fas-rs: dibekukan hanya saat Adapt/Puncak (freeze) atau permanen (off)
 #   modinfo                   module.prop
 #   diagnose                  ringkasan satu kali baca: mode, pemilik CPU, suhu, FPS/1% low, gagal apply terakhir
@@ -192,7 +192,7 @@ cmd_status() {
     fi
     printf 'game_pkg=%s\ngame_secs=%s\n' "$_gp" "$_gs"
     printf 'adapt_now=%s\n' "$(rd "$STATE_DIR/.adapt_now")"
-    # Adapt memegang frekuensi: penanda berisi paket, epoch, lantai CPU/GPU (persen)
+    # Hsin memegang frekuensi: penanda berisi paket, epoch, lantai CPU/GPU (persen)
     _ao=0; _acp=""; _aop=""
     if [ -f "$STATE_DIR/.adapt_own" ]; then
         _ao=1; _aop=$(sed -n 1p "$STATE_DIR/.adapt_own" 2>/dev/null | tr -d '[:space:]')
@@ -241,7 +241,7 @@ cmd_status() {
 }
 
 cmd_profile() {
-    valid_profile "$1" || { echo "ERROR: profil tidak valid (adapt|puncak)"; return 1; }
+    valid_profile "$1" || { echo "ERROR: profil tidak valid (adapt=Hsin|puncak=Suhsin)"; return 1; }
     sh "$COMMON/apply_now.sh" "$1" manual >/dev/null 2>&1
     _rc=$?
     # apply_now bisa SKIPPED (sudah current) -> tetap exit 0
@@ -824,8 +824,8 @@ cmd_adapt() {
         reset) rm -rf "$_ad" 2>/dev/null; echo "OK: data adaptasi dihapus, beban awal dari DEVICE_TIER" ;;
         own)
             case "$2" in
-                on)  rm -f "$STATE_DIR/ADAPT_OWN"; echo "OK: Adapt memegang frekuensi saat game (berlaku di sesi berikutnya)" ;;
-                off) printf 'off\n' > "$STATE_DIR/ADAPT_OWN"; echo "OK: Adapt tidak memegang frekuensi (tabel profil + gameboost, berlaku di sesi berikutnya)" ;;
+                on)  rm -f "$STATE_DIR/ADAPT_OWN"; echo "OK: Hsin memegang frekuensi saat game (berlaku di sesi berikutnya)" ;;
+                off) printf 'off\n' > "$STATE_DIR/ADAPT_OWN"; echo "OK: Hsin tidak memegang frekuensi (tabel profil + gameboost, berlaku di sesi berikutnya)" ;;
                 ''|get) [ "$(rd "$STATE_DIR/ADAPT_OWN")" = "off" ] && echo "adapt_own=off" || echo "adapt_own=on" ;;
                 *) echo "Usage: hsinctl adapt own [on|off|get]"; return 1 ;;
             esac ;;

@@ -72,6 +72,11 @@ object UiState {
         en = p.sp.getBoolean("hsin_en", java.util.Locale.getDefault().language != "in" && java.util.Locale.getDefault().language != "id")
         portrait = false
     }
+    /** Bahasa saja, untuk layanan/tile yang jalan tanpa Activity (mis. setelah boot): teks notifikasi ikut pilihan bahasa app. */
+    fun initLang(p: Prefs) {
+        val d = java.util.Locale.getDefault().language
+        en = p.sp.getBoolean("hsin_en", d != "in" && d != "id")
+    }
     fun setEn(p: Prefs, v: Boolean) { en = v; p.sp.edit().putBoolean("hsin_en", v).apply() }
     fun setPortrait(p: Prefs, v: Boolean) { portrait = v; p.sp.edit().putBoolean("hsin_portrait", v).apply() }
 }

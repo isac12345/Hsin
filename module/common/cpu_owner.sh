@@ -36,10 +36,10 @@ cpu_detect_owner() {
         fi
     done
 
-    # Prioritas 0: Adapt memegang frekuensi selama sesi game (fas-rs/uperf dibekukan)
+    # Prioritas 0: Hsin memegang frekuensi selama sesi game (fas-rs/uperf dibekukan)
     if [ -f "${HSIN_STATE_DIR:-/data/adb/hsin}/.adapt_own" ]; then
         CPU_OWNER="adapt"
-        _cpu_owner_log "INFO" "Adapt memegang frekuensi CPU/GPU selama game, tidak ada penulis lain"
+        _cpu_owner_log "INFO" "Hsin memegang frekuensi CPU/GPU selama game, tidak ada penulis lain"
         return 0
     fi
 

@@ -1,7 +1,7 @@
 #!/system/bin/sh
-# HSIN - Overdrive: mode di atas Performa, mesin sendiri (tanpa Uperf / fas-rs).
+# HSIN - Suhsin: mode di atas Performa, mesin sendiri (tanpa Uperf / fas-rs).
 #
-#   overdrive.sh start [pkg]    mulai Overdrive (pkg kosong = game terdaftar yang aktif; tidak ada game = mode bebas _all)
+#   overdrive.sh start [pkg]    mulai Suhsin (pkg kosong = game terdaftar yang aktif; tidak ada game = mode bebas _all)
 #   overdrive.sh stop [alasan]  keluar, kembalikan semua nilai asli
 #   overdrive.sh status         baris key=value (ovd, ovd_pkg, ovd_level, ovd_last)
 #   overdrive.sh recover        pulihkan sisa state (boot / monitor restart): lanjutkan proses, kembalikan nilai
@@ -38,7 +38,7 @@ POWER="${SYSFS_POWER_PREFIX:-/sys/class/power_supply}"
 
 OVD_TICK="${HSIN_OVD_TICK:-3}"
 OVD_CPU_FULL=100     # persen posisi dalam daftar frekuensi (0 = terendah, 100 = tertinggi); bisa diubah: OVD_CPU_PCT / OVD_GPU_PCT di app.conf
-OVD_GPU_FULL=100     # catatan: fas-rs mode performa di game sudah mengunci CPU di maksimum, jadi Overdrive tidak boleh lebih rendah dari itu
+OVD_GPU_FULL=100     # catatan: fas-rs mode performa di game sudah mengunci CPU di maksimum, jadi Suhsin tidak boleh lebih rendah dari itu
 OVD_CPU_MID=70
 OVD_GPU_MID=65
 OVD_CPU_SAFE=40
@@ -58,7 +58,7 @@ conf_int() {
     num "$_ci" && printf '%s' "$_ci" || printf '%s' "$2"
 }
 
-# lantai Overdrive bisa disetel di app.conf (0-100); nilai di luar rentang diabaikan
+# lantai Suhsin bisa disetel di app.conf (0-100); nilai di luar rentang diabaikan
 _pc=$(conf_int OVD_CPU_PCT "$OVD_CPU_FULL"); [ "$_pc" -le 100 ] 2>/dev/null && OVD_CPU_FULL=$_pc
 _pg=$(conf_int OVD_GPU_PCT "$OVD_GPU_FULL"); [ "$_pg" -le 100 ] 2>/dev/null && OVD_GPU_FULL=$_pg
 # 0 = tanpa step-down (selalu full, mode gacor); 1 = step-down bertingkat
@@ -84,7 +84,7 @@ soc_temp_c() {                                         # zona terpanas, derajat 
     printf '%s' $((_sm / 1000))
 }
 
-# Batas default sengaja DI ATAS suhu Performa (baterai Performa bisa 60+ C): Overdrive harus lebih
+# Batas default sengaja DI ATAS suhu Performa (baterai Performa bisa 60+ C): Suhsin harus lebih
 # panas dulu baru turun. Margin = jarak ke batas terdekat; turun bertahap: >6 penuh, <=6 sedang,
 # <=2 aman, <=0 keluar. Naik kembali butuh +2 C (histeresis) supaya tidak bolak-balik.
 # temp_state: 0 = boleh lanjut (margin di $_mg), 2 = keluar
@@ -356,7 +356,7 @@ ovd_alive() {
     _op=$(rd "$OVD_PID")
     num "$_op" || return 1
     kill -0 "$_op" 2>/dev/null || return 1
-    # pid bisa didaur ulang / zombie: pastikan memang penjaga Overdrive (zombie punya cmdline kosong)
+    # pid bisa didaur ulang / zombie: pastikan memang penjaga Suhsin (zombie punya cmdline kosong)
     _oc=$(tr '\0' ' ' < "/proc/$_op/cmdline" 2>/dev/null)
     case "$_oc" in *_loop*) return 0 ;; esac
     return 1
@@ -382,13 +382,13 @@ do_stop() {
     fi
     if [ "$_was" = 1 ]; then
         printf '%s\n' "$_why" > "$OVD_LAST" 2>/dev/null
-        ovd_log RESTORED "Overdrive selesai ($_why), nilai asli kembali, uperf/fas-rs dilanjutkan"
+        ovd_log RESTORED "Suhsin selesai ($_why), nilai asli kembali, uperf/fas-rs dilanjutkan"
     fi
 }
 
 do_start() {
     _pkg="$1"
-    if ovd_alive && [ -f "$OVD_ACTIVE" ]; then echo "OK: Overdrive sudah aktif"; return 0; fi
+    if ovd_alive && [ -f "$OVD_ACTIVE" ]; then echo "OK: Suhsin sudah aktif"; return 0; fi
     # sisa state lama (crash): pulihkan dulu supaya nilai asli yang tersimpan benar
     [ -f "$OVD_PREV" ] || [ -f "$OVD_STOPPED" ] && do_stop recover
     if [ -z "$_pkg" ]; then
@@ -400,15 +400,15 @@ do_start() {
     if [ -z "$_pkg" ] || [ -z "$(pidof "$_pkg" 2>/dev/null)" ]; then _pkg="$OVD_FREE"; fi
     _cap=$(batt_cap); _st=$(batt_status)
     if num "$_cap" && [ "$_cap" -lt "$OVD_BATT_MIN" ] && [ "$_st" != "Charging" ]; then
-        echo "ERROR: baterai ${_cap}% terlalu rendah untuk Overdrive"; return 1
+        echo "ERROR: baterai ${_cap}% terlalu rendah untuk Suhsin"; return 1
     fi
     temp_state; _ts=$?
-    [ "$_ts" -ge 2 ] && { echo "ERROR: suhu terlalu tinggi untuk Overdrive"; return 1; }
+    [ "$_ts" -ge 2 ] && { echo "ERROR: suhu terlalu tinggi untuk Suhsin"; return 1; }
     # Adapt yang sedang memegang frekuensi dilepas dulu (nilai asli dipulihkan, uperf/fas-rs dilanjutkan):
     # tidak ada dua penulis, dan nilai asli yang disimpan di bawah bukan lantai milik Adapt.
     if [ -f "$STATE_DIR/.adapt_own" ] || [ -f "$STATE_DIR/.adapt_prev" ] || [ -f "$STATE_DIR/.adapt_stopped" ]; then
         ( HSIN_CONF_DIR="$STATE_DIR"; . "$OVD_DIR/adapt.sh" >/dev/null 2>&1; ad_own_off overdrive )
-        ovd_log INFO "Adapt melepas frekuensi untuk Puncak"
+        ovd_log INFO "Hsin melepas frekuensi untuk Suhsin"
     fi
     save_prev || { echo "ERROR: gagal menyimpan nilai asli"; return 1; }
     # Tanda aktif dipasang sebelum menulis: engine/gameboost melewati node frekuensi
@@ -446,10 +446,10 @@ do_start() {
     while [ ! -f "$OVD_PID" ] && [ "$_w" -lt 80 ]; do sleep 0.1; _w=$((_w + 1)); done
     if [ ! -f "$OVD_PID" ]; then
         do_stop "penjaga gagal start"
-        echo "ERROR: penjaga Overdrive gagal start"; return 1
+        echo "ERROR: penjaga Suhsin gagal start"; return 1
     fi
-    ovd_log APPLIED "Overdrive aktif untuk $_pkg (bebas bila _all; uperf/fas-rs dibekukan, lantai CPU ${OVD_CPU_FULL}% GPU ${OVD_GPU_FULL}%)"
-    echo "OK: Overdrive aktif ($_pkg)"
+    ovd_log APPLIED "Suhsin aktif untuk $_pkg (bebas bila _all; uperf/fas-rs dibekukan, lantai CPU ${OVD_CPU_FULL}% GPU ${OVD_GPU_FULL}%)"
+    echo "OK: Suhsin aktif ($_pkg)"
 }
 
 # ---------------------------------------------------------------- penjaga
@@ -457,7 +457,7 @@ do_loop() {
     _pkg="$1"
     echo "$$" > "$OVD_PID"
     # Hanya penjaga yang masih MEMILIKI .ovd_pid yang boleh membersihkan; penjaga lama yang baru
-    # tersadar (sinyal diterima belakangan) tidak boleh mematikan Overdrive yang baru dimulai.
+    # tersadar (sinyal diterima belakangan) tidak boleh mematikan Suhsin yang baru dimulai.
     trap '_me=$(rd "$OVD_PID"); if [ "$_me" = "$$" ] && [ -f "$OVD_ACTIVE" ]; then do_stop "penjaga berhenti"; fi; exit 0' TERM INT HUP
     _lv=full; _n=0; _away=0; _dead=0; _hot=0
     while :; do
@@ -496,7 +496,7 @@ do_loop() {
         temp_state; _ts=$?
         if [ "$_ts" -ge 2 ]; then
             _hot=$((_hot + 1))
-            [ "$_hot" -eq 2 ] && ovd_log WARN "suhu lewat batas: Puncak ditahan di level aman, naik lagi setelah dingin"
+            [ "$_hot" -eq 2 ] && ovd_log WARN "suhu lewat batas: Suhsin ditahan di level aman, naik lagi setelah dingin"
             # bertahan di level aman (naik lagi otomatis bila dingin); baru berhenti bila panas terus ~90 dtk
             [ "$_hot" -ge 30 ] && { do_stop "suhu tinggi"; exit 0; }
         else
@@ -507,7 +507,7 @@ do_loop() {
             _old=$_lv; _lv=$_nl
             apply_floors "$(lv_cpu "$_lv")" "$(lv_gpu "$_lv")"
             printf '%s\n%s\n' "$_pkg" "$_lv" > "$OVD_ACTIVE"
-            ovd_log WARN "suhu: Overdrive $_old -> $_lv (margin ${_mg} C)"
+            ovd_log WARN "suhu: Suhsin $_old -> $_lv (margin ${_mg} C)"
         else
             # skrip lain (apply profil) bisa menimpa lantai; tulis ulang bila berbeda
             apply_floors "$(lv_cpu "$_lv")" "$(lv_gpu "$_lv")"
@@ -549,7 +549,7 @@ do_recover() {
 
 case "$1" in
     start) do_start "$2" ;;
-    stop) do_stop "${2:-manual}"; echo "OK: Overdrive berhenti" ;;
+    stop) do_stop "${2:-manual}"; echo "OK: Suhsin berhenti" ;;
     status) do_status ;;
     recover) do_recover ;;
     _loop) do_loop "$2" ;;

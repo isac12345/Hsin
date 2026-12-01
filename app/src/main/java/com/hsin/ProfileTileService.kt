@@ -14,6 +14,7 @@ class ProfileTileService : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
+        UiState.initLang(Prefs(applicationContext))
         scope.launch { render(Hsin.status()?.profile ?: "none") }
     }
 

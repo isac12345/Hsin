@@ -21,26 +21,26 @@ case "$abi" in arm64*) ;; *) ln GAGAL "Arsitektur" "modul hanya mendukung ARM64 
 alive "$STATE_DIR/monitor.pid" monitor.sh && ln OK "Monitor" "jalan" || ln GAGAL "Monitor" "tidak jalan"
 alive "$STATE_DIR/watchdog.pid" watchdog.sh && ln OK "Watchdog" "jalan" || ln GAGAL "Watchdog" "tidak jalan"
 alive "$STATE_DIR/autoctl.pid" autoctl.sh && ln OK "Auto-profile" "jalan" || ln GAGAL "Auto-profile" "tidak jalan"
-if [ -n "$(pidof uperf 2>/dev/null)" ]; then ln OK "Uperf" "jalan"; else ln LEWAT "Uperf" "tidak jalan (normal saat Overdrive/fas-rs memegang CPU)"; fi
+if [ -n "$(pidof uperf 2>/dev/null)" ]; then ln OK "Uperf" "jalan"; else ln LEWAT "Uperf" "tidak jalan (normal saat Suhsin/fas-rs memegang CPU)"; fi
 if [ -n "$(pidof fas-rs 2>/dev/null)" ]; then ln OK "fas-rs" "jalan"; else ln LEWAT "fas-rs" "tidak jalan"; fi
 
-# --- Overdrive: node frekuensi bisa ditulis (nilai sama ditulis balik, tidak mengubah apa pun)
+# --- Suhsin: node frekuensi bisa ditulis (nilai sama ditulis balik, tidak mengubah apa pun)
 ok=0; bad=0
 for n in "$CPUFREQ"/policy*/scaling_min_freq; do
     [ -f "$n" ] || continue
     v=$(cat "$n" 2>/dev/null); [ -n "$v" ] || continue
     if printf '%s' "$v" > "$n" 2>/dev/null; then ok=$((ok + 1)); else bad=$((bad + 1)); fi
 done
-[ "$ok" -gt 0 ] && [ "$bad" -eq 0 ] && ln OK "Overdrive: lantai CPU" "$ok kluster bisa diatur" || ln GAGAL "Overdrive: lantai CPU" "ok=$ok gagal=$bad"
+[ "$ok" -gt 0 ] && [ "$bad" -eq 0 ] && ln OK "Suhsin: lantai CPU" "$ok kluster bisa diatur" || ln GAGAL "Suhsin: lantai CPU" "ok=$ok gagal=$bad"
 g=""
 for d in "$DEVFREQ"/*gpu* "$DEVFREQ"/*mali* "$DEVFREQ"/*kgsl* "$DEVFREQ"/*ged* "$DEVFREQ"/*pvr* /sys/class/kgsl/kgsl-3d0/devfreq; do [ -f "$d/min_freq" ] && [ -f "$d/max_freq" ] && { g=$d; break; }; done
 if [ -n "$g" ]; then
     v=$(cat "$g/min_freq" 2>/dev/null)
-    if printf '%s' "$v" > "$g/min_freq" 2>/dev/null; then ln OK "Overdrive: lantai GPU" "${g##*/} bisa diatur"; else ln GAGAL "Overdrive: lantai GPU" "${g##*/} tidak bisa ditulis"; fi
+    if printf '%s' "$v" > "$g/min_freq" 2>/dev/null; then ln OK "Suhsin: lantai GPU" "${g##*/} bisa diatur"; else ln GAGAL "Suhsin: lantai GPU" "${g##*/} tidak bisa ditulis"; fi
 else
-    ln LEWAT "Overdrive: lantai GPU" "node GPU tidak ditemukan"
+    ln LEWAT "Suhsin: lantai GPU" "node GPU tidak ditemukan"
 fi
-if [ -f "$STATE_DIR/.ovd_active" ]; then ln OK "Overdrive" "sedang aktif ($(sed -n 2p "$STATE_DIR/.ovd_active" 2>/dev/null))"; else ln LEWAT "Overdrive" "tidak aktif sekarang"; fi
+if [ -f "$STATE_DIR/.ovd_active" ]; then ln OK "Suhsin" "sedang aktif ($(sed -n 2p "$STATE_DIR/.ovd_active" 2>/dev/null))"; else ln LEWAT "Suhsin" "tidak aktif sekarang"; fi
 
 # --- sensor suhu
 t=$(cat /sys/class/power_supply/battery/temp 2>/dev/null)
