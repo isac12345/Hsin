@@ -184,12 +184,12 @@ mkdir -p "$T/n/cpufreq/policy0"; printf '500000\n' > "$T/n/cpufreq/policy0/scali
 _gb_log() { printf '%s %s\n' "$1" "$2" >> "$T/gblog"; }
 _gb_write "$T/n/cpufreq/policy0/scaling_min_freq" 900000 cpu
 chk "gameboost tidak menulis" "$(cat "$T/n/cpufreq/policy0/scaling_min_freq")" "500000"
-chk "gameboost mencatat SKIPPED" "$(grep -c 'Adapt memegang' "$T/gblog")" "1"
+chk "gameboost mencatat SKIPPED" "$(grep -c 'Hsin memegang' "$T/gblog")" "1"
 if ( . "$C/engine.sh" >/dev/null 2>&1; type apply_tweak >/dev/null 2>&1 ); then
     ( . "$C/engine.sh" >/dev/null 2>&1; LOG_FILE="$T/elog"; log_msg() { printf '%s %s %s\n' "$1" "$2" "$3" >> "$T/elog"; }
       apply_tweak cpu "$T/n/cpufreq/policy0/scaling_min_freq" 900000 >/dev/null 2>&1 )
     chk "engine tidak menulis" "$(cat "$T/n/cpufreq/policy0/scaling_min_freq")" "500000"
-    chk "engine mencatat SKIPPED" "$(grep -c 'Adapt memegang' "$T/elog" 2>/dev/null)" "1"
+    chk "engine mencatat SKIPPED" "$(grep -c 'Hsin memegang' "$T/elog" 2>/dev/null)" "1"
 fi
 ad_own_off selesai
 
