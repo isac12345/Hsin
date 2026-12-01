@@ -206,8 +206,13 @@ rm -f "$AD_STATE/.ovd_active"
 T_NOW=5100; ad_tick com.game.h
 chk "sesi baru setelah Puncak" "$([ -f "$AD_OWN_FILE" ] && echo ada || echo tidak)" "ada"
 ad_tick com.other.app
-chk "pindah app: selesai" "$([ -f "$AD_OWN_FILE" ] && echo ada || echo hilang)" "hilang"
+chk "pindah app: ditahan dalam grace (sesi belum selesai)" "$([ -f "$AD_OWN_FILE" ] && echo ada || echo hilang)" "ada"
+T_NOW=5130; ad_tick com.other.app
+chk "pindah app: selesai setelah grace 25 dtk" "$([ -f "$AD_OWN_FILE" ] && echo ada || echo hilang)" "hilang"
 chk "nilai asli kembali" "$(mn policy6)" "700000"
+
+# Meninggalkan game sekarang ditahan grace 20-30 dtk: tes yang ingin sesi selesai menunggu melewatinya.
+leave_app() { ad_tick com.other.app; T_NOW=$((T_NOW + 31)); ad_tick com.other.app; }
 
 echo "== benih perangkat dan game baru"
 mkdir -p "$T/cpu"; for i in 0 1 2 3 4 5 6 7; do mkdir -p "$T/cpu/cpu$i"; done
@@ -240,7 +245,7 @@ rm -rf "$AD_DIR"; T_NOW=9000; ad_tick com.game.pertama
 chk "sesi pertama lewat ad_tick: benih" "$(grep '^gameauto' "$T_HSC_LOG")" "gameauto set com.game.pertama 0.80 60"
 : > "$T_HSC_LOG"; ad_tick com.other.app; T_NOW=9100; ad_tick com.game.pertama
 chk "sesi kedua: tanpa benih lagi" "$(grep '^gameauto' "$T_HSC_LOG")" ""
-ad_tick com.other.app
+leave_app
 echo "== penanda memuat lantai sekarang; ENGINE_MODE=off tidak dilanjutkan"
 T_NOW=9500; ad_own_on com.game.m; AD_BEBAN=2; AD_PKG=com.game.m; AD_OWN_LAST=0; ad_own_apply
 chk "penanda baris 3 = lantai CPU/GPU" "$(sed -n 3p "$AD_OWN_FILE")" "70/70"
@@ -256,10 +261,10 @@ T_NOW=20030; ad_tick com.game.r1
 chk "reset: penanda dihapus monitor" "$([ -f "$AD_DIR/com.game.r1.reset" ] && echo ada || echo hilang)" "hilang"
 chk "reset: sampel memori hanya yang sesudahnya" "$AD_SN" "1"
 chk "reset: dilog" "$(grep -c 'direset dari luar' "$T/log")" "1"
-ad_tick com.other.app
+leave_app
 T_FPS=none; T_NOW=21000; ad_tick com.game.r2; T_NOW=21100; ad_tick com.game.r2; T_NOW=21200; ad_tick com.game.r2
 chk "tanpa sampel: satu peringatan" "$(grep -c 'r2 belum menghasilkan sampel\|com.game.r2 belum menghasilkan' "$T/log")" "1"
-ad_tick com.other.app
+leave_app
 printf 'x|1|1|1\n' > "$AD_STATE/.adapt_now"; AD_OPEN=0; ad_own_recover
 chk "penanda .adapt_now lama dihapus" "$([ -f "$AD_STATE/.adapt_now" ] && echo ada || echo hilang)" "hilang"
 T_FPS="60 60 16"
@@ -269,7 +274,7 @@ ad_tick com.game.s1; ad_tick com.game.s1; T_NOW=30002; ad_tick com.game.s1; T_NO
 chk "empat tick dalam 4 dtk: satu sampel" "$AD_SN" "1"
 T_NOW=30012; ad_tick com.game.s1
 chk "10 dtk kemudian: sampel kedua" "$AD_SN" "2"
-ad_tick com.other.app
+leave_app
 AD_SAMP_GAP=0
 printf 'n=2400\nsum_p1=144000\njank_n=240\n' > "$AD_DIR/com.game.s2.conf"
 AD_PKG=com.game.s2; AD_SN=0; AD_SS=0; AD_SJ=0; ad_save
@@ -311,7 +316,7 @@ chk "sebelum 60 dtk: belum tersimpan" "$(ad_cget com.game.b1 n)" ""
 T_NOW=40070; ad_tick com.game.b1
 chk "setelah 60 dtk: tersimpan tanpa ad_end" "$([ "$(ad_cget com.game.b1 n)" -ge 1 ] && echo ok)" "ok"
 chk "memori dikosongkan setelah simpan (tidak dobel)" "$AD_SN" "0"
-ad_tick com.other.app
+leave_app
 echo "== pola loading: dibuang, dipelajari per game, drop panjang tetap dihitung"
 AD_SAMP_GAP=10; AD_SAVE_EVERY=100000; AD_LOAD_LIMIT_DEF=60
 rm -rf "$AD_DIR"; mkdir -p "$AD_DIR"; : > "$T/log"
@@ -334,7 +339,7 @@ for t in 50090 50100 50110 50120 50130 50140 50150 50160 50170 50180 50190 50200
 chk "drop panjang: ada sampel tersendat" "$([ "$AD_SJ" -ge 1 ] && echo ya)" "ya"
 chk "drop panjang: dilog" "$(grep -c 'drop panjang: com.game.l1' "$T/log")" "1"
 T_FPS="30 40 50"; T_NOW=50210; ad_tick com.game.l1
-ad_tick com.other.app
+leave_app
 echo "== batas loading belajar dari loading game itu"
 printf 'load_n=4\nload_sum=360\nload_max=120\n' > "$AD_DIR/com.game.l2.conf"
 AD_PKG=com.game.l2; chk "batas dari riwayat (rata 90 -> 200, maks 135, dibatasi 180)" "$(ad_load_limit)" "180"
@@ -346,7 +351,7 @@ rm -rf "$AD_DIR"; mkdir -p "$AD_DIR"; : > "$T/log"; T_NOW=51000; T_FPS="30 40 50
 ad_tick com.game.f1; T_NOW=51010; ad_tick com.game.f1
 T_FPS="1 4 100"; T_NOW=51020; ad_tick com.game.f1; T_NOW=51030; ad_tick com.game.f1
 T_FPS="30 20 25"; T_NOW=51040; ad_tick com.game.f1
-ad_tick com.other.app
+leave_app
 chk "fps_avg = rata-rata jendela main (tanpa loading)" "$(ad_cget com.game.f1 fps_avg)" "40"
 chk "n_avg tercatat" "$(ad_cget com.game.f1 n_avg)" "$(ad_cget com.game.f1 n)"
 chk "log sesi memuat fps_rata" "$(grep -c 'selesai com.game.f1 .*sesi: fps_rata=40' "$T/log")" "1"
@@ -356,10 +361,10 @@ T_NOW=52000; ad_tick com.game.first; T_NOW=52100; ad_tick com.game.first
 chk "100 dtk pertama sesi 1: tidak dicatat" "$AD_SN" "0"
 T_NOW=52320; ad_tick com.game.first
 chk "lewat 300 dtk: dicatat" "$AD_SN" "1"
-ad_tick com.other.app
+leave_app
 T_NOW=53000; ad_tick com.game.first
 chk "sesi 2: pemanasan normal, langsung dicatat" "$AD_SN" "1"
-ad_tick com.other.app
+leave_app
 AD_FIRST_WARM=0
 echo "== sisa penanda lama (crash) dipulihkan"
 ad_own_on com.game.i; AD_OWN=0; AD_OPEN=0
