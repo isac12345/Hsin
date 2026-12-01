@@ -164,6 +164,32 @@ _gh_gm_listed com.g.a 0.85 60; chk "fps beda: tidak cocok" "$?" "1"
 rm -f "$T/listcfg.txt"; _gh_gm_listed com.g.a 0.85 60; chk "keluaran kosong: tidak cocok" "$?" "1"
 rm -f "$GH_OPTS"
 
+echo "== gameboost: latency_sensitive 1 saat game, balik 0"
+export DEV_CPUCTL_PREFIX="$T/cpuctl" HSIN_LOG_FILE="$T/hsin.log"
+. "$C/gameboost.sh" 2>/dev/null
+GB_LATSENS_PREV="$T/st/.latsens_prev"; HSIN_STATE_DIR="$T/st"
+LN="$T/cpuctl/top-app/cpu.uclamp.latency_sensitive"
+rd1() { tr -d '[:space:]' < "$1"; }
+mkdir -p "$T/cpuctl/top-app"; printf '0\n' > "$LN"
+gb_latsens_on; chk "game mulai: latency_sensitive 1" "$(rd1 "$LN")" "1"
+chk "nilai asli disimpan" "$(rd1 "$GB_LATSENS_PREV")" "0"
+gb_latsens_on; chk "dua kali on: tetap 1, asli tidak tertimpa" "$(rd1 "$GB_LATSENS_PREV")" "0"
+gb_latsens_off; chk "game selesai: kembali 0" "$(rd1 "$LN")" "0"
+chk "berkas simpanan dibuang" "$([ -f "$GB_LATSENS_PREV" ] && echo ada || echo kosong)" "kosong"
+gb_latsens_off; chk "off tanpa simpanan: tidak ada efek" "$(rd1 "$LN")" "0"
+printf '1\n' > "$LN"; gb_latsens_on; gb_latsens_off
+chk "sudah 1 dari pihak lain: tidak disentuh dan tidak di-nol-kan" "$(rd1 "$LN")" "1"
+printf '0\n' > "$LN"; gb_latsens_on; printf '0\n' > "$LN"; gb_latsens_off
+chk "diubah pihak lain saat game: tidak ditimpa" "$(rd1 "$LN")" "0"
+rm -f "$LN"; gb_latsens_on; chk "tanpa node: tanpa efek dan tanpa berkas" "$([ -f "$GB_LATSENS_PREV" ] && echo ada || echo kosong)" "kosong"
+# lewat siklus game (gh_start / gh_stop), sakelar LATENCY_SENS=off
+printf '0\n' > "$LN"; rm -f "$GH_OPTS" "$GH_GM_MARK" "$GH_GM_REARM"
+gh_start com.g.a >/dev/null 2>&1; chk "gh_start: nyala" "$(rd1 "$LN")" "1"
+gh_stop >/dev/null 2>&1; chk "gh_stop: mati" "$(rd1 "$LN")" "0"
+printf 'LATENCY_SENS=off\n' > "$GH_CONF"
+gh_start com.g.a >/dev/null 2>&1; chk "sakelar off: tidak ada efek" "$(rd1 "$LN")" "0"
+gh_stop >/dev/null 2>&1; rm -f "$GH_CONF"
+
 echo "== sesi game mode Hsin tercatat (autoctl ses_tick/ses_end)"
 sed -n '/^prof_rank() {/p;/^ses_tick() {/,/^}/p;/^ses_end() {/,/^}/p' "$C/autoctl.sh" > "$T/ses.sh"
 STATE_DIR="$T/st"; SYS_POWER="$T/power"; SES_FILE="$T/sessions.log"; SES_MIN_SECS=0

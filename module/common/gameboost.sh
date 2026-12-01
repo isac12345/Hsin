@@ -1193,4 +1193,36 @@ gb_kbase_apply() {
     return 0
 }
 
+# latency_sensitive grup top-app (uclamp): task game dibangunkan di core yang lebih cepat lebih dulu. 1 selama game,
+# kembali ke nilai asli (biasanya 0) sesudahnya. Nilai asli disimpan di berkas; tanpa node = tidak melakukan apa pun.
+# Dipanggil gh_start/gh_stop (semua game: Hsin, Suhsin, performance), sakelar app.conf LATENCY_SENS=off.
+GB_LATSENS_PREV="${HSIN_STATE_DIR:-/data/adb/hsin}/.latsens_prev"
+gb_latsens_node() { printf '%s' "${DEV_CPUCTL_PREFIX:-/dev/cpuctl}/top-app/cpu.uclamp.latency_sensitive"; }
+
+gb_latsens_on() {
+    local _n _cur
+    _n=$(gb_latsens_node)
+    [ -f "$_n" ] || return 0
+    [ -f "$GB_LATSENS_PREV" ] && return 0
+    _cur=$(cat "$_n" 2>/dev/null | tr -d '[:space:]')
+    case "$_cur" in 0) ;; *) return 0 ;; esac   # sudah 1 (bukan kita) atau tidak terbaca: jangan disentuh
+    printf '%s\n' "$_cur" > "$GB_LATSENS_PREV" 2>/dev/null || return 0
+    _gb_write "$_n" 1 "LATSENS" || rm -f "$GB_LATSENS_PREV"
+    return 0
+}
+
+gb_latsens_off() {
+    local _n _prev _cur
+    [ -f "$GB_LATSENS_PREV" ] || return 0
+    _n=$(gb_latsens_node)
+    _prev=$(cat "$GB_LATSENS_PREV" 2>/dev/null | tr -d '[:space:]')
+    rm -f "$GB_LATSENS_PREV"
+    case "$_prev" in ''|*[!0-9]*) _prev=0 ;; esac
+    [ -f "$_n" ] || return 0
+    _cur=$(cat "$_n" 2>/dev/null | tr -d '[:space:]')
+    [ "$_cur" = "1" ] || return 0               # sudah diubah pihak lain: biarkan
+    _gb_write "$_n" "$_prev" "LATSENS_RESTORE"
+    return 0
+}
+
 return 0 2>/dev/null || true

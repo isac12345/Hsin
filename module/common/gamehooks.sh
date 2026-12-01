@@ -1020,6 +1020,7 @@ gh_start() {
     _gh_gm_on "$1"
     _gh_preload "$1"
     command -v mf_start_clean >/dev/null 2>&1 && mf_start_clean "$1"
+    [ "$(_gh_conf LATENCY_SENS on)" = "off" ] || { command -v gb_latsens_on >/dev/null 2>&1 && gb_latsens_on; }
 }
 
 gh_stop() {
@@ -1034,6 +1035,7 @@ gh_stop() {
     _gh_refresh_off
     _gh_render_restore
     _gh_angle_restore
+    command -v gb_latsens_off >/dev/null 2>&1 && gb_latsens_off
     _gh_gm_off
     [ -n "$_ghs" ] && _gh_log INFO "game selesai: $_ghs"
     return 0
