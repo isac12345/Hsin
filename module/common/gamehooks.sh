@@ -38,6 +38,7 @@ GH_GPU_PREV="$GH_STATE/.gh_gpucap_prev"
 GH_GPU_CAP="$GH_STATE/.gpu_cap"
 GH_MIT="$GH_STATE/device_mitigation.conf"
 GH_GM_MARK="$GH_STATE/.gh_gm_pkg"
+GH_PIN="$GH_STATE/.gh_pin"                    # "pid tid" thread render yang sudah dipin (hilang sendiri bersama game)
 GH_GM_REARM="$GH_STATE/.gh_gm_rearm"   # game yang overridenya harus dipasang ulang begitu prosesnya mati
 GH_ANGLE_PREV="$GH_STATE/.gh_angle_prev"
 GH_PRELOAD_T="$GH_STATE/.gh_preload_t"
@@ -1002,6 +1003,69 @@ gh_live_set() {
     esac
 }
 
+# Pin thread render game ke core besar (taskset). DEFAULT MATI: app.conf PIN_RENDER=on. Hanya bila thread render
+# JELAS: tepat satu thread khusus mesin game (UnityGfxDevice/RHIThread/RenderingThread), atau bila tidak ada,
+# tepat satu RenderThread HWUI. Nol atau lebih dari satu = dilewati (tidak menebak). Tanpa core besar yang jelas
+# (semua core sama cepat) juga dilewati. Pin hilang sendiri saat proses game mati; tidak ada yang perlu dipulihkan.
+_gh_pin_render() {   # $1=pkg
+    [ "$(_gh_conf PIN_RENDER off)" = "on" ] || return 0
+    command -v taskset >/dev/null 2>&1 || return 0
+    _ghn_pr="${HSIN_PROC:-/proc}"
+    if [ -f "$GH_PIN" ]; then
+        _ghn_old=""; read -r _ghn_pid _ghn_old < "$GH_PIN" 2>/dev/null
+        [ -n "$_ghn_old" ] && [ -d "$_ghn_pr/$_ghn_pid/task/$_ghn_old" ] && return 0
+        rm -f "$GH_PIN"
+    fi
+    _ghn_pid=$(pidof "$1" 2>/dev/null | cut -d' ' -f1)
+    case "$_ghn_pid" in ''|*[!0-9]*) return 0 ;; esac
+    _ghn_eng=""; _ghn_ne=0; _ghn_hw=""; _ghn_nh=0
+    for _ghn_t in "$_ghn_pr/$_ghn_pid"/task/*; do
+        [ -r "$_ghn_t/comm" ] || continue
+        _ghn_tid=${_ghn_t##*/}
+        read -r _ghn_c < "$_ghn_t/comm" 2>/dev/null
+        case "$_ghn_c" in
+            UnityGfxDevice*|RHIThread*|RenderingThread*) _ghn_eng=$_ghn_tid; _ghn_ne=$((_ghn_ne + 1)) ;;
+            RenderThread) _ghn_hw=$_ghn_tid; _ghn_nh=$((_ghn_nh + 1)) ;;
+        esac
+    done
+    _ghn_tid=""
+    if [ "$_ghn_ne" -eq 1 ]; then _ghn_tid=$_ghn_eng
+    elif [ "$_ghn_ne" -eq 0 ] && [ "$_ghn_nh" -eq 1 ]; then _ghn_tid=$_ghn_hw
+    else
+        _gh_log INFO "pin thread render dilewati untuk $1: thread tidak jelas (mesin=$_ghn_ne render=$_ghn_nh)"
+        return 0
+    fi
+    # core besar = core dengan cpuinfo_max_freq tertinggi; kalau semua sama, tidak ada "besar"
+    _ghn_max=0; _ghn_min=999999999; _ghn_mask=0
+    for _ghn_f in "${SYSFS_CPU_PREFIX:-/sys/devices/system/cpu}"/cpu[0-9]*/cpufreq/cpuinfo_max_freq; do
+        [ -r "$_ghn_f" ] || continue
+        read -r _ghn_v < "$_ghn_f" 2>/dev/null
+        _gh_num "$_ghn_v" || continue
+        [ "$_ghn_v" -gt "$_ghn_max" ] && _ghn_max=$_ghn_v
+        [ "$_ghn_v" -lt "$_ghn_min" ] && _ghn_min=$_ghn_v
+    done
+    if [ "$_ghn_max" -le "$_ghn_min" ]; then
+        _gh_log INFO "pin thread render dilewati untuk $1: tidak ada core besar yang jelas"
+        return 0
+    fi
+    for _ghn_f in "${SYSFS_CPU_PREFIX:-/sys/devices/system/cpu}"/cpu[0-9]*/cpufreq/cpuinfo_max_freq; do
+        [ -r "$_ghn_f" ] || continue
+        read -r _ghn_v < "$_ghn_f" 2>/dev/null
+        [ "$_ghn_v" = "$_ghn_max" ] || continue
+        _ghn_n=${_ghn_f%/cpufreq/*}; _ghn_n=${_ghn_n##*/cpu}
+        _gh_num "$_ghn_n" || continue
+        _ghn_mask=$((_ghn_mask | (1 << _ghn_n)))
+    done
+    [ "$_ghn_mask" -gt 0 ] || return 0
+    _ghn_hex=$(printf '%x' "$_ghn_mask")
+    if taskset -p "$_ghn_hex" "$_ghn_tid" >/dev/null 2>&1; then
+        printf '%s %s\n' "$_ghn_pid" "$_ghn_tid" > "$GH_PIN" 2>/dev/null
+        _gh_log APPLIED "pin thread render $_ghn_tid ($1) ke core besar mask 0x$_ghn_hex"
+    else
+        _gh_log WARN "taskset gagal untuk thread render $_ghn_tid ($1)"
+    fi
+}
+
 gh_start() {
     printf '%s\n' "$1" > "$GH_MARK" 2>/dev/null
     if [ ! -f "$GH_STATE/.perf_stable_v1" ]; then printf '' > "$GH_STATE/GAME_DND_ON" 2>/dev/null; printf '' > "$GH_STATE/.perf_stable_v1" 2>/dev/null; fi
@@ -1021,11 +1085,12 @@ gh_start() {
     _gh_preload "$1"
     command -v mf_start_clean >/dev/null 2>&1 && mf_start_clean "$1"
     [ "$(_gh_conf LATENCY_SENS on)" = "off" ] || { command -v gb_latsens_on >/dev/null 2>&1 && gb_latsens_on; }
+    _gh_pin_render "$1"
 }
 
 gh_stop() {
     _ghs=$(cat "$GH_MARK" 2>/dev/null)
-    rm -f "$GH_MARK" "$GH_PEND" "$GH_PRIO_T"
+    rm -f "$GH_MARK" "$GH_PEND" "$GH_PRIO_T" "$GH_PIN"
     # Puncak bebas (_all) tidak terikat game: hanya Puncak milik game ini yang ikut ditutup.
     if _gh_ovd_exists && [ "$(sed -n '1p' "$GH_STATE/.ovd_active" 2>/dev/null)" != "_all" ]; then _gh_ovd stop "game selesai"; fi
     _gh_cpu_off
@@ -1097,6 +1162,7 @@ gh_tick() {
         _gh_num "$_ght_l" || _ght_l=0
         if [ $((_ght_now - _ght_l)) -ge "$GH_PRIO_EVERY" ]; then
             _gh_prio_apply "$_ght_m"
+            _gh_pin_render "$_ght_m"   # thread render bisa lahir belakangan; murah bila sudah terpin atau PIN_RENDER mati
             echo "$_ght_now" > "$GH_PRIO_T" 2>/dev/null
         fi
         return 0

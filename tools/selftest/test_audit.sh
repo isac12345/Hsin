@@ -190,6 +190,49 @@ printf 'LATENCY_SENS=off\n' > "$GH_CONF"
 gh_start com.g.a >/dev/null 2>&1; chk "sakelar off: tidak ada efek" "$(rd1 "$LN")" "0"
 gh_stop >/dev/null 2>&1; rm -f "$GH_CONF"
 
+echo "== taskset pin thread render: default mati, hanya bila thread jelas"
+cat > "$T/bin/taskset" <<'S'
+#!/bin/sh
+echo "taskset $*" >> "$T/pin.log"
+[ -f "$T/taskset_fail" ] && exit 1
+exit 0
+S
+chmod +x "$T/bin/taskset"
+export HSIN_PROC="$T/proc" SYSFS_CPU_PREFIX="$T/cpu"
+mkthr() { mkdir -p "$T/proc/4242/task/$1"; printf '%s\n' "$2" > "$T/proc/4242/task/$1/comm"; }
+rm -rf "$T/proc" "$T/cpu"
+for i in 0 1 2 3 4 5; do mkdir -p "$T/cpu/cpu$i/cpufreq"; echo 1612000 > "$T/cpu/cpu$i/cpufreq/cpuinfo_max_freq"; done
+for i in 6 7; do mkdir -p "$T/cpu/cpu$i/cpufreq"; echo 2000000 > "$T/cpu/cpu$i/cpufreq/cpuinfo_max_freq"; done
+mkthr 4242 main; mkthr 4250 RenderThread; mkthr 4251 Binder:1
+touch "$T/running_com.g.a"; rm -f "$GH_PIN" "$GH_CONF"; : > "$T/pin.log"
+_gh_pin_render com.g.a
+chk "default mati: taskset tidak dipanggil" "$(wc -l < "$T/pin.log" | tr -d ' ')" "0"
+printf 'PIN_RENDER=on\n' > "$GH_CONF"; : > "$T/hsin.log"
+_gh_pin_render com.g.a
+has "satu RenderThread jelas: dipin ke core besar (mask 0xc0)" "$(cat "$T/pin.log")" "taskset -p c0 4250"
+chk "tanda pin ditulis" "$(cat "$GH_PIN")" "4242 4250"
+: > "$T/pin.log"; _gh_pin_render com.g.a
+chk "sudah dipin: tidak diulang" "$(wc -l < "$T/pin.log" | tr -d ' ')" "0"
+rm -f "$GH_PIN"; mkthr 4260 RenderThread; : > "$T/pin.log"; : > "$T/hsin.log"
+_gh_pin_render com.g.a
+chk "dua RenderThread: dilewati" "$(wc -l < "$T/pin.log" | tr -d ' ')" "0"
+has "alasan: thread tidak jelas" "$(cat "$T/hsin.log")" "thread tidak jelas"
+rm -rf "$T/proc/4242/task/4260"; mkthr 4270 UnityGfxDevice; : > "$T/pin.log"
+_gh_pin_render com.g.a
+has "satu thread mesin game didahulukan dari RenderThread HWUI" "$(cat "$T/pin.log")" "taskset -p c0 4270"
+rm -f "$GH_PIN"; rm -rf "$T/proc/4242/task/4270" "$T/proc/4242/task/4250"; : > "$T/pin.log"
+_gh_pin_render com.g.a
+chk "tanpa thread render: dilewati" "$(wc -l < "$T/pin.log" | tr -d ' ')" "0"
+mkthr 4250 RenderThread; rm -f "$GH_PIN"
+for i in 6 7; do echo 1612000 > "$T/cpu/cpu$i/cpufreq/cpuinfo_max_freq"; done; : > "$T/pin.log"; : > "$T/hsin.log"
+_gh_pin_render com.g.a
+chk "semua core sama cepat: dilewati" "$(wc -l < "$T/pin.log" | tr -d ' ')" "0"
+for i in 6 7; do echo 2000000 > "$T/cpu/cpu$i/cpufreq/cpuinfo_max_freq"; done
+touch "$T/taskset_fail"; : > "$T/hsin.log"; _gh_pin_render com.g.a
+has "taskset gagal dicatat, tanpa tanda" "$(cat "$T/hsin.log")" "taskset gagal"
+chk "gagal: tanpa berkas pin" "$([ -f "$GH_PIN" ] && echo ada || echo kosong)" "kosong"
+rm -f "$T/taskset_fail"; rm -f "$GH_PIN" "$GH_CONF" "$T/running_com.g.a"; unset HSIN_PROC SYSFS_CPU_PREFIX
+
 echo "== sesi game mode Hsin tercatat (autoctl ses_tick/ses_end)"
 sed -n '/^prof_rank() {/p;/^ses_tick() {/,/^}/p;/^ses_end() {/,/^}/p' "$C/autoctl.sh" > "$T/ses.sh"
 STATE_DIR="$T/st"; SYS_POWER="$T/power"; SES_FILE="$T/sessions.log"; SES_MIN_SECS=0
