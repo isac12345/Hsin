@@ -1,0 +1,144 @@
+#!/bin/sh
+# Uji perbaikan audit stutter (1 Des): sumber FPS (hsin-fpsd.c, build host), prearm Game Mode tanpa PRESET,
+# sesi game mode Hsin tercatat (.game_t0 + sessions.log): sh test_audit.sh
+D="$(cd "$(dirname "$0")" && pwd)"
+R="$D/../.."
+C="${COMMON_DIR:-$R/module/common}"
+T=$(mktemp -d "${TMPDIR:-/tmp}/audit.XXXXXX"); trap 'rm -rf "$T"' EXIT
+PASS=0; FAIL=0
+chk() { if [ "$2" = "$3" ]; then PASS=$((PASS+1)); printf '  ok   %s\n' "$1"; else FAIL=$((FAIL+1)); printf '  FAIL %s (dapat=[%s] harap=[%s])\n' "$1" "$2" "$3"; fi; }
+has() { case "$2" in *"$3"*) PASS=$((PASS+1)); printf '  ok   %s\n' "$1" ;; *) FAIL=$((FAIL+1)); printf '  FAIL %s (tidak ada [%s] di [%s])\n' "$1" "$3" "$2" ;; esac; }
+hasnt() { case "$2" in *"$3"*) FAIL=$((FAIL+1)); printf '  FAIL %s (ada [%s])\n' "$1" "$3" ;; *) PASS=$((PASS+1)); printf '  ok   %s\n' "$1" ;; esac; }
+
+echo "== hsin-fpsd: statistik jendela dan pemilihan layer (build host)"
+F="$T/fpsd_host"
+if command -v gcc >/dev/null 2>&1 && gcc -std=gnu11 -Wall -Wextra -O1 -o "$F" "$R/native/hsin-fpsd.c" -ldl 2>"$T/gcc.err"; then
+    chk "kompilasi tanpa peringatan" "$(wc -c < "$T/gcc.err" | tr -d ' ')" "0"
+    # 60 FPS mulus 10 dtk
+    awk 'BEGIN{for(i=0;i<600;i++)printf "%d\n", 1000000000+i*16666667}' > "$T/steady.txt"
+    chk "60 FPS mulus: p1 avg stall" "$("$F" --calc < "$T/steady.txt" | sed -n 1p)" "st=59 59 16"
+    # 60 FPS lalu layar diam 1.4 dtk lalu lanjut: avg tidak boleh jatuh karena jeda, tetapi stall tetap terlihat
+    awk 'BEGIN{t=1000000000;for(i=0;i<300;i++){printf "%d\n",t;t+=16666667} t+=1400000000;for(i=0;i<300;i++){printf "%d\n",t;t+=16666667}}' > "$T/freeze.txt"
+    _o=$("$F" --calc < "$T/freeze.txt" | sed -n 1p); _avg=$(echo "$_o" | cut -d' ' -f2); _stall=$(echo "$_o" | cut -d' ' -f3)
+    chk "jeda 1.4 dtk: avg tetap 59 (dulu 52)" "$_avg" "59"
+    chk "jeda 1.4 dtk: stall tetap tercatat" "$([ "$_stall" -ge 1400 ] && echo ya)" "ya"
+    # UI jarang update (layar diam): tidak dilaporkan sebagai game lambat
+    awk 'BEGIN{t=1000000000;for(i=0;i<6;i++){printf "%d\n",t;t+=1700000000}}' > "$T/sparse.txt"
+    _o=$("$F" --calc < "$T/sparse.txt" | head -n 1); case "$_o" in invalid*) _o=invalid ;; esac
+    chk "layar diam: tidak ada statistik FPS palsu" "$_o" "invalid"
+    # pemilihan layer: layer game (BLAST) 60 FPS menang atas overlay kecil dan layer mati
+    awk -v n=2000000000 'function row(name,start,step,cnt,  i,s){s=name "|";for(i=0;i<cnt;i++)s=s (start+i*step) " ";print s}
+        BEGIN{
+          print "now=10000000000";
+          row("SurfaceView[com.g.a/com.g.a.Main](BLAST)#0",9000000000,16666667,60);
+          row("com.g.a/com.g.a.Main#0",5000000000,500000000,2);
+          row("Overlay[com.g.a]#0",9500000000,200000000,3);
+          row("Background for SurfaceView[com.g.a/com.g.a.Main]#0",9000000000,16666667,60);
+        }' > "$T/rank1.txt"
+    chk "layer game dipilih, bukan overlay/mati/background" "$("$F" --rank < "$T/rank1.txt")" "SurfaceView[com.g.a/com.g.a.Main](BLAST)#0"
+    awk 'function row(name,start,step,cnt,  i,s){s=name "|";for(i=0;i<cnt;i++)s=s (start+i*step) " ";print s}
+        BEGIN{ print "now=20000000000"; row("com.g.a/com.g.a.Main#0",1000000000,16666667,60); row("Overlay[com.g.a]#0",2000000000,200000000,5) }' > "$T/rank2.txt"
+    chk "semua layer basi: tidak ada yang dipilih" "$("$F" --rank < "$T/rank2.txt")" "none"
+else
+    printf '  LEWAT gcc tidak ada atau kompilasi gagal: %s\n' "$(head -n 3 "$T/gcc.err" 2>/dev/null)"
+    FAIL=$((FAIL+1))
+fi
+
+echo "== monitor_fps_stat: berkas idle tidak menghasilkan sampel"
+sed -n '/^monitor_fps_stat_core() {/,/^}/p;/^monitor_fps_stat() {/,/^}/p' "$C/monitor.sh" > "$T/fn.sh"; . "$T/fn.sh"
+printf 'pkg=com.game.a\nstatus=idle\n' > "$T/idle.out"
+chk "status=idle: tidak ada data" "$(monitor_fps_stat "$T/idle.out" com.game.a; echo "rc=$?")" "rc=1"
+
+echo "== gamehooks: prearm tanpa PRESET"
+mkdir -p "$T/bin" "$T/st"
+cat > "$T/bin/cmd" <<'S'
+#!/bin/sh
+case "$1" in
+ -l) echo "Currently running services:"; echo "  game" ;;
+ game) echo "cmd $*" >> "$T/calls.log" ;;
+esac
+S
+cat > "$T/bin/pidof" <<'S'
+#!/bin/sh
+[ -f "$T/running_$1" ] && { echo 4242; exit 0; }
+exit 1
+S
+printf '#!/bin/sh\nexit 0\n' > "$T/bin/getprop"; chmod +x "$T/bin/"*
+export T PATH="$T/bin:$PATH" HSIN_STATE_DIR="$T/st" HSIN_LOG_FILE="$T/hsin.log" HSIN_GB_GRACE=0 TMPDIR="$T"
+. "$C/gamehooks.sh"
+: > "$T/calls.log"; : > "$T/hsin.log"
+gh_prearm com.g.a
+chk "tanpa opsi: tidak memasang apa pun" "$(grep -c 'game set' "$T/calls.log")" "0"
+printf 'com.g.a:fps=60\n' > "$GH_OPTS"
+gh_prearm com.g.a
+has "fps saja tanpa PRESET: dipasang lebih dulu" "$(cat "$T/calls.log")" "cmd game set --mode 2 --fps 60 com.g.a"
+: > "$T/calls.log"; printf 'com.g.a:downscale=0.8\n' > "$GH_OPTS"
+gh_prearm com.g.a
+has "downscale saja tanpa PRESET: dipasang" "$(cat "$T/calls.log")" "--downscale 0.8 com.g.a"
+: > "$T/calls.log"; printf 'com.g.a:gamemode=battery\n' > "$GH_OPTS"
+gh_prearm com.g.a
+has "gamemode saja: dipasang" "$(cat "$T/calls.log")" "cmd game set --mode 3 com.g.a"
+: > "$T/calls.log"; printf 'com.g.a:fps=off\ncom.g.a:downscale=off\n' > "$GH_OPTS"
+gh_prearm com.g.a
+chk "semua off: tidak dipasang" "$(grep -c 'game set' "$T/calls.log")" "0"
+# prearm_all: hanya game yang tidak sedang jalan, termasuk yang tanpa PRESET
+: > "$T/calls.log"; printf 'com.g.a:fps=60\ncom.g.b:downscale=0.7\ncom.g.c:fps=off\n' > "$GH_OPTS"; touch "$T/running_com.g.b"
+gh_prearm_all
+has "prearm_all: game tanpa PRESET dipasang" "$(cat "$T/calls.log")" "com.g.a"
+hasnt "prearm_all: game yang sedang jalan dilewati" "$(cat "$T/calls.log")" "com.g.b"
+hasnt "prearm_all: opsi off dilewati" "$(cat "$T/calls.log")" "com.g.c"
+# _gh_gm_off: override dipertahankan bila masih ada pengaturan, dibuang bila kosong
+: > "$T/calls.log"; printf 'com.g.a:fps=60\n' > "$GH_OPTS"; printf 'com.g.a|performance\n' > "$GH_GM_MARK"
+_gh_gm_off
+chk "game keluar, fps=60: override dipertahankan" "$(grep -c 'game reset' "$T/calls.log")" "0"
+has "dan dicatat di log" "$(cat "$T/hsin.log")" "override dipertahankan untuk com.g.a"
+: > "$T/calls.log"; printf 'com.g.a:fps=off\n' > "$GH_OPTS"; printf 'com.g.a|performance\n' > "$GH_GM_MARK"
+_gh_gm_off
+has "game keluar, tanpa pengaturan: override dibuang" "$(cat "$T/calls.log")" "cmd game reset com.g.a"
+# gh_rearm_or_unarm
+: > "$T/calls.log"; printf 'com.g.a:fps=45\n' > "$GH_OPTS"
+gh_rearm_or_unarm com.g.a
+has "rearm: pengaturan ada -> dipasang ulang" "$(cat "$T/calls.log")" "--fps 45 com.g.a"
+: > "$T/calls.log"; printf 'com.g.a:fps=off\n' > "$GH_OPTS"
+gh_rearm_or_unarm com.g.a
+has "rearm: pengaturan kosong -> override dibuang" "$(cat "$T/calls.log")" "cmd game reset com.g.a"
+# gh_unarm_all menjangkau game tanpa PRESET
+: > "$T/calls.log"; printf 'com.g.a:fps=60\ncom.g.b:downscale=0.7\n' > "$GH_OPTS"
+gh_unarm_all
+chk "unarm_all: dua game dibuang" "$(grep -c 'game reset' "$T/calls.log")" "2"
+# lewat hsinctl: mengubah opsi saat game tertutup langsung memasang Game Mode
+: > "$T/calls.log"; rm -f "$GH_OPTS" "$T/running_com.g.b"
+sh "$C/hsinctl.sh" gameopt set com.g.a fps 60 >/dev/null 2>&1
+has "hsinctl gameopt set fps: dipasang saat game tertutup" "$(cat "$T/calls.log")" "--fps 60 com.g.a"
+: > "$T/calls.log"; touch "$T/running_com.g.a"
+sh "$C/hsinctl.sh" gameopt set com.g.a fps 45 >/dev/null 2>&1
+chk "hsinctl gameopt set: game sedang jalan -> tidak dipasang (akan gagal)" "$(grep -c 'game set' "$T/calls.log")" "0"
+rm -f "$T/running_com.g.a"
+
+echo "== sesi game mode Hsin tercatat (autoctl ses_tick/ses_end)"
+sed -n '/^prof_rank() {/p;/^ses_tick() {/,/^}/p;/^ses_end() {/,/^}/p' "$C/autoctl.sh" > "$T/ses.sh"
+STATE_DIR="$T/st"; SYS_POWER="$T/power"; SES_FILE="$T/sessions.log"; SES_MIN_SECS=0
+mkdir -p "$T/power/battery"; printf '80\n' > "$T/power/battery/capacity"
+rdf() { cat "$1" 2>/dev/null; }
+batt_temp_mc() { echo 38000; }
+alog() { :; }
+SES_PKG=""; SES_T0=0; SES_PEAK=0; SES_B0=0; SES_EPOCH=0; SES_PROF=""; SES_OVD=0; SES_HSIN=0
+. "$T/ses.sh"
+printf 'battery\n' > "$STATE_DIR/current_state"
+printf 'com.g.a:adapt\ncom.g.p:performance\n' > "$STATE_DIR/game_profile_map.conf"
+printf '100 com.g.a\n' > "$STATE_DIR/.game_t0"
+ses_tick; rm -f "$STATE_DIR/.game_t0"; ses_tick
+chk "sesi game Hsin: profil adapt" "$(tail -n 1 "$SES_FILE" | cut -d'|' -f2,7)" "com.g.a|adapt"
+printf '100 com.g.p\n' > "$STATE_DIR/.game_t0"
+ses_tick; rm -f "$STATE_DIR/.game_t0"; ses_tick
+chk "sesi game performance: tetap performance" "$(tail -n 1 "$SES_FILE" | cut -d'|' -f2,7)" "com.g.p|performance"
+
+echo "== monitor.sh: .game_t0 untuk semua game, GameBoost tetap performance saja (cek struktur)"
+_h=$(sed -n '/^handle_foreground_event() {/,/^}/p' "$C/monitor.sh")
+has ".game_t0 ditulis untuk game apa pun" "$_h" 'if [ "$is_game_any" -eq 1 ] && [ ! -f "$GAME_T0_FILE" ]'
+has ".game_t0 hanya dibuang untuk non-game" "$_h" 'if [ "$is_game_any" -eq 0 ]'
+has "rescue GameBoost hanya performance" "$(sed -n '/^check_fps_floor() {/,/^}/p' "$C/monitor.sh")" 'GAME_IS_PERF'
+
+echo
+echo "HASIL: $PASS lolos, $FAIL gagal"
+[ "$FAIL" -eq 0 ]
