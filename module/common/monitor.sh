@@ -1130,7 +1130,9 @@ check_gb_grace_period() {
             _gb_unforce_level
             sh "$MODDIR/apply_now.sh" "$manual_prof" monitor >> "$LOG_FILE" 2>&1
             monitor_log "GAMEBOOST" "RESTORED after ${GB_GRACE}s grace, profile=$manual_prof dipasang ulang"
-            command -v ad_end >/dev/null 2>&1 && ad_end
+            # Sesi Hsin (adapt) TIDAK diakhiri di sini: grace GameBoost cuma 1 dtk, sedangkan Hsin punya grace sendiri
+            # (ad_grace_hold, 20-30 dtk) yang dihitung di ad_tick. Sebelumnya jalur ini memutus sesi Hsin tiap game
+            # ditinggalkan sebentar, lalu beban dihitung ulang dari awal.
             rm -f "$GB_PENDING_FILE"
         fi
     fi

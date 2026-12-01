@@ -612,6 +612,39 @@ _n=$AD_SESS_N
 ad_end
 chk "ad_end menulis ses_n_last" "$(conf com.game.rm ses_n_last)" "$_n"
 
+echo "== grace keluar game 20-30 dtk (Hsin): pindah app sebentar tidak memutus sesi"
+chk "grace default 25 dtk" "$(ad_grace_sec)" "25"
+AD_GRACE_SEC=5;  chk "grace dikunci minimal 20" "$(ad_grace_sec)" "20"
+AD_GRACE_SEC=90; chk "grace dikunci maksimal 30" "$(ad_grace_sec)" "30"
+AD_GRACE_SEC=25
+rm -f "$AD_DIR/com.game.gr.conf"; AD_OPEN=0; AD_LEAVE_T0=0; T_NOW=120000; lancar
+tick com.game.gr 7; tick com.game.gr 7
+chk "sesi game terbuka" "$AD_OPEN$AD_PKG" "1com.game.gr"
+_n=$AD_SESS_N
+tick com.android.launcher3 5
+chk "app lain di depan: sesi tetap terbuka (ditahan)" "$AD_OPEN$AD_PKG" "1com.game.gr"
+tick com.android.launcher3 10
+chk "15 dtk kemudian: masih ditahan" "$AD_OPEN" "1"
+chk "tidak ada sampel baru selama ditahan" "$AD_SESS_N" "$_n"
+tick com.game.gr 3
+chk "game kembali dalam grace: sesi lama dilanjutkan" "$AD_OPEN$AD_PKG$AD_LEAVE_T0" "1com.game.gr0"
+chk "kembali dicatat" "$(grep -c 'dilanjutkan' "$T/log" 2>/dev/null | sed 's/^[1-9][0-9]*$/ya/')" "ya"
+tick com.android.launcher3 5; tick com.android.launcher3 15
+chk "20 dtk di app lain: ditahan" "$AD_OPEN" "1"
+tick com.android.launcher3 10
+chk "25 dtk habis: sesi game diakhiri (app berikutnya dibuka sendiri)" "$AD_PKG" "com.android.launcher3"
+chk "sesi tersimpan saat diakhiri" "$(conf com.game.gr ses_n_last)" "$_n"
+# game lain di depan: tidak ditahan, sesi lama selesai lalu sesi baru
+AD_OPEN=0; AD_LEAVE_T0=0; T_NOW=130000; lancar
+tick com.game.gr 7; tick com.game.gr 7
+tick com.game.gr2 5
+chk "game lain di depan: sesi pindah segera" "$AD_PKG" "com.game.gr2"
+# non-game: tidak ada yang ditahan
+AD_OPEN=0; AD_LEAVE_T0=0; T_NOW=140000
+tick com.plain.app 7; tick com.android.launcher3 3
+chk "app biasa ditinggalkan: tidak ditahan" "$AD_PKG$AD_LEAVE_T0" "com.android.launcher30"
+AD_OPEN=0; AD_PKG=""
+
 echo
 echo "HASIL: $PASS lolos, $FAIL gagal"
 [ "$FAIL" -eq 0 ]

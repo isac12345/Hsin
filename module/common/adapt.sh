@@ -73,6 +73,8 @@ AD_PKG=""
 AD_BEBAN=""
 AD_BKEY=beban
 AD_IS_GAME=0
+AD_LEAVE_T0=0                          # detik saat game ditinggalkan (0 = game masih di depan)
+AD_GRACE_SEC="${HSIN_AD_GRACE:-25}"    # grace keluar game: 20-30 dtk (tarik notifikasi, pindah app sebentar)
 AD_OPEN=0
 AD_KBASE_OWN=0
 AD_KB_SAVE1=""
@@ -1160,6 +1162,7 @@ ad_end() {
     ad_log "selesai $AD_PKG beban=$AD_BEBAN $_tail"
     AD_PKG=""
     AD_OPEN=0
+    AD_LEAVE_T0=0
     AD_BEBAN=""
     AD_JANK_SECS=0
     AD_CALM_SECS=0
@@ -1170,11 +1173,46 @@ ad_end() {
 # Profil opsional (didefinisikan monitor.sh); tanpa monitor (tes) jadi kosong.
 command -v prof_lap >/dev/null 2>&1 || prof_lap() { :; }
 
+# Grace keluar game: app lain di depan sebentar (tarik notifikasi, balas chat, ganti app) tidak mengakhiri sesi Hsin.
+# Beban, lantai, dan statistik tetap; sesi baru berakhir bila game tak kembali dalam AD_GRACE_SEC (20-30 dtk).
+# Kembalinya game membatalkan hitungan. Game lain di depan = tidak ditahan. 0 = masih ditahan.
+ad_grace_sec() {
+    case "$AD_GRACE_SEC" in ''|*[!0-9]*) printf 25; return ;; esac
+    if [ "$AD_GRACE_SEC" -lt 20 ]; then printf 20; elif [ "$AD_GRACE_SEC" -gt 30 ]; then printf 30; else printf '%s' "$AD_GRACE_SEC"; fi
+}
+
+ad_grace_hold() {   # $1=pkg di depan
+    if [ "$AD_OPEN" = "1" ] && [ "$AD_IS_GAME" = "1" ] && [ "$AD_PKG" = "$1" ]; then
+        if [ "${AD_LEAVE_T0:-0}" -gt 0 ] 2>/dev/null; then
+            ad_now; AD_LAST_TS=$AD_NOW; AD_WN=0; AD_WJ=0
+            ad_log "kembali ke $AD_PKG dalam grace, sesi dilanjutkan"
+            AD_LEAVE_T0=0
+        fi
+        return 1
+    fi
+    if [ "$AD_OPEN" != "1" ] || [ "$AD_IS_GAME" != "1" ]; then AD_LEAVE_T0=0; return 1; fi
+    # game lain di depan: tidak ada yang ditahan
+    if command -v get_game_profile >/dev/null 2>&1 && [ -n "$(get_game_profile "$1")" ]; then AD_LEAVE_T0=0; return 1; fi
+    # Suhsin menyala atau profil puncak: Adapt memang berhenti di jalur ad_tick di bawah
+    [ -f "$AD_STATE/.ovd_active" ] && { AD_LEAVE_T0=0; return 1; }
+    ad_now
+    if [ "${AD_LEAVE_T0:-0}" -le 0 ] 2>/dev/null; then
+        AD_LEAVE_T0=$AD_NOW
+        ad_log "$AD_PKG ditinggalkan ($1 di depan): sesi ditahan $(ad_grace_sec) dtk"
+        return 0
+    fi
+    [ $((AD_NOW - AD_LEAVE_T0)) -lt "$(ad_grace_sec)" ] && return 0
+    ad_log "grace $(ad_grace_sec) dtk habis: $AD_PKG tidak kembali, sesi diakhiri"
+    AD_LEAVE_T0=0
+    return 1
+}
+
 ad_tick() {   # $1=pkg foreground. Dipanggil tiap tick monitor.
     _pkg="$1"
     case "$_pkg" in ''|*[!A-Za-z0-9._]*) return 0 ;; esac
 
     ad_now   # panaskan offset epoch di shell ini (dipakai subshell sensor)
+    ad_grace_hold "$_pkg" && return 0
     if ad_denied "$_pkg"; then
         [ "$AD_OPEN" = "1" ] && ad_end
         return 0
