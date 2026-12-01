@@ -55,7 +55,11 @@ cat > "$T/bin/cmd" <<'S'
 #!/bin/sh
 case "$1" in
  -l) echo "Currently running services:"; echo "  game" ;;
- game) echo "cmd $*" >> "$T/calls.log" ;;
+ game)
+   echo "cmd $*" >> "$T/calls.log"
+   [ "$2" = "list-configs" ] && [ -f "$T/listcfg.txt" ] && cat "$T/listcfg.txt"
+   [ "$2" = "set" ] && [ -f "$T/set_fail" ] && exit 1
+   exit 0 ;;
 esac
 S
 cat > "$T/bin/pidof" <<'S'
@@ -114,6 +118,51 @@ has "hsinctl gameopt set fps: dipasang saat game tertutup" "$(cat "$T/calls.log"
 sh "$C/hsinctl.sh" gameopt set com.g.a fps 45 >/dev/null 2>&1
 chk "hsinctl gameopt set: game sedang jalan -> tidak dipasang (akan gagal)" "$(grep -c 'game set' "$T/calls.log")" "0"
 rm -f "$T/running_com.g.a"
+
+echo "== gamehooks: pasang saat game keluar / sebelum mulai, cek list-configs"
+rm -f "$T/set_fail" "$T/listcfg.txt" "$GH_GM_REARM" "$T/running_com.g.a"
+printf 'com.g.a:fps=60\ncom.g.a:downscale=0.85\n' > "$GH_OPTS"
+# game sedang jalan, override sudah terpasang sebelumnya: list-configs cocok -> tidak mencoba cmd game set
+printf 'com.g.a: GameModeConfiguration\n  Mode:2 Scaling:0.85 FPS:60\n' > "$T/listcfg.txt"; touch "$T/running_com.g.a"; : > "$T/calls.log"; : > "$T/hsin.log"; rm -f "$GH_GM_MARK"
+_gh_gm_on com.g.a
+chk "game jalan + list-configs cocok: tanpa cmd game set" "$(grep -c 'game set' "$T/calls.log")" "0"
+has "dicatat terpasang lebih dulu" "$(cat "$T/hsin.log")" "sudah terpasang untuk com.g.a"
+chk "tanda game mode dibuat" "$(cut -d'|' -f1 "$GH_GM_MARK")" "com.g.a"
+# list-configs tidak cocok (ROM membuang override): coba set; gagal saat game jalan -> antre pasang ulang
+printf 'com.g.a: GameModeConfiguration\n  Mode:2 Scaling:1.0 FPS:30\n' > "$T/listcfg.txt"; touch "$T/set_fail"; : > "$T/calls.log"; : > "$T/hsin.log"; rm -f "$GH_GM_MARK" "$GH_GM_REARM"
+_gh_gm_on com.g.a
+has "tidak cocok: dicoba pasang" "$(cat "$T/calls.log")" "cmd game set"
+chk "gagal saat game jalan: diantre" "$(cat "$GH_GM_REARM" 2>/dev/null)" "com.g.a"
+has "alasan di log" "$(cat "$T/hsin.log")" "dipasang setelah game keluar"
+# gh_tick: game masih jalan -> antrean tetap; sudah mati -> terpasang
+rm -f "$T/set_fail"; : > "$T/calls.log"
+gh_tick
+chk "tick: game masih jalan, belum dipasang" "$(grep -c 'game set' "$T/calls.log")" "0"
+chk "antrean tetap" "$(cat "$GH_GM_REARM" 2>/dev/null)" "com.g.a"
+rm -f "$T/running_com.g.a"
+gh_tick
+has "tick: game mati -> cmd game set dipasang" "$(cat "$T/calls.log")" "--downscale 0.85"
+has "dan fps 60" "$(cat "$T/calls.log")" "--fps 60"
+chk "antrean dibersihkan" "$([ -f "$GH_GM_REARM" ] && echo ada || echo kosong)" "kosong"
+# game keluar (gh_stop -> _gh_gm_off): proses sudah mati -> dipasang langsung untuk buka berikutnya
+printf 'com.g.a|1\n' > "$GH_GM_MARK"; : > "$T/calls.log"
+_gh_gm_off
+has "game keluar: override dipasang ulang dengan nilai terbaru" "$(cat "$T/calls.log")" "--fps 60 com.g.a"
+chk "game keluar: tidak ada reset" "$(grep -c 'game reset' "$T/calls.log")" "0"
+# game keluar tetapi proses masih hidup: ditunda
+touch "$T/running_com.g.a"; printf 'com.g.a|1\n' > "$GH_GM_MARK"; : > "$T/calls.log"
+_gh_gm_off
+chk "proses masih hidup: tidak ada cmd game saat itu" "$(grep -c 'cmd game' "$T/calls.log")" "0"
+chk "ditunda lewat antrean" "$(cat "$GH_GM_REARM" 2>/dev/null)" "com.g.a"
+rm -f "$T/running_com.g.a" "$GH_GM_REARM" "$T/listcfg.txt"
+# list-configs: fps tidak dikenali di keluaran ROM -> hanya downscale yang dicek
+printf 'Mode:2 Scaling:0.85\n' > "$T/listcfg.txt"
+_gh_gm_listed com.g.a 0.85 60; chk "ROM tanpa kata fps: cocok bila downscale cocok" "$?" "0"
+_gh_gm_listed com.g.a 0.7 60; chk "downscale beda: tidak cocok" "$?" "1"
+printf 'Mode:2 Scaling:0.85 FPS:30\n' > "$T/listcfg.txt"
+_gh_gm_listed com.g.a 0.85 60; chk "fps beda: tidak cocok" "$?" "1"
+rm -f "$T/listcfg.txt"; _gh_gm_listed com.g.a 0.85 60; chk "keluaran kosong: tidak cocok" "$?" "1"
+rm -f "$GH_OPTS"
 
 echo "== sesi game mode Hsin tercatat (autoctl ses_tick/ses_end)"
 sed -n '/^prof_rank() {/p;/^ses_tick() {/,/^}/p;/^ses_end() {/,/^}/p' "$C/autoctl.sh" > "$T/ses.sh"

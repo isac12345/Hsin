@@ -38,6 +38,7 @@ GH_GPU_PREV="$GH_STATE/.gh_gpucap_prev"
 GH_GPU_CAP="$GH_STATE/.gpu_cap"
 GH_MIT="$GH_STATE/device_mitigation.conf"
 GH_GM_MARK="$GH_STATE/.gh_gm_pkg"
+GH_GM_REARM="$GH_STATE/.gh_gm_rearm"   # game yang overridenya harus dipasang ulang begitu prosesnya mati
 GH_ANGLE_PREV="$GH_STATE/.gh_angle_prev"
 GH_PRELOAD_T="$GH_STATE/.gh_preload_t"
 GH_CONF="$GH_STATE/app.conf"
@@ -606,6 +607,13 @@ _gh_gm_on() {
     _gh_gamecmd_ok || { _gh_log WARN "cmd game tidak tersedia di perangkat ini (Android < 12?)"; return 0; }
     # downscale dan fps butuh mode; default performance
     [ "$_ghg_mode" = off ] && _ghg_mode=performance
+    # Game sudah jalan (dipanggil saat game masuk foreground): `cmd game set` ditolak ROM. Kalau pemasangan lebih dulu
+    # (gh_prearm) sudah berhasil, list-configs membuktikannya dan tidak perlu mencoba lagi.
+    if pidof "$_ghg_pkg" >/dev/null 2>&1 && _gh_gm_listed "$_ghg_pkg" "$_ghg_ds" "$_ghg_fps"; then
+        printf '%s|%s\n' "$_ghg_pkg" "$(_gh_now)" > "$GH_GM_MARK" 2>/dev/null
+        _gh_log INFO "game mode sudah terpasang untuk $_ghg_pkg (list-configs cocok: downscale=$_ghg_ds fps=$_ghg_fps)"
+        return 0
+    fi
     case "$_ghg_mode" in
         standard) _ghg_mn=1 ;; performance) _ghg_mn=2 ;; battery) _ghg_mn=3 ;; custom) _ghg_mn=4 ;;
         [1-4]) _ghg_mn=$_ghg_mode ;; *) _ghg_mn=2 ;;
@@ -627,7 +635,27 @@ _gh_gm_on() {
         _gh_log APPLIED "game mode $_ghg_mode($_ghg_mn) downscale=$_ghg_ds fps=$_ghg_fps untuk $_ghg_pkg"
     else
         _gh_log WARN "cmd game set gagal untuk $_ghg_pkg"
+        # Gagal biasanya karena game sudah jalan: pasang ulang begitu prosesnya mati supaya buka berikutnya benar.
+        pidof "$_ghg_pkg" >/dev/null 2>&1 && _gh_gm_defer "$_ghg_pkg"
     fi
+}
+
+# 0 bila list-configs game ini memuat downscale dan fps yang diminta. Format keluaran beda antar ROM: yang tidak
+# bisa dipastikan (tidak ada kata fps) tidak dihitung salah. Keluaran kosong = belum terpasang.
+_gh_gm_listed() {   # $1=pkg $2=downscale|off $3=fps|off
+    _ghq_o=$(cmd game list-configs "$1" 2>/dev/null)
+    [ -n "$_ghq_o" ] || return 1
+    if [ "$2" != off ]; then printf '%s\n' "$_ghq_o" | grep -q "Scaling:$2" || return 1; fi
+    if [ "$3" != off ] && printf '%s\n' "$_ghq_o" | grep -qi 'fps'; then
+        printf '%s\n' "$_ghq_o" | grep -qiE "fps[^0-9]*$3([^0-9]|$)" || return 1
+    fi
+    return 0
+}
+
+# Antri pemasangan ulang untuk game yang masih berjalan; gh_tick memasangnya saat prosesnya sudah mati.
+_gh_gm_defer() {   # $1=pkg
+    printf '%s\n' "$1" > "$GH_GM_REARM" 2>/dev/null
+    _gh_log INFO "game mode untuk $1 dipasang setelah game keluar (cmd game set ditolak saat game jalan)"
 }
 
 # 0 bila game ini punya pengaturan Game Mode yang harus dipasang lebih dulu: PRESET, atau gamemode/downscale/fps yang diset
@@ -706,6 +734,9 @@ _gh_gm_off() {
     # berikutnya (dari launcher) sudah memakainya.
     if _gh_armed "$_ghg_p"; then
         _gh_log INFO "game mode override dipertahankan untuk $_ghg_p (preset=$(_gh_opt "$_ghg_p" PRESET) fps=$(_gh_opt "$_ghg_p" fps))"
+        # Game keluar = saat paling aman memasang `cmd game set` untuk buka berikutnya (nilai terbaru, termasuk bila
+        # ROM membuang override). Proses masih hidup: tunda sampai mati.
+        if pidof "$_ghg_p" >/dev/null 2>&1; then _gh_gm_defer "$_ghg_p"; else gh_prearm "$_ghg_p"; fi
         return 0
     fi
     _gh_gamecmd_ok && cmd game reset "$_ghg_p" >/dev/null 2>&1
@@ -1041,6 +1072,13 @@ gh_tick() {
     if _gh_ovd_exists; then
         _gop=""; [ -r "$GH_STATE/.ovd_pid" ] && read -r _gop < "$GH_STATE/.ovd_pid" 2>/dev/null
         if ! _gh_num "$_gop" || [ ! -d "/proc/$_gop" ]; then _gh_ovd recover; fi
+    fi
+    if [ -f "$GH_GM_REARM" ]; then
+        _ght_rp=""; read -r _ght_rp < "$GH_GM_REARM" 2>/dev/null
+        case "$_ght_rp" in
+            ''|*[!A-Za-z0-9._]*) rm -f "$GH_GM_REARM" ;;
+            *) pidof "$_ght_rp" >/dev/null 2>&1 || { rm -f "$GH_GM_REARM"; gh_rearm_or_unarm "$_ght_rp"; } ;;
+        esac
     fi
     if [ -f "$GH_MARK" ]; then
         _ght_m=""; read -r _ght_m < "$GH_MARK" 2>/dev/null
