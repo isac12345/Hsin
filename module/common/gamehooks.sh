@@ -630,12 +630,23 @@ _gh_gm_on() {
     fi
 }
 
+# 0 bila game ini punya pengaturan Game Mode yang harus dipasang lebih dulu: PRESET, atau gamemode/downscale/fps yang diset
+# langsung (tanpa preset). Dulu hanya PRESET yang dipasang sebelum game dibuka, jadi game dengan fps=60 saja baru
+# dipasang saat sudah jalan, dan `cmd game set` ditolak untuk game yang sedang foreground.
+_gh_armed() {   # $1=pkg
+    for _gha_k in PRESET gamemode downscale fps; do
+        _gha_v=$(_gh_opt "$1" "$_gha_k")
+        case "$_gha_v" in ''|off|default) ;; *) return 0 ;; esac
+    done
+    return 1
+}
+
 # Pasang Game Mode (mode + downscale + fps) SEBELUM game dibuka, supaya berlaku walau game dibuka dari
 # launcher biasa. Tanpa tanda GH_GM_MARK: override ini sengaja tidak dibuang saat game keluar.
 gh_prearm() {   # $1=pkg
     _ghg_pkg="$1"
     case "$_ghg_pkg" in ''|*[!A-Za-z0-9._]*) return 1 ;; esac
-    [ -n "$(_gh_opt "$_ghg_pkg" PRESET)" ] || return 0
+    _gh_armed "$_ghg_pkg" || return 0
     gh_feat_ok gamemode || return 0
     _gh_gamecmd_ok || return 0
     _ghg_mode=$(gh_opt_get "$_ghg_pkg" gamemode performance)
@@ -646,15 +657,15 @@ gh_prearm() {   # $1=pkg
         standard) _ghg_mn=1 ;; performance) _ghg_mn=2 ;; battery) _ghg_mn=3 ;; *) _ghg_mn=2 ;;
     esac
     if _gh_gm_try "$_ghg_mn" "$_ghg_ds" "$_ghg_fps" || _gh_gm_try "$_ghg_mn" "$_ghg_ds" off; then
-        _gh_log APPLIED "preset $(_gh_opt "$_ghg_pkg" PRESET) dipasang lebih dulu untuk $_ghg_pkg (mode $_ghg_mode downscale=$_ghg_ds fps=$_ghg_fps)"
+        _gh_log APPLIED "game mode dipasang lebih dulu untuk $_ghg_pkg (preset=$(_gh_opt "$_ghg_pkg" PRESET) mode $_ghg_mode downscale=$_ghg_ds fps=$_ghg_fps)"
     else
-        _gh_log WARN "preset gagal dipasang lebih dulu untuk $_ghg_pkg"
+        _gh_log WARN "game mode gagal dipasang lebih dulu untuk $_ghg_pkg"
     fi
 }
 
 gh_prearm_all() {
     [ -f "$GH_OPTS" ] || return 0
-    sed -n 's/^\([^:]*\):PRESET=.*/\1/p' "$GH_OPTS" 2>/dev/null | while IFS= read -r _gpa; do
+    sed -n 's/^\([^:]*\):\(PRESET\|gamemode\|downscale\|fps\)=.*/\1/p' "$GH_OPTS" 2>/dev/null | sort -u | while IFS= read -r _gpa; do
         pidof "$_gpa" >/dev/null 2>&1 && continue   # sedang jalan: biarkan, berlaku di buka berikutnya
         gh_prearm "$_gpa"
     done
@@ -669,7 +680,12 @@ gh_unarm() {   # $1=pkg
 
 gh_unarm_all() {
     [ -f "$GH_OPTS" ] || return 0
-    sed -n 's/^\([^:]*\):PRESET=.*/\1/p' "$GH_OPTS" 2>/dev/null | while IFS= read -r _gpu; do gh_unarm "$_gpu"; done
+    sed -n 's/^\([^:]*\):\(PRESET\|gamemode\|downscale\|fps\)=.*/\1/p' "$GH_OPTS" 2>/dev/null | sort -u | while IFS= read -r _gpu; do gh_unarm "$_gpu"; done
+}
+
+# Setelah opsi game diubah: masih ada pengaturan Game Mode -> pasang ulang; sudah kosong -> buang override.
+gh_rearm_or_unarm() {   # $1=pkg
+    if _gh_armed "$1"; then gh_prearm "$1"; else gh_unarm "$1"; fi
 }
 
 _gh_gm_try() {   # $1=mode (angka/nama) $2=downscale|off $3=fps|off; paket dari $_ghg_pkg
@@ -686,9 +702,10 @@ _gh_gm_off() {
     rm -f "$GH_GM_MARK"
     _ghg_p=${_ghg_p%%\|*}
     [ -n "$_ghg_p" ] || return 0
-    # Game dengan preset: override dipertahankan supaya buka berikutnya (dari launcher) sudah memakainya.
-    if [ -n "$(_gh_opt "$_ghg_p" PRESET)" ]; then
-        _gh_log INFO "game mode override dipertahankan untuk $_ghg_p (preset $(_gh_opt "$_ghg_p" PRESET))"
+    # Game dengan pengaturan Game Mode (preset, atau gamemode/downscale/fps): override dipertahankan supaya buka
+    # berikutnya (dari launcher) sudah memakainya.
+    if _gh_armed "$_ghg_p"; then
+        _gh_log INFO "game mode override dipertahankan untuk $_ghg_p (preset=$(_gh_opt "$_ghg_p" PRESET) fps=$(_gh_opt "$_ghg_p" fps))"
         return 0
     fi
     _gh_gamecmd_ok && cmd game reset "$_ghg_p" >/dev/null 2>&1

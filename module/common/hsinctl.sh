@@ -395,7 +395,7 @@ cmd_gameauto() {
                     gh_opt_set "$2" AUTO off >/dev/null
                     for _k in downscale gamemode PRESET; do gh_opt_set "$2" "$_k" default >/dev/null; done
                     tw_game_fps "$2" off >/dev/null
-                    pidof "$2" >/dev/null 2>&1 || gh_unarm "$2"
+                    pidof "$2" >/dev/null 2>&1 || gh_rearm_or_unarm "$2"
                     echo "OK: auto mati untuk $2, semua kembali bawaan" ;;
                 *) echo "Usage: gameauto mode <pkg> on|off"; return 1 ;;
             esac ;;
@@ -407,7 +407,7 @@ cmd_gameauto() {
             mkdir -p "$STATE_DIR/adapt" 2>/dev/null; printf '' > "$STATE_DIR/adapt/$2.reset"
             for _k in downscale gamemode PRESET; do gh_opt_set "$2" "$_k" default >/dev/null; done
             tw_game_fps "$2" off >/dev/null
-            pidof "$2" >/dev/null 2>&1 || gh_unarm "$2"
+            pidof "$2" >/dev/null 2>&1 || gh_rearm_or_unarm "$2"
             echo "OK: data dan pengaturan otomatis $2 dihapus" ;;
         *) echo "Usage: gameauto get <pkg> | mode <pkg> on|off | reset <pkg>"; return 1 ;;
     esac
@@ -427,7 +427,7 @@ cmd_gamepreset() {
             case "$3" in
                 manual)
                     gh_opt_set "$2" PRESET default >/dev/null
-                    pidof "$2" >/dev/null 2>&1 || gh_unarm "$2"
+                    pidof "$2" >/dev/null 2>&1 || gh_rearm_or_unarm "$2"
                     echo "OK: $2 preset=manual" ;;
                 grafik|stabil|performa)
                     _pv=$(sed -n "s/^pre_$3=//p" "$STATE_DIR/adapt/$2.conf" 2>/dev/null | tail -n 1 | tr -d '[:space:]')
@@ -454,7 +454,7 @@ cmd_gamepreset() {
             _pf="$STATE_DIR/adapt/$2.conf"
             [ -f "$_pf" ] && { grep -v '^pre_' "$_pf" > "$_pf.tmp.$$" 2>/dev/null; mv -f "$_pf.tmp.$$" "$_pf"; }
             gh_opt_set "$2" PRESET default >/dev/null
-            pidof "$2" >/dev/null 2>&1 || gh_unarm "$2"
+            pidof "$2" >/dev/null 2>&1 || gh_rearm_or_unarm "$2"
             echo "OK: preset $2 dihapus" ;;
         *) echo "Usage: gamepreset get <pkg> | set <pkg> <grafik|stabil|performa|manual> | learn <pkg> <persen> | reset <pkg>"; return 1 ;;
     esac
@@ -589,7 +589,9 @@ cmd_gameopt() {
             ;;
         set)
             valid_pkg "$2" || { echo "ERROR: package tidak valid"; return 1; }
-            gh_opt_set "$2" "$3" "$4"
+            gh_opt_set "$2" "$3" "$4" || return 1
+            # pengaturan Game Mode berubah: pasang sebelum game dibuka (game yang sedang jalan menolak cmd game set)
+            case "$3" in gamemode|downscale|fps|PRESET) pidof "$2" >/dev/null 2>&1 || gh_rearm_or_unarm "$2" ;; esac
             ;;
         *) echo "Usage: gameopt list <pkg> | set <pkg> <PRIO|DND|LITE> <on|off|1|default>"; return 1 ;;
     esac
@@ -962,7 +964,8 @@ cmd_gamefps() {
             ;;
         set)
             valid_pkg "$2" || { echo "ERROR: package tidak valid"; return 1; }
-            tw_game_fps "$2" "$3"
+            tw_game_fps "$2" "$3" || return 1
+            pidof "$2" >/dev/null 2>&1 || gh_rearm_or_unarm "$2"
             ;;
         *) echo "Usage: gamefps get <pkg> | set <pkg> <10-240|off>"; return 1 ;;
     esac
