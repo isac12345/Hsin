@@ -406,21 +406,21 @@ chk "zona ngawur dilewati, maks wajar 45 C" "$(ad_soc_temp_mc)" "45000"
 echo "== saran resolusi (sekali pakai)"
 printf 'com.game.s:downscale=0.60\n' > "$AD_STATE/game_opts.conf"
 T_FPS_CUR=30
-printf 'n=1001\nsum_p1=15487\np1_min=0\nstall_max=8753\njank_n=523\np1_avg=15\njank_pct=52\n' > "$AD_DIR/com.game.s.conf"
+printf 'ses_n_last=300\nn=1001\nsum_p1=15487\np1_min=0\nstall_max=8753\njank_n=523\np1_avg=15\njank_pct=52\n' > "$AD_DIR/com.game.s.conf"
 ad_saran com.game.s
 chk "jank 52 -> turun ke 0.55" "$(conf com.game.s saran)" "0.55"
 chk "alasan ada" "$(sed -n 's/^saran_why=//p' "$AD_DIR/com.game.s.conf")" "sering tersendat (52%)"
-printf 'n=400\nstall_max=20\np1_avg=29\njank_pct=3\n' > "$AD_DIR/com.game.s.conf"
+printf 'ses_n_last=300\nn=400\nstall_max=20\np1_avg=29\njank_pct=3\n' > "$AD_DIR/com.game.s.conf"
 ad_saran com.game.s
 chk "lancar -> naik ke 0.65" "$(conf com.game.s saran)" "0.65"
-printf 'n=10\nstall_max=20\np1_avg=29\njank_pct=3\n' > "$AD_DIR/com.game.s.conf"
+printf 'ses_n_last=300\nn=10\nstall_max=20\np1_avg=29\njank_pct=3\n' > "$AD_DIR/com.game.s.conf"
 ad_saran com.game.s
 chk "data kurang -> tanpa saran" "$(conf com.game.s saran)" ""
 printf 'beban=1\n' > "$AD_DIR/com.game.s.conf"
 ad_saran com.game.s
 chk "tanpa data -> tanpa saran" "$(conf com.game.s saran)" ""
 printf 'com.game.s:downscale=0.10\n' > "$AD_STATE/game_opts.conf"
-printf 'n=1001\nstall_max=900\np1_avg=15\njank_pct=52\n' > "$AD_DIR/com.game.s.conf"
+printf 'ses_n_last=300\nn=1001\nstall_max=900\np1_avg=15\njank_pct=52\n' > "$AD_DIR/com.game.s.conf"
 ad_saran com.game.s
 chk "sudah 0.10: tidak turun lagi" "$(conf com.game.s saran)" ""
 rm -f "$AD_STATE/game_opts.conf"
@@ -434,24 +434,24 @@ chk "saran_ditawarkan=55" "$(conf com.game.d saran_ditawarkan)" "55"
 echo "== preset game dipelajari dari catatan"
 printf 'com.game.p:downscale=0.60\ncom.game.p:fps=30\n' > "$AD_STATE/game_opts.conf"
 T_FPS_CUR=30
-printf 'n=1001\np1_avg=15\njank_pct=52\nstall_max=900\n' > "$AD_DIR/com.game.p.conf"
+printf 'ses_n_last=300\nn=1001\np1_avg=15\njank_pct=52\nstall_max=900\n' > "$AD_DIR/com.game.p.conf"
 ad_preset_learn com.game.p
 chk "stabil tidak di bawah resolusi pilihan (0.60)" "$(conf com.game.p pre_stabil)" "0.60,30,performance"
 chk "performa juga tidak di bawah 0.60" "$(conf com.game.p pre_performa)" "0.60,30,performance"
 chk "grafik 15 poin di atas, mode standard" "$(conf com.game.p pre_grafik)" "0.75,30,standard"
-printf 'n=30\np1_avg=15\njank_pct=52\n' > "$AD_DIR/com.game.q.conf"
+printf 'ses_n_last=300\nn=30\np1_avg=15\njank_pct=52\n' > "$AD_DIR/com.game.q.conf"
 printf 'com.game.q:downscale=0.60\n' >> "$AD_STATE/game_opts.conf"
 ad_preset_learn com.game.q
 chk "data kurang (n<60): tanpa preset" "$(conf com.game.q pre_stabil)" ""
 printf 'com.game.p:PRESET=stabil\n' >> "$AD_STATE/game_opts.conf"
-printf 'n=1001\np1_avg=29\njank_pct=2\nstall_max=10\n' > "$AD_DIR/com.game.p.conf"
+printf 'ses_n_last=300\nn=1001\np1_avg=29\njank_pct=2\nstall_max=10\n' > "$AD_DIR/com.game.p.conf"
 ad_preset_learn com.game.p
 chk "preset aktif: tidak dihitung ulang" "$(conf com.game.p pre_stabil)" ""
 rm -f "$AD_STATE/game_opts.conf"
 
 echo "== resolusi yang sengaja diturunkan jadi batas bawah preset"
 printf 'com.game.f:downscale=0.60\ncom.game.f:fps=30\n' > "$AD_STATE/game_opts.conf"
-printf 'n=1001\np1_avg=15\njank_pct=52\nstall_max=900\n' > "$AD_DIR/com.game.f.conf"
+printf 'ses_n_last=300\nn=1001\np1_avg=15\njank_pct=52\nstall_max=900\n' > "$AD_DIR/com.game.f.conf"
 ad_preset_learn com.game.f
 chk "stabil tidak di bawah 60%" "$(conf com.game.f pre_stabil)" "0.60,30,performance"
 chk "performa tidak di bawah 60%" "$(conf com.game.f pre_performa)" "0.60,30,performance"
@@ -467,17 +467,17 @@ rm -f "$AD_STATE/game_opts.conf"
 echo "== batas FPS preset ikut hasil ukur"
 printf 'REFRESH_MAX=60\n' > "$AD_STATE/device_profile.env"
 printf 'com.game.g:fps=30\n' > "$AD_STATE/game_opts.conf"
-printf 'n=1001\np1_avg=29\njank_pct=2\nstall_max=10\n' > "$AD_DIR/com.game.g.conf"
+printf 'ses_n_last=300\nn=1001\np1_avg=29\njank_pct=2\nstall_max=10\n' > "$AD_DIR/com.game.g.conf"
 ad_preset_learn com.game.g
 chk "sanggup: grafik naik ke 45" "$(conf com.game.g pre_grafik | cut -d, -f2)" "45"
 chk "sanggup: stabil tetap 30" "$(conf com.game.g pre_stabil | cut -d, -f2)" "30"
 printf 'com.game.g:fps=60\n' > "$AD_STATE/game_opts.conf"; T_FPS_CUR=60
-printf 'n=1001\np1_avg=30\njank_pct=40\nstall_max=10\n' > "$AD_DIR/com.game.g.conf"
+printf 'ses_n_last=300\nn=1001\np1_avg=30\njank_pct=40\nstall_max=10\n' > "$AD_DIR/com.game.g.conf"
 ad_preset_learn com.game.g
 chk "kewalahan: stabil turun 60 -> 45" "$(conf com.game.g pre_stabil | cut -d, -f2)" "45"
 chk "kewalahan: grafik tetap 60" "$(conf com.game.g pre_grafik | cut -d, -f2)" "60"
 printf 'com.game.g:fps=30\n' > "$AD_STATE/game_opts.conf"; T_FPS_CUR=30
-printf 'n=1001\np1_avg=12\njank_pct=60\nstall_max=10\n' > "$AD_DIR/com.game.g.conf"
+printf 'ses_n_last=300\nn=1001\np1_avg=12\njank_pct=60\nstall_max=10\n' > "$AD_DIR/com.game.g.conf"
 ad_preset_learn com.game.g
 chk "paling bawah 30 tidak turun lagi" "$(conf com.game.g pre_stabil | cut -d, -f2)" "30"
 printf 'REFRESH_MAX=144\n' > "$AD_STATE/device_profile.env"
@@ -488,7 +488,7 @@ export HSIN_STATE_DIR="$AD_STATE" AD_HSC="$C/hsinctl.sh"
 printf 'REFRESH_MAX=144\n' > "$AD_STATE/device_profile.env"
 rm -f "$AD_STATE/detected.conf"
 printf 'com.game.a:downscale=off\n' > "$AD_STATE/game_opts.conf"; T_FPS_CUR=30
-printf 'n=500\np1_avg=15\njank_pct=52\nstall_max=900\nbeban=2\n' > "$AD_DIR/com.game.a.conf"
+printf 'ses_n_last=300\nn=500\np1_avg=15\njank_pct=52\nstall_max=900\nbeban=2\n' > "$AD_DIR/com.game.a.conf"
 ad_auto_tune com.game.a
 chk "jank tinggi: resolusi 100 -> 95" "$(sed -n 's/^com.game.a:downscale=//p' "$AD_STATE/game_opts.conf")" "0.95"
 chk "mode performance dipasang" "$(sed -n 's/^com.game.a:gamemode=//p' "$AD_STATE/game_opts.conf")" "performance"
@@ -496,7 +496,7 @@ chk "PRESET=auto" "$(sed -n 's/^com.game.a:PRESET=//p' "$AD_STATE/game_opts.conf
 chk "statistik direset setelah berubah" "$(conf com.game.a n)" ""
 chk "beban tetap diingat" "$(conf com.game.a beban)" "2"
 printf 'com.game.a:downscale=0.60\n' > "$AD_STATE/game_opts.conf"
-printf 'n=500\np1_avg=15\njank_pct=52\nstall_max=900\n' > "$AD_DIR/com.game.a.conf"
+printf 'ses_n_last=300\nn=500\np1_avg=15\njank_pct=52\nstall_max=900\n' > "$AD_DIR/com.game.a.conf"
 ad_auto_tune com.game.a
 chk "lantai mid 60: tidak turun lagi" "$(sed -n 's/^com.game.a:downscale=//p' "$AD_STATE/game_opts.conf")" "0.60"
 chk "tanpa perubahan: statistik tetap" "$(conf com.game.a n)" "500"
@@ -504,7 +504,7 @@ echo "== otomatis: penyimpanan gagal tidak dianggap berhasil"
 printf '#!/bin/sh\necho "ERROR: gagal tulis" >&2\nexit 1\n' > "$T/fail_hsc.sh"
 AD_HSC="$T/fail_hsc.sh"
 printf 'com.game.a:downscale=off\n' > "$AD_STATE/game_opts.conf"
-printf 'n=500\np1_avg=15\njank_pct=52\nstall_max=900\nbeban=2\n' > "$AD_DIR/com.game.a.conf"
+printf 'ses_n_last=300\nn=500\np1_avg=15\njank_pct=52\nstall_max=900\nbeban=2\n' > "$AD_DIR/com.game.a.conf"
 ad_auto_tune com.game.a
 chk "gagal simpan: nilai tidak berubah" "$(sed -n 's/^com.game.a:downscale=//p' "$AD_STATE/game_opts.conf")" "off"
 chk "gagal simpan: statistik dipertahankan" "$(conf com.game.a n)" "500"
@@ -517,16 +517,16 @@ ad_auto_tune com.game.a
 chk "kelas low: lantai 55, turun ke 55" "$(sed -n 's/^com.game.a:downscale=//p' "$AD_STATE/game_opts.conf")" "0.55"
 rm -f "$AD_STATE/detected.conf"
 printf 'com.game.a:downscale=0.80\n' > "$AD_STATE/game_opts.conf"; T_FPS_CUR=30
-printf 'n=500\np1_avg=29\njank_pct=2\nstall_max=10\n' > "$AD_DIR/com.game.a.conf"
+printf 'ses_n_last=300\nn=500\np1_avg=29\njank_pct=2\nstall_max=10\n' > "$AD_DIR/com.game.a.conf"
 ad_auto_tune com.game.a
 chk "sangat lancar: resolusi naik 85" "$(sed -n 's/^com.game.a:downscale=//p' "$AD_STATE/game_opts.conf")" "0.85"
 chk "sangat lancar: FPS naik 45" "$(sed -n 's/^com.game.a:fps=//p' "$AD_STATE/game_opts.conf")" "45"
-printf 'n=10\np1_avg=15\njank_pct=52\n' > "$AD_DIR/com.game.a.conf"
+printf 'ses_n_last=300\nn=10\np1_avg=15\njank_pct=52\n' > "$AD_DIR/com.game.a.conf"
 printf 'com.game.a:downscale=0.85\n' > "$AD_STATE/game_opts.conf"
 ad_auto_tune com.game.a
 chk "data kurang (<24): tidak diubah" "$(sed -n 's/^com.game.a:downscale=//p' "$AD_STATE/game_opts.conf")" "0.85"
 printf 'com.game.a:downscale=0.85\ncom.game.a:AUTO=off\n' > "$AD_STATE/game_opts.conf"
-printf 'n=500\np1_avg=15\njank_pct=52\n' > "$AD_DIR/com.game.a.conf"
+printf 'ses_n_last=300\nn=500\np1_avg=15\njank_pct=52\n' > "$AD_DIR/com.game.a.conf"
 ad_auto_tune com.game.a
 chk "AUTO=off: tidak diubah" "$(sed -n 's/^com.game.a:downscale=//p' "$AD_STATE/game_opts.conf")" "0.85"
 sh "$C/hsinctl.sh" gameauto mode com.game.a off >/dev/null 2>&1
@@ -535,14 +535,14 @@ echo "== game Suhsin: resolusi pilihan pengguna tidak digeser otomatis"
 export HSIN_STATE_DIR="$AD_STATE" AD_HSC="$C/hsinctl.sh"
 printf 'com.game.s:performance\ncom.game.a:adapt\n' > "$AD_STATE/game_profile_map.conf"
 printf 'com.game.s:downscale=off\n' > "$AD_STATE/game_opts.conf"; T_FPS_CUR=30
-printf 'n=500\np1_avg=15\njank_pct=52\nstall_max=900\n' > "$AD_DIR/com.game.s.conf"
+printf 'ses_n_last=300\nn=500\np1_avg=15\njank_pct=52\nstall_max=900\n' > "$AD_DIR/com.game.s.conf"
 ad_auto_tune com.game.s
 chk "Suhsin: resolusi 100 tetap (tidak jadi 95)" "$(sed -n 's/^com.game.s:downscale=//p' "$AD_STATE/game_opts.conf")" "off"
 chk "Suhsin: statistik tidak direset" "$(conf com.game.s n)" "500"
 chk "Suhsin: gameauto set dilewati" "$(sh "$C/hsinctl.sh" gameauto set com.game.s 0.95 45 2>&1 | grep -c 'mode Suhsin')" "1"
 chk "Suhsin: benih tidak dipasang" "$(ad_seed_game com.game.s; sed -n 's/^com.game.s:downscale=//p' "$AD_STATE/game_opts.conf")" "off"
 printf 'com.game.a:downscale=off\n' > "$AD_STATE/game_opts.conf"
-printf 'n=500\np1_avg=15\njank_pct=52\nstall_max=900\n' > "$AD_DIR/com.game.a.conf"
+printf 'ses_n_last=300\nn=500\np1_avg=15\njank_pct=52\nstall_max=900\n' > "$AD_DIR/com.game.a.conf"
 ad_auto_tune com.game.a
 chk "Hsin: tetap disetel otomatis (100 -> 95)" "$(sed -n 's/^com.game.a:downscale=//p' "$AD_STATE/game_opts.conf")" "0.95"
 rm -f "$AD_STATE/game_profile_map.conf"
@@ -558,6 +558,59 @@ chk "PRESET tercatat" "$(sed -n 's/^com.game.h:PRESET=//p' "$AD_STATE/game_opts.
 sh "$C/hsinctl.sh" gamepreset set com.game.h manual >/dev/null 2>&1
 chk "manual menghapus PRESET" "$(sed -n 's/^com.game.h:PRESET=//p' "$AD_STATE/game_opts.conf")" ""
 unset HSIN_STATE_DIR
+
+echo "== guard auto tune: sesi pendek / data jank palsu tidak boleh menurunkan"
+export HSIN_STATE_DIR="$AD_STATE" AD_HSC="$C/hsinctl.sh"
+printf 'REFRESH_MAX=144\n' > "$AD_STATE/device_profile.env"
+rm -f "$AD_STATE/detected.conf"
+# kasus audit 1 Des: n=60, fps_avg=25, jank 100% -> dulu menurunkan FPS 60 -> 45
+printf 'com.game.z:downscale=off\ncom.game.z:fps=60\n' > "$AD_STATE/game_opts.conf"; T_FPS_CUR=60
+printf 'n=60\nfps_avg=25\np1_avg=12\njank_pct=100\nstall_max=1458\nses_n_last=60\n' > "$AD_DIR/com.game.z.conf"
+ad_auto_tune com.game.z
+chk "jank 100%: FPS tidak diturunkan" "$(sed -n 's/^com.game.z:fps=//p' "$AD_STATE/game_opts.conf")" "60"
+chk "jank 100%: resolusi tidak diubah" "$(sed -n 's/^com.game.z:downscale=//p' "$AD_STATE/game_opts.conf")" "off"
+chk "jank 100%: PRESET tidak dipasang" "$(sed -n 's/^com.game.z:PRESET=//p' "$AD_STATE/game_opts.conf")" ""
+ad_tune_trust com.game.z; chk "trust: jank 100% ditolak" "$?" "1"
+chk "trust: alasan jank" "$(case "$AD_TRUST_WHY" in *"100%"*) echo ya ;; esac)" "ya"
+printf 'n=500\nfps_avg=40\np1_avg=20\njank_pct=60\n' > "$AD_DIR/com.game.z.conf"
+ad_tune_trust com.game.z; chk "trust: tanpa ses_n_last ditolak (data lama)" "$?" "1"
+printf 'n=500\np1_avg=20\njank_pct=60\nses_n_last=12\n' > "$AD_DIR/com.game.z.conf"
+ad_tune_trust com.game.z; chk "trust: sesi 12 sampel ditolak" "$?" "1"
+printf 'n=500\np1_avg=20\njank_pct=60\nses_n_last=30\n' > "$AD_DIR/com.game.z.conf"
+ad_tune_trust com.game.z; chk "trust: sesi 30 sampel, jank 60% diterima" "$?" "0"
+printf 'n=500\np1_avg=3\njank_pct=60\nses_n_last=300\n' > "$AD_DIR/com.game.z.conf"
+ad_tune_trust com.game.z; chk "trust: p1 3 fps ditolak" "$?" "1"
+printf 'ses_n_last=119\n' > "$AD_DIR/com.game.z.conf"
+ad_fps_down_ok com.game.z; chk "FPS turun butuh 120 sampel (119 ditolak)" "$?" "1"
+printf 'ses_n_last=120\n' > "$AD_DIR/com.game.z.conf"
+ad_fps_down_ok com.game.z; chk "FPS turun: 120 sampel boleh" "$?" "0"
+# sesi pendek + jank sedang: resolusi boleh dihitung, FPS tidak turun
+printf 'com.game.z:downscale=off\ncom.game.z:fps=60\n' > "$AD_STATE/game_opts.conf"; T_FPS_CUR=60
+printf 'n=500\nfps_avg=25\np1_avg=15\njank_pct=70\nstall_max=900\nses_n_last=50\n' > "$AD_DIR/com.game.z.conf"
+ad_auto_tune com.game.z
+chk "sesi 50 sampel: FPS tetap 60" "$(sed -n 's/^com.game.z:fps=//p' "$AD_STATE/game_opts.conf")" "60"
+# saran tidak dibuat dari data meragukan
+printf 'n=1001\np1_avg=15\njank_pct=96\nstall_max=900\nses_n_last=300\nsaran=0.80\nsaran_why=x\nsaran_ts=1\n' > "$AD_DIR/com.game.z.conf"
+ad_saran com.game.z
+chk "saran lama dihapus bila jank 96%" "$(conf com.game.z saran)" ""
+printf 'com.game.z:fps=60\n' > "$AD_STATE/game_opts.conf"
+printf 'n=1001\np1_avg=15\njank_pct=96\nstall_max=900\nses_n_last=300\n' > "$AD_DIR/com.game.z.conf"
+ad_preset_learn com.game.z
+chk "preset_learn: jank 96% tidak menulis" "$(sed -n 's/^com.game.z:PRESET=//p' "$AD_STATE/game_opts.conf")" ""
+unset HSIN_STATE_DIR AD_HSC
+
+echo "== sampel melebihi refresh layar dibuang; ses_n_last ditulis saat sesi game selesai"
+chk "AD_RMAX terbaca" "$(ad_rmax_load; echo "$AD_RMAX")" "144"
+rm -f "$AD_DIR/com.game.rm.conf"; AD_OPEN=0; AD_RMAX_WARN=0; T_NOW=90000; T_PSI=5
+T_FPS="200 200 5"; ad_tick com.game.rm
+T_FPS="200 200 5"; tick com.game.rm 30; tick com.game.rm 30
+chk "layar 144 Hz: avg 200 FPS tidak dihitung sampel" "$AD_SESS_N" "0"
+chk "penolakan dicatat di log" "$(grep -c 'sampel FPS ditolak' "$T/log" 2>/dev/null | head -n 1 | sed 's/^[1-9][0-9]*$/ya/')" "ya"
+T_FPS="60 60 16"; tick com.game.rm 30; tick com.game.rm 30; tick com.game.rm 30
+chk "avg 60 FPS dihitung" "$([ "$AD_SESS_N" -ge 1 ] && echo ya)" "ya"
+_n=$AD_SESS_N
+ad_end
+chk "ad_end menulis ses_n_last" "$(conf com.game.rm ses_n_last)" "$_n"
 
 echo
 echo "HASIL: $PASS lolos, $FAIL gagal"

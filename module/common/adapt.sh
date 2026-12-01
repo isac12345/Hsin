@@ -940,6 +940,40 @@ ad_seed_game() {   # $1=pkg game tanpa riwayat: pasang benih resolusi + FPS lewa
     ad_log "benih: $_sgp resolusi ${_sgd}% fps $_sgf (game baru, berlaku saat dibuka berikutnya)"
 }
 
+# ---- guard penyetel otomatis ----
+# 0 bila statistik game boleh dipakai untuk mengubah resolusi/FPS/preset. Alasan penolakan di AD_TRUST_WHY.
+#  - sesi terakhir terlalu pendek (sampel valid = bukan pemanasan/loading, satu per 10 dtk)
+#  - jank >= 90% atau 1% low <= 5 FPS: game yang benar-benar begitu tidak bisa dimainkan; hampir pasti sumber FPS salah
+ad_tune_trust() {   # $1=pkg
+    AD_TRUST_WHY=""
+    _utp="$1"
+    _utl=$(ad_cget "$_utp" ses_n_last); case "$_utl" in ''|*[!0-9]*) _utl=0 ;; esac
+    if [ "$_utl" -lt "$AD_TUNE_SESS_MIN" ]; then
+        AD_TRUST_WHY="sesi terakhir terlalu pendek ($_utl sampel valid, perlu $AD_TUNE_SESS_MIN)"; return 1
+    fi
+    _utj=$(ad_cget "$_utp" jank_pct); case "$_utj" in ''|*[!0-9]*) _utj=0 ;; esac
+    _utq=$(ad_cget "$_utp" p1_avg);   case "$_utq" in ''|*[!0-9]*) _utq=99 ;; esac
+    if [ "$_utj" -ge "$AD_TRUST_JANK_MAX" ]; then
+        AD_TRUST_WHY="tersendat ${_utj}% hampir sepanjang waktu, pengukuran meragukan"; return 1
+    fi
+    if [ "$_utq" -le "$AD_TRUST_P1_MIN" ]; then
+        AD_TRUST_WHY="1% low rata-rata ${_utq} FPS, pengukuran meragukan"; return 1
+    fi
+    return 0
+}
+
+ad_fps_down_ok() {   # $1=pkg -> 0 bila ada bukti sesi panjang untuk menurunkan batas FPS
+    _udl=$(ad_cget "$1" ses_n_last); case "$_udl" in ''|*[!0-9]*) _udl=0 ;; esac
+    [ "$_udl" -ge "$AD_FPS_DOWN_MIN" ]
+}
+
+# Refresh maksimum layar (dari device_profile.env), dibaca sekali per proses: batas masuk akal untuk FPS terukur.
+AD_RMAX=""
+ad_rmax_load() {
+    AD_RMAX=$(sed -n 's/^REFRESH_MAX=//p' "$AD_STATE/device_profile.env" 2>/dev/null | tail -n 1)
+    case "$AD_RMAX" in ''|*[!0-9]*) AD_RMAX=0 ;; esac
+}
+
 # ---- saran resolusi (sekali pakai): dihitung di akhir sesi game dari catatan gabungan ----
 ad_ds_pct() {   # nilai downscale game_opts -> persen bulat (off/kosong = 100)
     case "$1" in
@@ -955,6 +989,10 @@ ad_saran() {   # $1=pkg game; tulis saran/saran_why/saran_ts ke catatan, atau ha
     _jp=$(ad_cget "$_sp" jank_pct); _pa=$(ad_cget "$_sp" p1_avg)
     _sm=$(ad_cget "$_sp" stall_max); _sn=$(ad_cget "$_sp" n)
     for _v in "$_jp" "$_pa" "$_sm" "$_sn"; do case "$_v" in ''|*[!0-9]*) return 0 ;; esac; done
+    if ! ad_tune_trust "$_sp"; then
+        ad_cdel "$_sp" saran; ad_cdel "$_sp" saran_why; ad_cdel "$_sp" saran_ts
+        return 0
+    fi
     _fps=$(ad_fps_cur "$_sp"); case "$_fps" in ''|*[!0-9]*|0) _fps=0 ;; esac
     _cur=$(ad_ds_pct "$(sed -n "s/^$(printf '%s' "$_sp" | sed 's/\./\\./g'):downscale=//p" "$AD_STATE/game_opts.conf" 2>/dev/null | tail -n 1 | tr -d '[:space:]')")
     _new=""; _why=""
@@ -998,6 +1036,7 @@ ad_preset_learn() {   # $1=pkg game  [$2=resolusi acuan dalam persen; diberikan 
     _jp=$(ad_cget "$_lp" jank_pct); _pa=$(ad_cget "$_lp" p1_avg); _sn=$(ad_cget "$_lp" n)
     for _v in "$_jp" "$_pa" "$_sn"; do case "$_v" in ''|*[!0-9]*) return 0 ;; esac; done
     [ "$_sn" -ge 60 ] || return 0
+    ad_tune_trust "$_lp" || { ad_log "preset: $_lp tidak dihitung, $AD_TRUST_WHY"; return 0; }
     _fps=$(ad_fps_cur "$_lp"); case "$_fps" in ''|*[!0-9]*|0) _fps=$(ad_cget "$_lp" fps_auto) ;; esac
     case "$_fps" in ''|*[!0-9]*|0) _fps=30 ;; esac
     _cur=$(ad_ds_pct "$(sed -n "s/^$(printf '%s' "$_lp" | sed 's/\./\\./g'):downscale=//p" "$AD_STATE/game_opts.conf" 2>/dev/null | tail -n 1 | tr -d '[:space:]')")
@@ -1022,7 +1061,11 @@ ad_preset_learn() {   # $1=pkg game  [$2=resolusi acuan dalam persen; diberikan 
     _base=${_fa:-$_fps}
     _fs=$_base; _fp=$_base; _fg=$_base
     if [ $((_pa * 100)) -ge $((_base * 92)) ]; then _fg=$(ad_fps_step up "$_base")
-    elif [ $((_pa * 100)) -lt $((_base * 60)) ]; then _fs=$(ad_fps_step down "$_base"); _fp=$_fs; fi
+    elif [ $((_pa * 100)) -lt $((_base * 60)) ]; then
+        # menurunkan batas FPS butuh sesi panjang; tanpa itu batas dibiarkan di nilai sekarang
+        if ad_fps_down_ok "$_lp"; then _fs=$(ad_fps_step down "$_base"); _fp=$_fs
+        else ad_log "preset: $_lp batas FPS tidak diturunkan, bukti sesi belum cukup (perlu $AD_FPS_DOWN_MIN sampel valid)"; fi
+    fi
     ad_cset "$_lp" pre_stabil "$(ad_ds_fmt $_st),$_fs,performance"
     ad_cset "$_lp" pre_performa "$(ad_ds_fmt $_pf),$_fp,performance"
     ad_cset "$_lp" pre_grafik "$(ad_ds_fmt $_gr),$_fg,standard"
@@ -1051,6 +1094,12 @@ ad_ds_fmt() {   # persen -> nilai downscale (100 = off)
 # (low 55, mid 60, high 70) dan 100. Statistik direset setiap ada perubahan supaya sesi berikutnya
 # mengukur pengaturan yang baru. Nilai dipasang lebih dulu (pre-arm) dan berlaku di buka berikutnya.
 AD_AUTO_MIN_N="${AD_AUTO_MIN_N:-24}"   # 24 sampel x 10 dtk = 4 menit main
+# Guard penyetel otomatis (auto tune + preset): dulu satu sesi pendek / data palsu cukup untuk menurunkan resolusi dan
+# FPS (audit 1 Des: sampel n=60 jank 100% -> FPS 60->45 dipasang tiap boot padahal game lancar).
+AD_TUNE_SESS_MIN="${AD_TUNE_SESS_MIN:-30}"     # sesi TERAKHIR harus punya >= 30 sampel valid (5 menit main, bukan loading)
+AD_FPS_DOWN_MIN="${AD_FPS_DOWN_MIN:-120}"      # menurunkan batas FPS: sesi terakhir >= 120 sampel valid (20 menit main)
+AD_TRUST_JANK_MAX="${AD_TRUST_JANK_MAX:-90}"   # tersendat >= 90% hampir sepanjang waktu = pengukuran meragukan, bukan game
+AD_TRUST_P1_MIN="${AD_TRUST_P1_MIN:-5}"        # 1% low rata-rata <= 5 FPS = idem
 ad_auto_tune() {   # $1=pkg game
     _ap="$1"
     ad_game_manual "$_ap" && { ad_log "auto: $_ap mode Suhsin, resolusi/FPS tidak disentuh"; return 0; }
@@ -1059,6 +1108,7 @@ ad_auto_tune() {   # $1=pkg game
     _jp=$(ad_cget "$_ap" jank_pct); _pa=$(ad_cget "$_ap" p1_avg); _sn=$(ad_cget "$_ap" n)
     for _v in "$_jp" "$_pa" "$_sn"; do case "$_v" in ''|*[!0-9]*) return 0 ;; esac; done
     [ "$_sn" -ge "$AD_AUTO_MIN_N" ] || return 0
+    ad_tune_trust "$_ap" || { ad_log "auto: $_ap dilewati, $AD_TRUST_WHY"; return 0; }
     _tier=$(sed -n 's/^DEVICE_TIER=//p' "$AD_STATE/detected.conf" 2>/dev/null | tail -n 1 | tr -d '"[:space:]')
     case "$_tier" in low) _floor=${AD_AUTO_FLOOR_LOW:-55} ;; high) _floor=${AD_AUTO_FLOOR_HIGH:-70} ;; *) _floor=${AD_AUTO_FLOOR_MID:-60} ;; esac
     _cur=$(ad_ds_pct "$(sed -n "s/^$_ore:downscale=//p" "$AD_STATE/game_opts.conf" 2>/dev/null | tail -n 1 | tr -d '[:space:]')")
@@ -1068,7 +1118,10 @@ ad_auto_tune() {   # $1=pkg game
     _r=100; [ -n "$_fps" ] && _r=$((_pa * 100 / _fps))
     if [ "$_jp" -ge 30 ] || [ "$_r" -lt 60 ]; then
         _nds=$((_cur - 5))
-        { [ "$_jp" -ge 40 ] || [ "$_r" -lt 50 ]; } && [ -n "$_fps" ] && _nfps=$(ad_fps_step down "$_fps")
+        if { [ "$_jp" -ge 40 ] || [ "$_r" -lt 50 ]; } && [ -n "$_fps" ]; then
+            if ad_fps_down_ok "$_ap"; then _nfps=$(ad_fps_step down "$_fps")
+            else ad_log "auto: $_ap batas FPS tidak diturunkan, bukti sesi belum cukup (perlu $AD_FPS_DOWN_MIN sampel valid)"; fi
+        fi
     elif [ "$_jp" -le 5 ] && [ "$_r" -ge 92 ]; then
         _nds=$((_cur + 5))
         [ -n "$_fps" ] && _nfps=$(ad_fps_step up "$_fps")
@@ -1084,7 +1137,7 @@ ad_auto_tune() {   # $1=pkg game
         || { _aok=0; ad_log "auto: $_ap gagal menyimpan pengaturan ($_aset)"; }
     if [ "$_chg" = 1 ] && [ "$_aok" = "1" ]; then
         _f="$AD_DIR/$_ap.conf"
-        grep -v -E '^(n|sum_p1|p1_min|stall_max|jank_n|p1_avg|jank_pct|saran|saran_why|saran_ts)=' "$_f" > "$_f.tmp.$$" 2>/dev/null \
+        grep -v -E '^(n|sum_p1|p1_min|stall_max|jank_n|p1_avg|jank_pct|saran|saran_why|saran_ts|ses_n_last)=' "$_f" > "$_f.tmp.$$" 2>/dev/null \
             && mv -f "$_f.tmp.$$" "$_f" 2>/dev/null
         ad_log "auto: $_ap resolusi $_cur%->$_nds% fps ${_fps:--}->${_nfps:--} (jank=${_jp}% p1=${_pa} lantai=$_floor)"
     fi
@@ -1094,6 +1147,7 @@ ad_end() {
     [ "$AD_OPEN" = "1" ] || return 0
     _tail=""
     ad_flush
+    [ "$AD_IS_GAME" = "1" ] && ad_cset "$AD_PKG" ses_n_last "$AD_SESS_N"
     [ "$AD_IS_GAME" = "1" ] && ad_saran "$AD_PKG"
     [ "$AD_IS_GAME" = "1" ] && ad_preset_learn "$AD_PKG"
     [ "$AD_IS_GAME" = "1" ] && ad_auto_tune "$AD_PKG"
@@ -1175,6 +1229,15 @@ ad_tick() {   # $1=pkg foreground. Dipanggil tiap tick monitor.
     case "$_p1$_avg$_stall" in
         ''|*[!0-9]*) _p1=""; _avg=""; _stall="" ;;
     esac
+    # Validasi terhadap layar: FPS rata-rata di atas refresh maksimum (+20%) mustahil untuk satu game = sumber salah
+    # (mis. layer ganda). Sampel dibuang, bukan dipakai menilai.
+    if [ -n "$_avg" ]; then
+        [ -n "$AD_RMAX" ] || ad_rmax_load
+        if [ "$AD_RMAX" -gt 0 ] && [ "$_avg" -gt $((AD_RMAX * 12 / 10)) ]; then
+            [ "${AD_RMAX_WARN:-0}" = "1" ] || { AD_RMAX_WARN=1; ad_log "sampel FPS ditolak: $_pkg rata-rata $_avg melebihi refresh layar ${AD_RMAX} Hz"; }
+            _p1=""; _avg=""; _stall=""
+        fi
+    fi
     ad_psi_v cpu; _pc=$AD_R; case "$_pc" in ''|*[!0-9]*) _pc=0 ;; esac
     prof_lap a_psic
     ad_psi_v io; _pi=$AD_R; case "$_pi" in ''|*[!0-9]*) _pi=0 ;; esac
