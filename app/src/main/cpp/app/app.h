@@ -67,6 +67,11 @@ class App {
   double modeWashT_[2] = {-10, -10}; float modeWashX_[2] = {0, 0}, modeWashY_[2] = {0, 0};
   std::string prevMode_;
   double toastT0_ = -10; std::string toastShow_; bool toastBad_ = false;
+  // tap ripple: fixed ring of 8 (no allocation per frame), drawn above everything incl. the intro
+  struct Ripple { double t0 = -10; float x = 0, y = 0; } ripple_[8];
+  int rippleN_ = 0;
+  double tapT0_ = 0; float tapX0_ = 0, tapY0_ = 0; bool tapMoved_ = true;
+  void drawRipples();
 
   // game screen state
   Scroll gameScroll_;

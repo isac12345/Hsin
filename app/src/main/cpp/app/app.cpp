@@ -42,6 +42,14 @@ bool App::back() {
 
 void App::touch(int type, float x, float y, double t) {
   ui.touch(type, x / scale_, y / scale_, t);
+  // tap ripple: a short press that did not move (scrolls and drags leave no ripple)
+  float sx = x / scale_, sy = y / scale_;
+  if (type == 0) { tapT0_ = t; tapX0_ = sx; tapY0_ = sy; tapMoved_ = false; }
+  else if (type == 1) { if (std::fabs(sx - tapX0_) > 10.f || std::fabs(sy - tapY0_) > 10.f) tapMoved_ = true; }
+  else if (type == 2) {
+    if (!tapMoved_ && t - tapT0_ < .4 && animOn()) { Ripple& r = ripple_[rippleN_++ & 7]; r.t0 = t; r.x = sx; r.y = sy; }
+    tapMoved_ = true;
+  } else tapMoved_ = true;
 }
 
 void App::gotoTab(int t, int sub) {
@@ -74,7 +82,7 @@ void App::frame(double t, int pw, int ph) {
   frameNo_++;
   fn_->frameStart();
   if (!grainTex_) grainTex_ = makeGrainTile(*cv_, 256);
-  if (tab == 0) { std::string md = m.str("mode", "hsin"); if (md != prevMode_) { prevMode_ = md; } }
+  if (tab == 0) { std::string md = m.str("mode", "hsin"); if (md != prevMode_) { if (!prevMode_.empty()) modeWashT_[md == "suhsin" ? 1 : 0] = ui.now; prevMode_ = md; } }
 
   bool sweeping = ui.now - sweepT0_ < .54;
   if (!sweepSwapped_ && ui.now - sweepT0_ >= .27) { tab = tabTarget_; sweepSwapped_ = true; }
@@ -96,6 +104,7 @@ void App::frame(double t, int pw, int ph) {
   drawLaunch();
   drawToast();
   drawIntro();
+  drawRipples();
   if (ui.sndPrio && m.flag("pref.sound", true)) m.cmd("snd", ui.sndKind);
   ui.sndPrio = 0;
   ui.frameEnd();
@@ -156,7 +165,12 @@ void App::drawHeader(const char* title, float* outW) {
   Rect r(CL, 14, tw, 40);
   cv_->rrect(r.x, r.y, r.w, r.h, 2, ui.th.paper2);
   roughBox(*cv_, r, 77, 1.8f, ui.th.ink);
+  // after a tab change the title is revealed left to right (180 ms) once the ink sweep has covered the old page
+  float rv = 1.f;
+  if (animOn()) { double e = ui.now - (sweepT0_ + .27); if (e >= 0 && e < .18) { rv = easeOut((float)(e / .18)); ui.busy = true; } }
+  if (rv < 1.f) cv_->pushClip(Rect(r.x, r.y, r.w * rv, r.h));
   ui.text(F_DISP, title, r.x + tw * .5f, r.y + 5, 26, ui.th.ink, 1);
+  if (rv < 1.f) cv_->popClip();
   if (outW) *outW = tw;
   // avatar
   bool su = m.str("mode", "hsin") == "suhsin";
@@ -181,6 +195,14 @@ void App::drawToast() {
   cv_->rrect(x, y, w, h, 2, kDeep);
   roughBox(*cv_, Rect(x, y, w, h), 99, toastBad_ ? 2.4f : 1.4f, kBone, toastBad_);
   ui.text(F_BOLD, ui.fit(F_BOLD, toastShow_, 13.5f, w - 24), x + w * .5f, y + 8, 13.5f, kBone, 1);
+  if (animOn()) {  // brush underline draws itself in 180 ms; the stroke keeps its shape, a clip grows over it
+    float p = e < .18 ? easeOut((float)(e / .18)) : 1.f, ux = x + 16, uw = w - 32, uy = y + h - 8;
+    if (p > .02f) {
+      cv_->pushClip(Rect(ux - 2, uy - 4, uw * p + 2, 8));
+      brush(*cv_, ux, uy, ux + uw, uy, toastBad_ ? 2.2f : 1.6f, kBone.withA(.85f), 7);
+      cv_->popClip();
+    }
+  }
   cv_->setAlpha(1);
 }
 
@@ -209,7 +231,10 @@ void App::drawMode() {
     roughBox(*cv_, lr, 40 + i, i == 1 ? 2.2f : 1.8f, ui.th.ink);
     Col fg(lerpf(ui.th.ink.r, ui.th.paper.r, k > .5f ? 1.f : 0.f), lerpf(ui.th.ink.g, ui.th.paper.g, k > .5f ? 1.f : 0.f), lerpf(ui.th.ink.b, ui.th.paper.b, k > .5f ? 1.f : 0.f));
     Col fg2 = fg.withA(.78f);
-    ui.text(F_DISP, i == 0 ? "Hsin" : "Suhsin", lr.x + 18, lr.y + 10, 40, fg);
+    float capS = 1.f;  // SUHSIN stamps down (1.12 -> 1, 160 ms) when the mode switches to it
+    if (i == 1 && animOn()) { double e = ui.now - modeWashT_[1]; if (e >= 0 && e < .16) { capS = 1.12f - .12f * easeOut((float)(e / .16)); ui.busy = true; } }
+    if (capS != 1.f) { cv_->pushT(lr.x + 18, lr.y + 30, capS); ui.text(F_DISP, "Suhsin", 0, -20, 40, fg); cv_->popT(); }
+    else ui.text(F_DISP, i == 0 ? "Hsin" : "Suhsin", lr.x + 18, lr.y + 10, 40, fg);
     ui.text(F_BODY, i == 0 ? L(m, "Beban diatur otomatis", "Load adjusts automatically") : L(m, "Semua diatur manual", "Everything set by hand"), lr.x + 18, lr.y + 60, 13, fg2);
     // avatar
     int slot = i == 0 ? IMG_AV0 + beban : IMG_AVS;
@@ -362,6 +387,17 @@ void App::drawIntro() {
   }
   cv_->setAlpha(1.f);
   if (e > 1.5) intro_.on = false;
+}
+
+void App::drawRipples() {
+  if (!animOn()) return;
+  for (int i = 0; i < 8; i++) {
+    double e = ui.now - ripple_[i].t0;
+    if (e < 0 || e >= .18) continue;
+    float p = (float)(e / .18), r = 4.f + 22.f * easeOut(p);
+    cv_->rrect(ripple_[i].x - r, ripple_[i].y - r, r * 2, r * 2, r, ui.th.ink.withA(.28f * (1.f - p)));
+    ui.busy = true;
+  }
 }
 
 }  // namespace hs
