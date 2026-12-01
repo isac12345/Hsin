@@ -742,20 +742,23 @@ handle_foreground_event() {
     fi
 
     # Check if current package is a game with performance profile
-    local is_game_perf=0
-    if [ -n "$(get_game_profile "$handle_pkg")" ] && [ "$handle_target" = "performance" ]; then
-        is_game_perf=1
+    local is_game_perf=0 is_game_any=0
+    if [ -n "$(get_game_profile "$handle_pkg")" ]; then
+        is_game_any=1
+        [ "$handle_target" = "performance" ] && is_game_perf=1
+    fi
+    GAME_IS_PERF=$is_game_perf
+    # .game_t0 menandai sesi game untuk SEMUA game terdaftar (mode Hsin juga): sessions.log, diagnose, dan auto-rules
+    # bergantung padanya. GameBoost di bawah tetap hanya untuk profil performance.
+    if [ "$is_game_any" -eq 1 ] && [ ! -f "$GAME_T0_FILE" ]; then
+        monitor_uptime
+        printf '%s %s\n' "${MONITOR_UP:-0}" "$handle_pkg" > "$GAME_T0_FILE" 2>/dev/null
+        rm -f "$GAME_SNAP_DONE_FILE" 2>/dev/null
     fi
     
     # GameBoost logic (rasa v20: extreme untuk game, performance = tangga mild panas)
     if [ "$is_game_perf" -eq 1 ]; then
-        # Game with performance profile detected
-        if [ ! -f "$GAME_T0_FILE" ]; then
-            monitor_uptime
-            printf '%s %s\n' "${MONITOR_UP:-0}" "$handle_pkg" > "$GAME_T0_FILE" 2>/dev/null
-            rm -f "$GAME_SNAP_DONE_FILE" 2>/dev/null
-            # Beban adaptif dipilih oleh ad_tick saat sesi dibuka (ad_open); tidak ada langkah terpisah di sini.
-        fi
+        # Game with performance profile detected (.game_t0 sudah ditulis di atas)
         if [ "$gb_active" != "1" ]; then
             # Check DISABLE_GAMEBOOST gate
             if [ -f "${HSIN_CONF_DIR:-/data/adb/hsin}/DISABLE_GAMEBOOST" ]; then
@@ -851,8 +854,10 @@ handle_foreground_event() {
             rm -f "$GB_PENDING_FILE"
         fi
     else
-        # Not a game with performance profile
-        rm -f "$GAME_T0_FILE" "$GAME_SNAP_DONE_FILE" 2>/dev/null
+        # Bukan game dengan profil performance. Game mode Hsin tetap sesi game: .game_t0 hanya dibuang untuk non-game.
+        if [ "$is_game_any" -eq 0 ]; then
+            rm -f "$GAME_T0_FILE" "$GAME_SNAP_DONE_FILE" 2>/dev/null
+        fi
         if [ "$gb_active" = "1" ]; then
             # Start grace period if not already started
             if [ ! -f "$GB_PENDING_FILE" ]; then
@@ -1463,6 +1468,8 @@ check_fps_floor() {
     # (sesi MHGU 23 Nov: "belum menghasilkan sampel FPS setelah 150 dtk"). Segarkan tiap tick.
     [ -r "$STATE_DIR/fpsd.pid" ] && echo "$_ff_pkg" > "$STATE_DIR/fpsd.pkg" 2>/dev/null
     prof_lap f_alive
+    # .game_t0 kini ada juga untuk game mode Hsin; penyelamatan GameBoost di bawah hanya untuk profil performance.
+    [ "${GAME_IS_PERF:-0}" = "1" ] || return 0
     [ -r "$STATE_DIR/fpsd.out" ] || return 0
     monitor_fps_stat_v "$STATE_DIR/fpsd.out" "$_ff_pkg" || return 0
     prof_lap f_stat
