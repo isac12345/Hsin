@@ -238,9 +238,11 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     fun toggleRec() {
         viewModelScope.launch {
             val r = if (recOn) Hsin.recStop() else Hsin.recStart()
+            val wasOn = recOn
             toast(r.out.lines().firstOrNull { it.isNotBlank() } ?: "Gagal")
             refreshStatus()
             recOn = status.rec
+            if (recOn != wasOn) SoundFx.play(prefs, if (recOn) "i_rec_on" else "i_rec_off")  // sesudah toast: bunyi rekam yang terdengar
         }
     }
 

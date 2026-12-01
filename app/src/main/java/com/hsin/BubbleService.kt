@@ -442,7 +442,7 @@ class BubbleService : Service() {
         if (prefs.recEngine == 1) {
             // mesin Suara (MediaProjection): mulai lewat dialog izin sistem, berhenti lewat layanan
             val m = com.hsin.zrec.ZRec.mode()
-            if (m == 0) com.hsin.zrec.ZRec.start(this) else if (m >= 2) com.hsin.zrec.ZRec.stop(this)
+            if (m == 0) { com.hsin.zrec.ZRec.start(this); SoundFx.play(prefs, "i_rec_on") } else if (m >= 2) { com.hsin.zrec.ZRec.stop(this); SoundFx.play(prefs, "i_rec_off") }
             return
         }
         val start = !recOn
@@ -455,6 +455,7 @@ class BubbleService : Service() {
             }
             floating?.setProfileState(profile, recOn)
             updateNotification()
+            if (r.ok && recOn == start) SoundFx.play(prefs, if (recOn) "i_rec_on" else "i_rec_off")
         }
     }
 

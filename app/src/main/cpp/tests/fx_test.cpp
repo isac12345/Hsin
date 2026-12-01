@@ -91,6 +91,13 @@ int main(int argc, char** argv) {
   CHECK(tLate.al <= toff.al, "garis kuas tanpa alokasi heap per frame");
   app->m.set("pref.anim", "1"); frames(300);
 
+  // ---------- bunyi peringatan: toast merah meminta "snd warn", toast biasa tidak
+  app->takeCmds(); app->m.toast("Gagal", true); frames(2);
+  { auto c = app->takeCmds(); bool w = false; for (auto& x : c) if (x == "snd\twarn") w = true; CHECK(w, "toast merah -> snd warn"); }
+  frames(300); app->m.toast("Tersimpan", false); frames(2);
+  { auto c = app->takeCmds(); bool w = false; for (auto& x : c) if (x.find("snd") == 0) w = true; CHECK(!w, "toast biasa -> tanpa snd"); }
+  frames(300);
+
   // ---------- SUHSIN cap (mode switch Hsin -> Suhsin)
   app->m.set("mode", "hsin"); frames(40); Fr c0 = frame1();
   app->m.set("mode", "suhsin"); Fr c1 = frame1(); frames(3); Fr c2 = frame1();

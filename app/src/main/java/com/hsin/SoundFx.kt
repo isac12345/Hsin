@@ -255,6 +255,11 @@ object SoundFx {
         "i_suhsin" -> 1.1f to { b -> taiko(b, 0f, 0.85f); brush(b, 0.3f, 0.6f, 500f, 2800f, 0.02f, 0.5f); bowl(b, 440f, 0.8f, 0.45f, 0.12f); pluck(b, 660f, 0.5f, 0.5f, 0.16f) }
         "i_launch" -> 1.3f to { b -> paper(b, 0.3f, 0.5f); brush(b, 0.45f, 0.7f, 500f, 3200f, 0f, 0.6f); taiko(b, 0.38f, 0.8f); pluck(b, 294f, 0.7f, 0.6f, 0.42f); pluck(b, 440f, 0.7f, 0.55f, 0.5f); pluck(b, 587f, 0.8f, 0.5f, 0.58f) }
         "i_splash" -> 1.8f to { b -> brush(b, 0.5f, 0.6f, 600f, 2600f, 0f, 0.5f); drop(b, 520f, 0.5f, 0.3f); bowl(b, 523f, 1.2f, 0.55f, 0.3f); pluck(b, 392f, 0.9f, 0.5f, 0.4f); pluck(b, 587f, 0.9f, 0.45f, 0.48f); pluck(b, 784f, 0.9f, 0.4f, 0.56f) }
+        // ---- tambahan ink-fx: rekam mulai/selesai, peringatan, notifikasi (suara di atas tidak diubah)
+        "i_rec_on" -> 0.75f to { b -> wood(b, 700f, 0.6f); drop(b, 990f, 0.5f, 0.09f); bowl(b, 880f, 0.45f, 0.35f, 0.12f) }
+        "i_rec_off" -> 0.7f to { b -> wood(b, 520f, 0.6f); brush(b, 0.16f, 0.3f, 2600f, 900f, 0.04f); bowl(b, 587f, 0.5f, 0.35f, 0.1f) }
+        "i_warn" -> 0.55f to { b -> wood(b, 520f, 0.8f); wood(b, 520f, 0.8f, 0.12f); brush(b, 0.2f, 0.35f, 2200f, 700f, 0.22f, 0.3f) }
+        "i_notif" -> 0.85f to { b -> bowl(b, 660f, 0.6f, 0.5f); drop(b, 990f, 0.25f, 0.05f) }
         else -> null
     }
 
@@ -264,7 +269,11 @@ object SoundFx {
         "tab", "tap2" -> "i_tab"
         "on", "clean", "ok", "good", "done", "loaded" -> "i_on"
         "off", "err", "bad", "hot", "fps" -> "i_off"
-        "open", "wheelin", "notif" -> "i_open"
+        "open", "wheelin" -> "i_open"
+        "notif" -> "i_notif"
+        "warn" -> "i_warn"
+        "recon" -> "i_rec_on"
+        "recoff" -> "i_rec_off"
         "close" -> "i_close"
         "boost", "overdrive", "perf", "performance" -> "i_suhsin"
         "boostoff", "battery", "balanced", "adapt", "cool" -> "i_hsin"
@@ -276,6 +285,7 @@ object SoundFx {
     /** Tiap bunyi tinta dinormalkan ke tingkat sendiri: ketuk kecil, pembuka besar. */
     private fun inkLevel(kind: String): Float = when (kind) {
         "i_tap" -> 0.3f; "i_tab" -> 0.38f; "i_close" -> 0.4f; "i_on", "i_off" -> 0.5f; "i_open" -> 0.52f
+        "i_rec_on", "i_rec_off", "i_warn", "i_notif" -> 0.5f
         else -> 0.6f
     }
 

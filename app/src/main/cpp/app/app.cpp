@@ -184,7 +184,7 @@ void App::drawHeader(const char* title, float* outW) {
 }
 
 void App::drawToast() {
-  if (m.toastNew) { m.toastNew = false; toastT0_ = ui.now; toastShow_ = m.toastMsg; toastBad_ = m.toastBad; }
+  if (m.toastNew) { m.toastNew = false; toastT0_ = ui.now; toastShow_ = m.toastMsg; toastBad_ = m.toastBad; if (toastBad_) ui.ping("warn", 4); }
   double life = toastBad_ ? 4.0 : 2.5, e = ui.now - toastT0_;
   if (toastShow_.empty() || e > life) return;
   ui.busy = true;
