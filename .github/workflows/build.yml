@@ -100,16 +100,24 @@ jobs:
           ls -la module/bin
           echo "daemon FPS terbangun: $ok dari 2"
 
-      - name: Kemas modul (APK ikut di companion/) dan apk
+      - name: Kemas modul (tanpa APK) dan apk terpisah
         run: |
-          VER=$(tr -d '[:space:]' < version.txt)
           APK=app/build/outputs/apk/release/app-release.apk
           test -f "$APK"
-          mkdir -p module/companion dist
-          cp "$APK" module/companion/HSINBubble.apk
+          mkdir -p dist
           cp "$APK" "dist/HSIN-v6.0-beta.apk"
           (cd module && zip -r9 -q "../dist/HSIN-v6.0-beta-module.zip" . -x '*.git*')
           ls -la dist
+
+      - name: Modul tanpa APK (APK dikirim terpisah)
+        run: |
+          Z=$(ls dist/HSIN-v*-module.zip)
+          if unzip -l "$Z" | grep -qiE '\.apk$'; then
+            echo "::error::modul berisi APK; kirim APK terpisah supaya zip tidak bengkak"
+            unzip -l "$Z" | grep -iE '\.apk$'
+            exit 1
+          fi
+          du -h "$Z"
 
       - name: Periksa daemon FPS ada di modul
         env:
