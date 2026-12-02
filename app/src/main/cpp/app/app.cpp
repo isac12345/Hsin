@@ -253,9 +253,15 @@ void App::drawMode() {
       ui.text(F_BOLD, active ? std::string(L(m, "Beban ", "Load ")) + std::to_string(beban) : L(m, "Siaga", "Standby"), lr.x + 26 + 4 * 22 + 4, by + 6, 13, fg);
     }
     if (active) {
-      Rect st(lr.x + lr.w - 66, lr.y + lr.h - 32, 52, 21);
-      roughBox(*cv_, st, 61 + i, 1.8f, fg);
-      ui.text(F_BOLD, L(m, "AKTIF", "ACTIVE"), st.x + st.w * .5f, st.y + 4.2f, 10.5f, fg, 1, 1.2f);
+      // Suhsin aktif: stempel (kotak ganda + "SUHSIN"), mendarat 1.12 -> 1 selama 160 ms saat mode berganti. Hsin: "AKTIF" biasa.
+      bool stamp = i == 1;
+      Rect st = stamp ? Rect(lr.x + lr.w - 82, lr.y + lr.h - 35, 68, 24) : Rect(lr.x + lr.w - 66, lr.y + lr.h - 32, 52, 21);
+      cv_->pushT(st.x + st.w * .5f, st.y + st.h * .5f, stamp ? capS : 1.f);
+      Rect sl(-st.w * .5f, -st.h * .5f, st.w, st.h);
+      roughBox(*cv_, sl, 61 + i, 1.8f, fg);
+      if (stamp) roughBox(*cv_, Rect(sl.x + 3.5f, sl.y + 3.5f, sl.w - 7.f, sl.h - 7.f), 63, 1.1f, fg);
+      ui.text(F_BOLD, stamp ? "SUHSIN" : L(m, "AKTIF", "ACTIVE"), 0, sl.y + (stamp ? 5.f : 4.2f), 10.5f, fg, 1, 1.2f);
+      cv_->popT();
     }
     cv_->popT();
     if (ui.clicked(id, r) && !active) {

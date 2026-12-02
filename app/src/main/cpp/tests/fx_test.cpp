@@ -108,6 +108,11 @@ int main(int argc, char** argv) {
   (void)c0;
   app->m.set("pref.anim", "0"); app->m.set("mode", "hsin"); frames(10); app->m.set("mode", "suhsin"); Fr c4 = frame1();
   CHECK(c4.sc == 0, "animasi mati: tanpa cap");
+  // stempel SUHSIN = kotak ganda: kartu Suhsin aktif punya 2 roughBox lebih banyak dari Hsin aktif
+  app->m.set("mode", "hsin"); frames(40); Fr sh = frame1();
+  app->m.set("mode", "suhsin"); frames(40); Fr ss = frame1();
+  printf("STAMP lines hsin=%ld suhsin=%ld\n", sh.ln, ss.ln);
+  CHECK(ss.ln > sh.ln, "stempel SUHSIN: kotak ganda lebih banyak garis dari AKTIF biasa");
   app->m.set("pref.anim", "1"); app->m.set("mode", "hsin"); frames(60);
 
   // ---------- title clip after tab change
