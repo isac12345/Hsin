@@ -646,11 +646,24 @@ _gh_gm_on() {
 _gh_gm_listed() {   # $1=pkg $2=downscale|off $3=fps|off
     _ghq_o=$(cmd game list-configs "$1" 2>/dev/null)
     [ -n "$_ghq_o" ] || return 1
-    if [ "$2" != off ]; then printf '%s\n' "$_ghq_o" | grep -q "Scaling:$2" || return 1; fi
+    # ROM menulis Scaling:0.7 untuk 0.70; bandingkan sebagai angka (nol di ujung diabaikan), bukan teks.
+    if [ "$2" != off ]; then
+        _ghq_w=$(_gh_ds_norm "$2"); _ghq_ok=1
+        for _ghq_t in $(printf '%s\n' "$_ghq_o" | grep -o 'Scaling:[0-9.]*'); do
+            [ "$(_gh_ds_norm "${_ghq_t#Scaling:}")" = "$_ghq_w" ] && { _ghq_ok=0; break; }
+        done
+        [ "$_ghq_ok" -eq 0 ] || return 1
+    fi
     if [ "$3" != off ] && printf '%s\n' "$_ghq_o" | grep -qi 'fps'; then
         printf '%s\n' "$_ghq_o" | grep -qiE "fps[^0-9]*$3([^0-9]|$)" || return 1
     fi
     return 0
+}
+
+# 0.70 -> 0.7, 1.00 -> 1, 0.85 -> 0.85 (tanpa nol di ujung)
+_gh_ds_norm() {
+    case "$1" in *.*) _ghq_n=${1%"${1##*[!0]}"}; _ghq_n=${_ghq_n%.} ;; *) _ghq_n=$1 ;; esac
+    printf '%s' "${_ghq_n:-0}"
 }
 
 # Antri pemasangan ulang untuk game yang masih berjalan; gh_tick memasangnya saat prosesnya sudah mati.
