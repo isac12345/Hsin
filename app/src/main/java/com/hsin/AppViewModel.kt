@@ -291,9 +291,9 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     private var toastJob: Job? = null
     fun toast(s: String) {
         msg = trn(s.removePrefix("ERROR:").removePrefix("OK:").trim())
-        SoundFx.play(prefs, if (s.startsWith("ERROR") || s.startsWith("Gagal")) "bad" else "good")
-        toastJob?.cancel()
         val bad = s.startsWith("ERROR") || s.startsWith("Gagal")
+        if (!bad) SoundFx.play(prefs, "good")  // toast merah dibunyikan UI C++ (snd warn); dulu i_off lalu i_warn = dua bunyi
+        toastJob?.cancel()
         toastJob = viewModelScope.launch { delay(if (bad) 3500 else 2500); msg = null }
     }
 
