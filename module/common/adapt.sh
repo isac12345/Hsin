@@ -1193,6 +1193,8 @@ ad_grace_hold() {   # $1=pkg di depan
     if [ "$AD_OPEN" != "1" ] || [ "$AD_IS_GAME" != "1" ]; then AD_LEAVE_T0=0; return 1; fi
     # game lain di depan: tidak ada yang ditahan
     if command -v get_game_profile >/dev/null 2>&1 && [ -n "$(get_game_profile "$1")" ]; then AD_LEAVE_T0=0; return 1; fi
+    # Paket sensitif (kamera, bank, e-wallet, video call) atau panggilan aktif: tidak ditahan, langsung berhenti.
+    if ad_denied "$1" || ad_in_call; then AD_LEAVE_T0=0; return 1; fi
     # Suhsin menyala atau profil puncak: Adapt memang berhenti di jalur ad_tick di bawah
     [ -f "$AD_STATE/.ovd_active" ] && { AD_LEAVE_T0=0; return 1; }
     ad_now

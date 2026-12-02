@@ -643,6 +643,16 @@ chk "game lain di depan: sesi pindah segera" "$AD_PKG" "com.game.gr2"
 AD_OPEN=0; AD_LEAVE_T0=0; T_NOW=140000
 tick com.plain.app 7; tick com.android.launcher3 3
 chk "app biasa ditinggalkan: tidak ditahan" "$AD_PKG$AD_LEAVE_T0" "com.android.launcher30"
+# paket sensitif (kamera/bank) di depan: tidak ditahan 25 dtk, sesi langsung selesai
+AD_OPEN=0; AD_LEAVE_T0=0; T_NOW=150000; lancar
+tick com.game.gr 7; tick com.game.gr 7
+chk "sesi game terbuka (sebelum kamera)" "$AD_OPEN$AD_PKG" "1com.game.gr"
+tick com.android.camera 2
+chk "kamera di depan: sesi langsung diakhiri, bukan ditahan" "$AD_OPEN$AD_LEAVE_T0" "00"
+AD_OPEN=0; AD_LEAVE_T0=0; T_NOW=160000
+tick com.game.gr 7; tick com.game.gr 7
+tick com.bank.mobile 2
+chk "app bank di depan: sesi langsung diakhiri" "$AD_OPEN$AD_LEAVE_T0" "00"
 AD_OPEN=0; AD_PKG=""
 
 echo
