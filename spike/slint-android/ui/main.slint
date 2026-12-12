@@ -1,0 +1,41 @@
+import { Button, LineEdit, VerticalBox } from "std-widgets.slint";
+
+export component Main inherits Window {
+    title: "HSIN spike";
+    in-out property <int> count;
+    in-out property <string> note;
+    callback bumped(int);
+
+    VerticalBox {
+        alignment: start;
+        Text {
+            text: "HSIN spike: Slint di dalam Activity Kotlin";
+            font-size: 18px;
+            wrap: word-wrap;
+        }
+        Text { text: "Hitungan (disimpan ke file, bertahan setelah proses mati): \{root.count}"; wrap: word-wrap; }
+        Button {
+            text: "Tambah";
+            clicked => {
+                root.count += 1;
+                root.bumped(root.count);
+            }
+        }
+        LineEdit {
+            placeholder-text: "ketuk, lalu ketik (uji IME)";
+            text <=> root.note;
+        }
+        Text { text: "Isi kolom: \{root.note}"; wrap: word-wrap; }
+        // Batang yang jalan mengikuti jam frame Slint (bukan timer tetap): jank terlihat dari geraknya.
+        Rectangle {
+            height: 24px;
+            background: #00000010;
+            Rectangle {
+                width: 40px;
+                height: parent.height;
+                background: #202020;
+                x: Math.mod(animation-tick() / 1s * 120px, parent.width - self.width);
+            }
+        }
+    }
+}

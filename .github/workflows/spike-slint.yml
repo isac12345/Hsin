@@ -1,0 +1,76 @@
+name: spike-slint
+
+# Spike fase 1 rombak HSIN: Slint di dalam Activity Kotlin (turunan NativeActivity) + foreground service.
+# Proyek terpisah (spike/slint-android), paket com.hsin.spike: tidak menyentuh app HSIN. Hanya dijalankan manual
+# (atau saat berkas spike berubah). APK-nya dipasang di HP P65 untuk diuji; lulus hanya bila lulus di HP.
+on:
+  workflow_dispatch: {}
+  push:
+    paths:
+      - "spike/slint-android/**"
+      - ".github/workflows/spike-slint.yml"
+
+concurrency:
+  group: spike-slint
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Rust (versi dipin) dan target Android
+        run: |
+          rustup toolchain install 1.97.0 --profile minimal --target aarch64-linux-android
+          rustup default 1.97.0
+          rustc --version
+          NDK="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}}"
+          test -d "$NDK" || { echo "::error::NDK tidak ditemukan"; exit 1; }
+          echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
+          echo "NDK: $NDK"; grep Revision "$NDK/source.properties"
+
+      - name: cargo-ndk (versi dipin)
+        run: cargo install cargo-ndk --version 4.1.2 --locked
+
+      - name: Build libhsin_spike.so (arm64)
+        working-directory: spike/slint-android
+        run: |
+          cargo ndk -t arm64-v8a -o app/src/main/jniLibs build --release --locked
+          ls -la app/src/main/jniLibs/arm64-v8a
+
+      - name: Periksa .so (halaman 16 KB, simbol android_main)
+        working-directory: spike/slint-android
+        run: |
+          SO=app/src/main/jniLibs/arm64-v8a/libhsin_spike.so
+          NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "$NDK_BIN/llvm-readelf" -lW "$SO" | grep LOAD
+          "$NDK_BIN/llvm-readelf" -lW "$SO" | awk '/LOAD/ { if ($NF != "0x4000") bad=1 } END { exit bad }' \
+            || { echo "::error::LOAD segment tidak selaras 16 KB (0x4000)"; exit 1; }
+          "$NDK_BIN/llvm-nm" -D "$SO" | grep -q ' T android_main\| T ANativeActivity_onCreate' || { echo "::error::android_main/ANativeActivity_onCreate tidak diekspor"; "$NDK_BIN/llvm-nm" -D "$SO" | head -30; exit 1; }
+          echo "ukuran .so: $(stat -c %s "$SO") byte"
+
+      - name: Build APK (debug-signed)
+        working-directory: spike/slint-android
+        run: gradle assembleDebug --no-daemon --console=plain
+
+      - name: Isi dan ukuran APK
+        run: |
+          APK=spike/slint-android/app/build/outputs/apk/debug/app-debug.apk
+          unzip -l "$APK" | grep -E "lib/|classes" 
+          echo "ukuran APK: $(stat -c %s "$APK") byte"
+          mkdir -p dist && cp "$APK" dist/hsin-spike-1.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hsin-spike-apk
+          path: dist/hsin-spike-1.apk
