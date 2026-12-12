@@ -29,6 +29,16 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: SDK 34 (android.jar untuk backend Slint)
+        run: |
+          SDKM=$(ls "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
+          if [ -n "$SDKM" ]; then
+            yes | "$SDKM" --licenses >/dev/null 2>&1 || true
+            ls -d "$ANDROID_SDK_ROOT"/platforms/android-34 >/dev/null 2>&1 || "$SDKM" "platforms;android-34" "build-tools;34.0.0"
+          fi
+          ls "$ANDROID_SDK_ROOT/platforms"
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+
       - name: Rust (versi dipin) dan target Android
         run: |
           rustup toolchain install 1.97.0 --profile minimal --target aarch64-linux-android
