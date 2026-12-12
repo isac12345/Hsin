@@ -37,7 +37,10 @@ jobs:
             ls -d "$ANDROID_SDK_ROOT"/platforms/android-34 >/dev/null 2>&1 || "$SDKM" "platforms;android-34" "build-tools;34.0.0"
           fi
           ls "$ANDROID_SDK_ROOT/platforms"
+          test -f "$ANDROID_SDK_ROOT/platforms/android-34/android.jar" || { echo "::error::android.jar 34 tidak ada"; exit 1; }
           echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          # backend Slint salah memilih bila ada folder platform "android-35-extNN": tunjuk jar-nya langsung
+          echo "ANDROID_JAR=$ANDROID_SDK_ROOT/platforms/android-34/android.jar" >> "$GITHUB_ENV"
 
       - name: Rust (versi dipin) dan target Android
         run: |
