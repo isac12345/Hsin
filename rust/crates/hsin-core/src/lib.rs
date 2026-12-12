@@ -1,0 +1,4 @@
+//! Inti HSIN dalam Rust. Hanya `std`: tidak ada dependensi, supaya build di CI tidak bergantung jaringan
+//! dan ukuran `.so` tetap kecil. Setiap parser punya golden test dari keluaran asli `hsinctl`.
+
+pub mod adapt;

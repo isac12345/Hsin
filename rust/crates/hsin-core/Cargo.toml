@@ -1,0 +1,8 @@
+[package]
+name = "hsin-core"
+description = "HSIN core: parser murni, state store, aturan adapt (tanpa dependensi)"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]

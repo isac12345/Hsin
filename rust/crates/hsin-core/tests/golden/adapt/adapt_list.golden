@@ -1,0 +1,5 @@
+com.game.baru beban=1 cas=- sesi=2 p1_min= rata= fps= tersendat=% stall=ms terakhir=2026-11-29 08:15
+com.game.berat beban=3 cas=1 sesi=40 p1_min=26 rata=29 fps=30 tersendat=12% stall=900ms terakhir=2026-12-02 19:05
+com.game.kembar beban=2 cas=0 sesi=5 p1_min=45 rata=50 fps=52 tersendat=1% stall=95ms terakhir=2026-12-02 19:05
+com.game.normal beban=2 cas=- sesi=14 p1_min=48 rata=55 fps=58 tersendat=3% stall=210ms terakhir=2026-12-01 21:40
+com.game.tanpa.tanggal beban=0 cas=- sesi=7 p1_min= rata=60 fps=60 tersendat=0% stall=0ms terakhir=

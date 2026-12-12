@@ -51,6 +51,13 @@ jobs:
             tail -n 1 "/tmp/$t.log"
           done
 
+      - name: Inti Rust (tes host; golden dari hsinctl asli)
+        run: |
+          # golden harus sama dengan keluaran skrip asli: bangun ulang lalu bandingkan sebelum tes
+          dash rust/tools/gen_golden_adapt.sh
+          git diff --exit-code -- rust/crates/hsin-core/tests/golden || { echo "GAGAL: golden tidak sama dengan keluaran hsinctl"; exit 1; }
+          cd rust && cargo test --locked
+
       - name: Siapkan keystore dari Secrets (opsional)
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
