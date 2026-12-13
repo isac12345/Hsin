@@ -55,6 +55,7 @@ jobs:
         run: |
           # golden harus sama dengan keluaran skrip asli: bangun ulang lalu bandingkan sebelum tes
           dash rust/tools/gen_golden_adapt.sh
+          dash rust/tools/gen_golden_diagnose.sh
           git diff --exit-code -- rust/crates/hsin-core/tests/golden || { echo "GAGAL: golden tidak sama dengan keluaran hsinctl"; exit 1; }
           cd rust && cargo test --locked
 

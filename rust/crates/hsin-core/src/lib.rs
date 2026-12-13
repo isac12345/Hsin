@@ -2,3 +2,4 @@
 //! dan ukuran `.so` tetap kecil. Setiap parser punya golden test dari keluaran asli `hsinctl`.
 
 pub mod adapt;
+pub mod diagnose;
