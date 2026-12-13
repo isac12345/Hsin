@@ -58,7 +58,7 @@ jobs:
           dash rust/tools/gen_golden_diagnose.sh
           dash rust/tools/gen_golden_status.sh
           git diff --exit-code -- rust/crates/hsin-core/tests/golden || { echo "GAGAL: golden tidak sama dengan keluaran hsinctl"; exit 1; }
-          cd rust && cargo test --locked
+          cd rust && cargo test --locked && cd .. && sh rust/tools/diff_fpsd.sh
 
       - name: Siapkan keystore dari Secrets (opsional)
         env:
@@ -108,6 +108,27 @@ jobs:
           "$BIN/llvm-strip" module/bin/hsin-fpsd-* 2>/dev/null || true
           ls -la module/bin
           echo "daemon FPS terbangun: $ok dari 2"
+
+      - name: Daemon FPS versi Rust (menggantikan build C bila berhasil)
+        run: |
+          NDK="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}}"
+          if [ -z "$NDK" ] || [ ! -d "$NDK" ]; then echo "::warning::NDK tidak ditemukan, daemon FPS tetap versi C"; exit 0; fi
+          BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          cd rust
+          rustup target add aarch64-linux-android armv7-linux-androideabi || { echo "::warning::target Android Rust tidak terpasang, daemon FPS tetap versi C"; exit 0; }
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$BIN/aarch64-linux-android29-clang"
+          export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$BIN/armv7a-linux-androideabi29-clang"
+          rs=0
+          for pair in aarch64-linux-android:arm64 armv7-linux-androideabi:arm32; do
+            tgt=${pair%%:*}; abi=${pair##*:}
+            if cargo build --release --locked -p hsin-fpsd --target "$tgt"; then
+              cp "target/$tgt/release/hsin-fpsd" "../module/bin/hsin-fpsd-$abi" && rs=$((rs+1))
+            else
+              echo "::warning::build Rust $abi gagal, $abi tetap versi C"
+            fi
+          done
+          echo "daemon FPS Rust terbangun: $rs dari 2"
+          ls -la ../module/bin
 
       - name: Kemas modul (tanpa APK) dan apk terpisah
         run: |

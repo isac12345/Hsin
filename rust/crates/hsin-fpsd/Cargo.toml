@@ -1,0 +1,13 @@
+[package]
+name = "hsin-fpsd"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "hsin-fpsd"
+path = "src/main.rs"
+
+[dependencies]
+hsin-core = { path = "../hsin-core" }
+libc = "0.2"

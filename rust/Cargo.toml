@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/hsin-core"]
+members = ["crates/hsin-core", "crates/hsin-fpsd"]
 
 [workspace.package]
 edition = "2021"

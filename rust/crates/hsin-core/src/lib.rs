@@ -3,6 +3,7 @@
 
 pub mod adapt;
 pub mod diagnose;
+pub mod fpsd;
 pub mod kv;
 pub mod log;
 pub mod models;
