@@ -6,35 +6,65 @@ export component Main inherits Window {
     in-out property <string> note;
     callback bumped(int);
 
-    VerticalBox {
-        alignment: start;
-        Text {
-            text: "HSIN spike: Slint di dalam Activity Kotlin";
-            font-size: 18px;
-            wrap: word-wrap;
+    // Area aman: bilah status/poni di atas-samping, dan keyboard layar di bawah (potret maupun lanskap).
+    property <length> kb-top: self.virtual-keyboard-size.height > 0 ? self.virtual-keyboard-position.y : self.height;
+    property <length> area-x: self.safe-area-insets.left;
+    property <length> area-y: self.safe-area-insets.top;
+    property <length> area-w: self.width - self.safe-area-insets.left - self.safe-area-insets.right;
+    property <length> area-h: min(self.height - self.safe-area-insets.bottom, kb-top) - self.safe-area-insets.top;
+
+    // Geser isi supaya kolom yang sedang fokus tidak tertutup keyboard (Flickable tidak menggulung sendiri).
+    function reveal() {
+        if (note-field.has-focus) {
+            // posisi kolom di dalam isi = posisi layar - posisi Flickable - geseran saat ini
+            let in-content = note-field.absolute-position.y - flick.absolute-position.y - flick.content-y;
+            let want = in-content + note-field.height + 12px - flick.height;
+            flick.content-y = -max(0px, min(want, flick.content-height - flick.height));
         }
-        Text { text: "Hitungan (disimpan ke file, bertahan setelah proses mati): \{root.count}"; wrap: word-wrap; }
-        Button {
-            text: "Tambah";
-            clicked => {
-                root.count += 1;
-                root.bumped(root.count);
+    }
+    changed virtual-keyboard-size => { root.reveal(); }
+    changed safe-area-insets => { root.reveal(); }
+
+    flick := Flickable {
+        x: root.area-x;
+        y: root.area-y;
+        width: root.area-w;
+        height: root.area-h;
+        content-height: max(self.height, content.preferred-height);
+        animate content-y { duration: 120ms; easing: ease-out; }
+
+        content := VerticalBox {
+            width: flick.width;
+            alignment: start;
+            Text {
+                text: "HSIN spike: Slint di dalam Activity Kotlin";
+                font-size: 18px;
+                wrap: word-wrap;
             }
-        }
-        LineEdit {
-            placeholder-text: "ketuk, lalu ketik (uji IME)";
-            text <=> root.note;
-        }
-        Text { text: "Isi kolom: \{root.note}"; wrap: word-wrap; }
-        // Batang yang jalan mengikuti jam frame Slint (bukan timer tetap): jank terlihat dari geraknya.
-        Rectangle {
-            height: 24px;
-            background: #00000010;
+            Text { text: "Hitungan (disimpan ke file, bertahan setelah proses mati): \{root.count}"; wrap: word-wrap; }
+            Button {
+                text: "Tambah";
+                clicked => {
+                    root.count += 1;
+                    root.bumped(root.count);
+                }
+            }
+            note-field := LineEdit {
+                placeholder-text: "ketuk, lalu ketik (uji IME)";
+                text <=> root.note;
+                changed has-focus => { root.reveal(); }
+            }
+            Text { text: "Isi kolom: \{root.note}"; wrap: word-wrap; }
+            // Batang yang jalan mengikuti jam frame Slint (bukan timer tetap): jank terlihat dari geraknya.
             Rectangle {
-                width: 40px;
-                height: parent.height;
-                background: #202020;
-                x: Math.mod(animation-tick() / 1s * 120px, parent.width - self.width);
+                height: 24px;
+                background: #00000010;
+                Rectangle {
+                    width: 40px;
+                    height: parent.height;
+                    background: #202020;
+                    x: Math.mod(animation-tick() / 1s * 120px, parent.width - self.width);
+                }
             }
         }
     }
