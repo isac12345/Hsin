@@ -426,8 +426,10 @@ sample() {
         # SurfaceFlinger (service call 1013) balas error, dan jalur layer tidak
         # menghasilkan angka untuk app biasa (diukur: fps_x10 kosong 10 sampel
         # berturut-turut), jadi dumpsys tiap 2 dtk hanya memakan CPU tanpa data.
-        # Daemon fpsd dipakai kalau sedang jalan; kalau tidak, APK menampilkan
-        # refresh rate layar (sudah ada di FloatingOverlay: shown == null -> hzNow).
+        # Daemon fpsd (native, satu pembacaan binder per detik, tanpa fork dumpsys) dinyalakan juga untuk app biasa
+        # supaya orb menampilkan FPS asli di semua app. Kalau daemon tidak ada/gagal selftest, APK menampilkan
+        # refresh rate layar (FloatingOverlay: shown == null -> hzNow).
+        fpsd_ensure
         fpsd_read "$_s_pkg" && _s_lat=$FL_LAT
     elif [ -n "$_s_pkg" ]; then
         if [ "$CNT_FAIL" -lt 3 ]; then

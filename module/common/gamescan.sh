@@ -52,9 +52,9 @@ gs_user_add() {
 }
 
 gs_add_all() {
-    _gs_prof="${1:-performance}"
+    _gs_prof="${1:-adapt}"
     _gs_fps="${2:-30,60}"
-    case "$_gs_prof" in battery|balanced|performance) ;; *) echo "ERROR: profil = battery|balanced|performance"; return 1 ;; esac
+    case "$_gs_prof" in adapt|puncak|battery|balanced|performance) ;; *) echo "ERROR: profil = adapt|puncak|battery|balanced|performance"; return 1 ;; esac
     _gs_n=0
     _gs_list=$(gs_candidates)
     [ -n "$_gs_list" ] || { echo "OK: 0 game baru"; return 0; }

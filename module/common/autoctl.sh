@@ -100,8 +100,13 @@ app_category() {
 
 # ---------- auto-profile ----------
 auto_rules_tick() {
-    # selama game aktif, monitor.sh yang memutuskan
-    [ -f "$STATE_DIR/.game_t0" ] && return 0
+    # selama game profil performance aktif, monitor.sh yang memutuskan. .game_t0 juga ada untuk game mode Hsin
+    # (sessions.log), tetapi game itu tidak menahan auto-rules seperti sebelumnya.
+    if [ -f "$STATE_DIR/.game_t0" ]; then
+        read -r _a_t0 _a_pkg < "$STATE_DIR/.game_t0" 2>/dev/null
+        _a_gp=$(sed -n "s/^$_a_pkg://p" "$STATE_DIR/game_profile_map.conf" 2>/dev/null | tail -n 1 | tr -d '[:space:]')
+        case "$_a_gp" in performance|puncak) return 0 ;; esac
+    fi
 
     _cap=$(rdf "$SYS_POWER/battery/capacity")
     _st=$(rdf "$SYS_POWER/battery/status")
@@ -160,7 +165,7 @@ auto_rules_tick() {
 }
 
 # ---------- statistik sesi game ----------
-SES_PKG=""; SES_T0=0; SES_PEAK=0; SES_B0=0; SES_EPOCH=0; SES_PROF=""; SES_OVD=0
+SES_PKG=""; SES_T0=0; SES_PEAK=0; SES_B0=0; SES_EPOCH=0; SES_PROF=""; SES_OVD=0; SES_HSIN=0
 prof_rank() { case "$1" in battery) echo 1 ;; balanced) echo 2 ;; performance) echo 3 ;; *) echo 0 ;; esac; }
 
 ses_tick() {
@@ -171,7 +176,7 @@ ses_tick() {
             SES_PKG="$_pkg"
             SES_T0=$(cut -d. -f1 /proc/uptime 2>/dev/null)
             SES_EPOCH=$(date +%s 2>/dev/null)
-            SES_PEAK=0; SES_PROF=""; SES_OVD=0
+            SES_PEAK=0; SES_PROF=""; SES_OVD=0; SES_HSIN=0
             SES_B0=$(rdf "$SYS_POWER/battery/capacity")
             case "$SES_B0" in ''|*[!0-9]*) SES_B0=0 ;; esac
         fi
@@ -184,6 +189,9 @@ ses_tick() {
         [ "$(prof_rank "$_gp")" -gt "$(prof_rank "$_cs")" ] && _cs=$_gp
         [ "$(prof_rank "$_cs")" -gt "$(prof_rank "$SES_PROF")" ] && SES_PROF=$_cs
         [ -f "$STATE_DIR/.ovd_active" ] && SES_OVD=1
+        # game mode Hsin (profil adapt di game_profile_map.conf): dicatat sebagai "adapt", bukan current_state
+        # (selama game ROM ini tetap melaporkan "battery", jadi dulu sesi Hsin tercatat salah).
+        case "$_gp" in adapt) SES_HSIN=1 ;; esac
     elif [ -n "$SES_PKG" ]; then
         ses_end
     fi
@@ -195,6 +203,7 @@ ses_end() {
     _b1=$(rdf "$SYS_POWER/battery/capacity")
     case "$_b1" in ''|*[!0-9]*) _b1=$SES_B0 ;; esac
     _prof=$SES_PROF
+    [ "$SES_HSIN" = 1 ] && _prof=adapt
     [ "$SES_OVD" = 1 ] && _prof=overdrive
     [ -n "$_prof" ] || _prof=$(rdf "$STATE_DIR/current_state")
     if [ "$_dur" -ge "$SES_MIN_SECS" ] 2>/dev/null; then
@@ -204,7 +213,7 @@ ses_end() {
         fi
         alog "SESSION" "pkg=$SES_PKG dur=${_dur}s peak=${SES_PEAK}mC batt=${SES_B0}->${_b1}"
     fi
-    SES_PKG=""; SES_PEAK=0; SES_PROF=""; SES_OVD=0
+    SES_PKG=""; SES_PEAK=0; SES_PROF=""; SES_OVD=0; SES_HSIN=0
 }
 
 ticks=0

@@ -93,7 +93,7 @@ if [ -z "$apply_profile" ]; then
 fi
 
 case "$apply_profile" in
-    battery|balanced|performance)
+    battery|balanced|performance|adapt|puncak)
         ;;
     *)
         apply_log "WARNING" "unknown profile=$apply_profile; load_profile will fallback to balanced"
@@ -115,7 +115,7 @@ mkdir -p "$STATE_DIR" 2>/dev/null || {
 # terakhir, bukan hardcoded ke satu profile tertentu.
 if [ "$apply_source" = "manual" ]; then
     case "$apply_profile" in
-        battery|balanced|performance)
+        battery|balanced|performance|adapt|puncak)
             active_tmp="$ACTIVE_PROFILE_FILE.tmp.$$"
             if printf '%s\n' "$apply_profile" > "$active_tmp" && mv -f "$active_tmp" "$ACTIVE_PROFILE_FILE" 2>/dev/null; then
                 apply_log "INFO" "active_profile=$apply_profile (manual)"

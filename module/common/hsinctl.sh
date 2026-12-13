@@ -22,7 +22,7 @@
 #   game launch <pkg>         pasang render per game lalu buka game
 #   refresh list | get | set <off|Hz> | modes   refresh rate yang dikunci selama game (modes = "indeks_SF Hz")
 #   features                  peta kemampuan perangkat (key=value): cmd game, SF, ANGLE, hosts, ...
-#   gamefx get <pkg> | set <pkg> <gamemode|downscale|fps|preload|render> <nilai> | list    opsi per game
+#   gamefx get <pkg> | set <pkg> <gamemode|downscale|fps|preload|cpu|render> <nilai> | list    opsi per game
 #   mitigation list | add <pola> <fitur> | remove <pola> <fitur> | check    matikan fitur per perangkat
 #   game scan [add [profil] [fps]] | game seed <pkg>   cari game terpasang dari daftar seed, daftarkan sekaligus
 #   shield status|lists|import|enable|disable|remove|allow|on|off|apply   pemblokir iklan berbasis hosts
@@ -39,7 +39,7 @@
 #   restore                   kembalikan semua ke normal (Puncak, DND, refresh rate, render, resolusi, frekuensi game)
 #   tweak caps|list|get <KEY>|set <KEY> <VAL>|reset|profile <mode>   tweak global (display/perf/tools), BUKAN per game
 #   gamefps get <pkg> | set <pkg> <10-240|off>   satu nilai FPS: batas FPS game + refresh layar (digabung)
-#   adapt own on|off|get      Adapt memegang frekuensi CPU/GPU selama game (bawaan on)
+#   adapt own on|off|get      Hsin memegang frekuensi CPU/GPU selama game (bawaan on)
 #   engine mode freeze|off|get   uperf/fas-rs: dibekukan hanya saat Adapt/Puncak (freeze) atau permanen (off)
 #   modinfo                   module.prop
 #   diagnose                  ringkasan satu kali baca: mode, pemilik CPU, suhu, FPS/1% low, gagal apply terakhir
@@ -192,7 +192,7 @@ cmd_status() {
     fi
     printf 'game_pkg=%s\ngame_secs=%s\n' "$_gp" "$_gs"
     printf 'adapt_now=%s\n' "$(rd "$STATE_DIR/.adapt_now")"
-    # Adapt memegang frekuensi: penanda berisi paket, epoch, lantai CPU/GPU (persen)
+    # Hsin memegang frekuensi: penanda berisi paket, epoch, lantai CPU/GPU (persen)
     _ao=0; _acp=""; _aop=""
     if [ -f "$STATE_DIR/.adapt_own" ]; then
         _ao=1; _aop=$(sed -n 1p "$STATE_DIR/.adapt_own" 2>/dev/null | tr -d '[:space:]')
@@ -241,7 +241,7 @@ cmd_status() {
 }
 
 cmd_profile() {
-    valid_profile "$1" || { echo "ERROR: profil tidak valid (adapt|puncak)"; return 1; }
+    valid_profile "$1" || { echo "ERROR: profil tidak valid (adapt=Hsin|puncak=Suhsin)"; return 1; }
     sh "$COMMON/apply_now.sh" "$1" manual >/dev/null 2>&1
     _rc=$?
     # apply_now bisa SKIPPED (sudah current) -> tetap exit 0
@@ -377,6 +377,10 @@ cmd_gameauto() {
         set)    # dipanggil adapt.sh: <pkg> <downscale|off> <fps|keep>
             valid_pkg "$2" || { echo "ERROR: package tidak valid"; return 1; }
             [ "$(gh_opt_get "$2" AUTO on)" = "off" ] && { echo "OK: auto mati untuk $2"; return 0; }
+            # game mode Suhsin diatur pengguna: penyetel otomatis tidak menimpa resolusi/FPS-nya
+            case "$(sed -n "s/^$(printf '%s' "$2" | sed 's/\./\\./g'):\(.*\)$/\1/p" "$STATE_DIR/game_profile_map.conf" 2>/dev/null | tail -n 1 | tr -d '[:space:]')" in
+                performance|puncak) echo "OK: $2 mode Suhsin, auto dilewati"; return 0 ;;
+            esac
             gh_opt_set "$2" downscale "$3" >/dev/null || return 1
             case "$4" in ''|keep) ;; *) tw_game_fps "$2" "$4" >/dev/null || return 1 ;; esac
             gh_opt_set "$2" gamemode performance >/dev/null
@@ -391,7 +395,7 @@ cmd_gameauto() {
                     gh_opt_set "$2" AUTO off >/dev/null
                     for _k in downscale gamemode PRESET; do gh_opt_set "$2" "$_k" default >/dev/null; done
                     tw_game_fps "$2" off >/dev/null
-                    pidof "$2" >/dev/null 2>&1 || gh_unarm "$2"
+                    pidof "$2" >/dev/null 2>&1 || gh_rearm_or_unarm "$2"
                     echo "OK: auto mati untuk $2, semua kembali bawaan" ;;
                 *) echo "Usage: gameauto mode <pkg> on|off"; return 1 ;;
             esac ;;
@@ -403,7 +407,7 @@ cmd_gameauto() {
             mkdir -p "$STATE_DIR/adapt" 2>/dev/null; printf '' > "$STATE_DIR/adapt/$2.reset"
             for _k in downscale gamemode PRESET; do gh_opt_set "$2" "$_k" default >/dev/null; done
             tw_game_fps "$2" off >/dev/null
-            pidof "$2" >/dev/null 2>&1 || gh_unarm "$2"
+            pidof "$2" >/dev/null 2>&1 || gh_rearm_or_unarm "$2"
             echo "OK: data dan pengaturan otomatis $2 dihapus" ;;
         *) echo "Usage: gameauto get <pkg> | mode <pkg> on|off | reset <pkg>"; return 1 ;;
     esac
@@ -423,7 +427,7 @@ cmd_gamepreset() {
             case "$3" in
                 manual)
                     gh_opt_set "$2" PRESET default >/dev/null
-                    pidof "$2" >/dev/null 2>&1 || gh_unarm "$2"
+                    pidof "$2" >/dev/null 2>&1 || gh_rearm_or_unarm "$2"
                     echo "OK: $2 preset=manual" ;;
                 grafik|stabil|performa)
                     _pv=$(sed -n "s/^pre_$3=//p" "$STATE_DIR/adapt/$2.conf" 2>/dev/null | tail -n 1 | tr -d '[:space:]')
@@ -450,7 +454,7 @@ cmd_gamepreset() {
             _pf="$STATE_DIR/adapt/$2.conf"
             [ -f "$_pf" ] && { grep -v '^pre_' "$_pf" > "$_pf.tmp.$$" 2>/dev/null; mv -f "$_pf.tmp.$$" "$_pf"; }
             gh_opt_set "$2" PRESET default >/dev/null
-            pidof "$2" >/dev/null 2>&1 || gh_unarm "$2"
+            pidof "$2" >/dev/null 2>&1 || gh_rearm_or_unarm "$2"
             echo "OK: preset $2 dihapus" ;;
         *) echo "Usage: gamepreset get <pkg> | set <pkg> <grafik|stabil|performa|manual> | learn <pkg> <persen> | reset <pkg>"; return 1 ;;
     esac
@@ -464,19 +468,24 @@ cmd_gamefx() {
             printf 'downscale=%s\n' "$(gh_opt_get "$2" downscale off)"
             printf 'fps=%s\n' "$(gh_opt_get "$2" fps off)"
             printf 'preload=%s\n' "$(gh_opt_get "$2" preload off)"
+            printf 'cpu=%s\n' "$(gh_opt_get "$2" cpu off)"
+            printf 'gpucap=%s\n' "$([ "$(cat "$STATE_DIR/.gh_active" 2>/dev/null)" = "$2" ] && cat "$STATE_DIR/.gpu_cap" 2>/dev/null)"
             printf 'preset=%s\n' "$(gh_opt_get "$2" PRESET manual)"
             _gx=$(gh_render_get "$2"); printf 'render=%s\n' "${_gx:-default}"
             ;;
         set)
             valid_pkg "$2" || { echo "ERROR: package tidak valid"; return 1; }
             case "$3" in
-                gamemode|downscale|fps|preload) gh_opt_set "$2" "$3" "$4" ;;
+                gamemode|downscale|fps|preload|cpu) gh_opt_set "$2" "$3" "$4" ;;
                 render) gh_render_set "$2" "$4" ;;
-                *) echo "ERROR: kunci = gamemode|downscale|fps|preload|render"; return 1 ;;
+                *) echo "ERROR: kunci = gamemode|downscale|fps|preload|cpu|render"; return 1 ;;
             esac
             ;;
+        live)   # atur langsung saat game jalan: <pkg> <cpu|gpu> <persen>
+            valid_pkg "$2" || { echo "ERROR: package tidak valid"; return 1; }
+            gh_live_set "$2" "$3" "$4" ;;
         list) gh_opt_list; gh_render_list | sed 's/^\([^:]*\):/\1:render=/' ;;
-        *) echo "Usage: gamefx get <pkg> | set <pkg> <gamemode|downscale|fps|preload|render> <nilai> | list"; return 1 ;;
+        *) echo "Usage: gamefx get <pkg> | set <pkg> <gamemode|downscale|fps|preload|cpu|render> <nilai> | live <pkg> <cpu|gpu> <persen> | list"; return 1 ;;
     esac
 }
 
@@ -580,7 +589,9 @@ cmd_gameopt() {
             ;;
         set)
             valid_pkg "$2" || { echo "ERROR: package tidak valid"; return 1; }
-            gh_opt_set "$2" "$3" "$4"
+            gh_opt_set "$2" "$3" "$4" || return 1
+            # pengaturan Game Mode berubah: pasang sebelum game dibuka (game yang sedang jalan menolak cmd game set)
+            case "$3" in gamemode|downscale|fps|PRESET) pidof "$2" >/dev/null 2>&1 || gh_rearm_or_unarm "$2" ;; esac
             ;;
         *) echo "Usage: gameopt list <pkg> | set <pkg> <PRIO|DND|LITE> <on|off|1|default>"; return 1 ;;
     esac
@@ -815,8 +826,8 @@ cmd_adapt() {
         reset) rm -rf "$_ad" 2>/dev/null; echo "OK: data adaptasi dihapus, beban awal dari DEVICE_TIER" ;;
         own)
             case "$2" in
-                on)  rm -f "$STATE_DIR/ADAPT_OWN"; echo "OK: Adapt memegang frekuensi saat game (berlaku di sesi berikutnya)" ;;
-                off) printf 'off\n' > "$STATE_DIR/ADAPT_OWN"; echo "OK: Adapt tidak memegang frekuensi (tabel profil + gameboost, berlaku di sesi berikutnya)" ;;
+                on)  rm -f "$STATE_DIR/ADAPT_OWN"; echo "OK: Hsin memegang frekuensi saat game (berlaku di sesi berikutnya)" ;;
+                off) printf 'off\n' > "$STATE_DIR/ADAPT_OWN"; echo "OK: Hsin tidak memegang frekuensi (tabel profil + gameboost, berlaku di sesi berikutnya)" ;;
                 ''|get) [ "$(rd "$STATE_DIR/ADAPT_OWN")" = "off" ] && echo "adapt_own=off" || echo "adapt_own=on" ;;
                 *) echo "Usage: hsinctl adapt own [on|off|get]"; return 1 ;;
             esac ;;
@@ -953,7 +964,8 @@ cmd_gamefps() {
             ;;
         set)
             valid_pkg "$2" || { echo "ERROR: package tidak valid"; return 1; }
-            tw_game_fps "$2" "$3"
+            tw_game_fps "$2" "$3" || return 1
+            pidof "$2" >/dev/null 2>&1 || gh_rearm_or_unarm "$2"
             ;;
         *) echo "Usage: gamefps get <pkg> | set <pkg> <10-240|off>"; return 1 ;;
     esac

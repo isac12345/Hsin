@@ -3,5 +3,5 @@ name=HSIN
 version=v5.0
 versionCode=99
 author=somwan
-description=HSIN game booster: mode Hemat/Seimbang/Performa/Puncak, floating orb FPS, rekam layar, resolusi per game. Mesin Uperf + fas-rs, kredit di app.
+description=HSIN game booster: mode Hsin (otomatis) dan Suhsin (manual, tanpa batas), orb floating FPS, rekam layar, resolusi per game. Mesin Uperf + fas-rs, kredit di app.
 updateJson=

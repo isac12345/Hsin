@@ -3,6 +3,10 @@ keep_std = true
 scene_game_list = true
 
 [game_list]
+"com.mhgu.recomp.p65" = [30, 60]
+"com.mh4u.native.p65" = [30, 60]
+"com.mhgu.recomp" = [30, 60]
+"com.kurogame.wutheringwaves.global" = [30, 60]
 # Pilih engine per-game cukup lewat daftar ini (satu sumber kontrol, tidak
 # perlu file konfigurasi terpisah):
 #   - Package ADA di sini      -> dipegang penuh fas-rs; otomatis DILEWATI

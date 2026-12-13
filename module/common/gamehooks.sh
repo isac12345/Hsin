@@ -18,7 +18,7 @@
 #   5. Opsi per game (prioritas/DND/mode ringan)            : file game_opts.conf "package:KEY=nilai"
 #        PRIO=on|off, DND=on|off (kosong = ikut global), LITE=1 (matikan semua ekstra untuk game ini),
 #        HZ=off|<Hz> (refresh rate khusus game; kosong = ikut GAME_REFRESH_HZ global),
-#        OVD=on (Overdrive otomatis tiap game ini dibuka, lihat overdrive.sh)
+#        OVD=on (Suhsin otomatis tiap game ini dibuka, lihat overdrive.sh)
 #
 # Semua perubahan disimpan nilai aslinya dan dikembalikan saat keluar game (setelah grace).
 
@@ -32,8 +32,14 @@ GH_REND_PREV="$GH_STATE/.gh_render_prev"
 GH_PRIO_T="$GH_STATE/.gh_prio_t"
 GH_RENDER_MAP="$GH_STATE/game_render.conf"
 GH_OPTS="$GH_STATE/game_opts.conf"
+GH_CPU_PREV="$GH_STATE/.gh_cpucap_prev"
+GH_CPU_CAP="$GH_STATE/.cpu_cap"
+GH_GPU_PREV="$GH_STATE/.gh_gpucap_prev"
+GH_GPU_CAP="$GH_STATE/.gpu_cap"
 GH_MIT="$GH_STATE/device_mitigation.conf"
 GH_GM_MARK="$GH_STATE/.gh_gm_pkg"
+GH_PIN="$GH_STATE/.gh_pin"                    # "pid tid" thread render yang sudah dipin (hilang sendiri bersama game)
+GH_GM_REARM="$GH_STATE/.gh_gm_rearm"   # game yang overridenya harus dipasang ulang begitu prosesnya mati
 GH_ANGLE_PREV="$GH_STATE/.gh_angle_prev"
 GH_PRELOAD_T="$GH_STATE/.gh_preload_t"
 GH_CONF="$GH_STATE/app.conf"
@@ -183,17 +189,22 @@ gh_opt_set() {
                 *) [ "$3" -ge 10 ] && [ "$3" -le 240 ] || { echo "ERROR: fps = off atau angka 10 sampai 240"; return 1; } ;; esac ;;
         preload)
             case "$3" in off|default|on) ;; *) echo "ERROR: preload = off|on"; return 1 ;; esac ;;
+        cpu)
+            # batas frekuensi CPU maksimum per game, dalam persen urutan frekuensi (30-99); off = tanpa batas
+            case "$3" in off|default) ;; ''|*[!0-9]*) echo "ERROR: cpu = off atau 20 sampai 100"; return 1 ;;
+                *) [ "$3" -ge 20 ] && [ "$3" -le 100 ] || { echo "ERROR: cpu = off atau 20 sampai 100"; return 1; } ;; esac ;;
         PRESET)
             case "$3" in grafik|stabil|performa|auto|default) ;; *) echo "ERROR: PRESET = grafik|stabil|performa|auto|default"; return 1 ;; esac ;;
         AUTO)
             case "$3" in on|off|default) ;; *) echo "ERROR: AUTO = on|off"; return 1 ;; esac ;;
-        *) echo "ERROR: opsi tidak dikenal (PRIO|DND|LITE|HZ|OVD|gamemode|downscale|fps|preload|PRESET|AUTO)"; return 1 ;;
+        *) echo "ERROR: opsi tidak dikenal (PRIO|DND|LITE|HZ|OVD|gamemode|downscale|fps|preload|cpu|PRESET|AUTO)"; return 1 ;;
     esac
     touch "$GH_OPTS" 2>/dev/null || { echo "ERROR: gagal tulis"; return 1; }
     grep -v "^$(_gh_re "$1"):$2=" "$GH_OPTS" > "$GH_OPTS.tmp.$$" 2>/dev/null
     _gos_rm=0
     [ "$3" = "default" ] && _gos_rm=1
-    case "$2" in gamemode|downscale|fps|preload|OVD) [ "$3" = off ] && _gos_rm=1 ;; esac
+    case "$2" in gamemode|downscale|fps|preload|OVD|cpu) [ "$3" = off ] && _gos_rm=1 ;; esac
+    [ "$2" = cpu ] && [ "$3" = 100 ] && _gos_rm=1   # 100% = tanpa batas
     [ "$_gos_rm" = 1 ] || printf '%s:%s=%s\n' "$1" "$2" "$3" >> "$GH_OPTS.tmp.$$"
     mv -f "$GH_OPTS.tmp.$$" "$GH_OPTS" && echo "OK: $1 $2=$3"
 }
@@ -597,6 +608,13 @@ _gh_gm_on() {
     _gh_gamecmd_ok || { _gh_log WARN "cmd game tidak tersedia di perangkat ini (Android < 12?)"; return 0; }
     # downscale dan fps butuh mode; default performance
     [ "$_ghg_mode" = off ] && _ghg_mode=performance
+    # Game sudah jalan (dipanggil saat game masuk foreground): `cmd game set` ditolak ROM. Kalau pemasangan lebih dulu
+    # (gh_prearm) sudah berhasil, list-configs membuktikannya dan tidak perlu mencoba lagi.
+    if pidof "$_ghg_pkg" >/dev/null 2>&1 && _gh_gm_listed "$_ghg_pkg" "$_ghg_ds" "$_ghg_fps"; then
+        printf '%s|%s\n' "$_ghg_pkg" "$(_gh_now)" > "$GH_GM_MARK" 2>/dev/null
+        _gh_log INFO "game mode sudah terpasang untuk $_ghg_pkg (list-configs cocok: downscale=$_ghg_ds fps=$_ghg_fps)"
+        return 0
+    fi
     case "$_ghg_mode" in
         standard) _ghg_mn=1 ;; performance) _ghg_mn=2 ;; battery) _ghg_mn=3 ;; custom) _ghg_mn=4 ;;
         [1-4]) _ghg_mn=$_ghg_mode ;; *) _ghg_mn=2 ;;
@@ -618,7 +636,51 @@ _gh_gm_on() {
         _gh_log APPLIED "game mode $_ghg_mode($_ghg_mn) downscale=$_ghg_ds fps=$_ghg_fps untuk $_ghg_pkg"
     else
         _gh_log WARN "cmd game set gagal untuk $_ghg_pkg"
+        # Gagal biasanya karena game sudah jalan: pasang ulang begitu prosesnya mati supaya buka berikutnya benar.
+        pidof "$_ghg_pkg" >/dev/null 2>&1 && _gh_gm_defer "$_ghg_pkg"
     fi
+}
+
+# 0 bila list-configs game ini memuat downscale dan fps yang diminta. Format keluaran beda antar ROM: yang tidak
+# bisa dipastikan (tidak ada kata fps) tidak dihitung salah. Keluaran kosong = belum terpasang.
+_gh_gm_listed() {   # $1=pkg $2=downscale|off $3=fps|off
+    _ghq_o=$(cmd game list-configs "$1" 2>/dev/null)
+    [ -n "$_ghq_o" ] || return 1
+    # ROM menulis Scaling:0.7 untuk 0.70; bandingkan sebagai angka (nol di ujung diabaikan), bukan teks.
+    if [ "$2" != off ]; then
+        _ghq_w=$(_gh_ds_norm "$2"); _ghq_ok=1
+        for _ghq_t in $(printf '%s\n' "$_ghq_o" | grep -o 'Scaling:[0-9.]*'); do
+            [ "$(_gh_ds_norm "${_ghq_t#Scaling:}")" = "$_ghq_w" ] && { _ghq_ok=0; break; }
+        done
+        [ "$_ghq_ok" -eq 0 ] || return 1
+    fi
+    if [ "$3" != off ] && printf '%s\n' "$_ghq_o" | grep -qi 'fps'; then
+        printf '%s\n' "$_ghq_o" | grep -qiE "fps[^0-9]*$3([^0-9]|$)" || return 1
+    fi
+    return 0
+}
+
+# 0.70 -> 0.7, 1.00 -> 1, 0.85 -> 0.85 (tanpa nol di ujung)
+_gh_ds_norm() {
+    case "$1" in *.*) _ghq_n=${1%"${1##*[!0]}"}; _ghq_n=${_ghq_n%.} ;; *) _ghq_n=$1 ;; esac
+    printf '%s' "${_ghq_n:-0}"
+}
+
+# Antri pemasangan ulang untuk game yang masih berjalan; gh_tick memasangnya saat prosesnya sudah mati.
+_gh_gm_defer() {   # $1=pkg
+    printf '%s\n' "$1" > "$GH_GM_REARM" 2>/dev/null
+    _gh_log INFO "game mode untuk $1 dipasang setelah game keluar (cmd game set ditolak saat game jalan)"
+}
+
+# 0 bila game ini punya pengaturan Game Mode yang harus dipasang lebih dulu: PRESET, atau gamemode/downscale/fps yang diset
+# langsung (tanpa preset). Dulu hanya PRESET yang dipasang sebelum game dibuka, jadi game dengan fps=60 saja baru
+# dipasang saat sudah jalan, dan `cmd game set` ditolak untuk game yang sedang foreground.
+_gh_armed() {   # $1=pkg
+    for _gha_k in PRESET gamemode downscale fps; do
+        _gha_v=$(_gh_opt "$1" "$_gha_k")
+        case "$_gha_v" in ''|off|default) ;; *) return 0 ;; esac
+    done
+    return 1
 }
 
 # Pasang Game Mode (mode + downscale + fps) SEBELUM game dibuka, supaya berlaku walau game dibuka dari
@@ -626,7 +688,7 @@ _gh_gm_on() {
 gh_prearm() {   # $1=pkg
     _ghg_pkg="$1"
     case "$_ghg_pkg" in ''|*[!A-Za-z0-9._]*) return 1 ;; esac
-    [ -n "$(_gh_opt "$_ghg_pkg" PRESET)" ] || return 0
+    _gh_armed "$_ghg_pkg" || return 0
     gh_feat_ok gamemode || return 0
     _gh_gamecmd_ok || return 0
     _ghg_mode=$(gh_opt_get "$_ghg_pkg" gamemode performance)
@@ -637,15 +699,15 @@ gh_prearm() {   # $1=pkg
         standard) _ghg_mn=1 ;; performance) _ghg_mn=2 ;; battery) _ghg_mn=3 ;; *) _ghg_mn=2 ;;
     esac
     if _gh_gm_try "$_ghg_mn" "$_ghg_ds" "$_ghg_fps" || _gh_gm_try "$_ghg_mn" "$_ghg_ds" off; then
-        _gh_log APPLIED "preset $(_gh_opt "$_ghg_pkg" PRESET) dipasang lebih dulu untuk $_ghg_pkg (mode $_ghg_mode downscale=$_ghg_ds fps=$_ghg_fps)"
+        _gh_log APPLIED "game mode dipasang lebih dulu untuk $_ghg_pkg (preset=$(_gh_opt "$_ghg_pkg" PRESET) mode $_ghg_mode downscale=$_ghg_ds fps=$_ghg_fps)"
     else
-        _gh_log WARN "preset gagal dipasang lebih dulu untuk $_ghg_pkg"
+        _gh_log WARN "game mode gagal dipasang lebih dulu untuk $_ghg_pkg"
     fi
 }
 
 gh_prearm_all() {
     [ -f "$GH_OPTS" ] || return 0
-    sed -n 's/^\([^:]*\):PRESET=.*/\1/p' "$GH_OPTS" 2>/dev/null | while IFS= read -r _gpa; do
+    sed -n 's/^\([^:]*\):\(PRESET\|gamemode\|downscale\|fps\)=.*/\1/p' "$GH_OPTS" 2>/dev/null | sort -u | while IFS= read -r _gpa; do
         pidof "$_gpa" >/dev/null 2>&1 && continue   # sedang jalan: biarkan, berlaku di buka berikutnya
         gh_prearm "$_gpa"
     done
@@ -660,7 +722,12 @@ gh_unarm() {   # $1=pkg
 
 gh_unarm_all() {
     [ -f "$GH_OPTS" ] || return 0
-    sed -n 's/^\([^:]*\):PRESET=.*/\1/p' "$GH_OPTS" 2>/dev/null | while IFS= read -r _gpu; do gh_unarm "$_gpu"; done
+    sed -n 's/^\([^:]*\):\(PRESET\|gamemode\|downscale\|fps\)=.*/\1/p' "$GH_OPTS" 2>/dev/null | sort -u | while IFS= read -r _gpu; do gh_unarm "$_gpu"; done
+}
+
+# Setelah opsi game diubah: masih ada pengaturan Game Mode -> pasang ulang; sudah kosong -> buang override.
+gh_rearm_or_unarm() {   # $1=pkg
+    if _gh_armed "$1"; then gh_prearm "$1"; else gh_unarm "$1"; fi
 }
 
 _gh_gm_try() {   # $1=mode (angka/nama) $2=downscale|off $3=fps|off; paket dari $_ghg_pkg
@@ -677,9 +744,13 @@ _gh_gm_off() {
     rm -f "$GH_GM_MARK"
     _ghg_p=${_ghg_p%%\|*}
     [ -n "$_ghg_p" ] || return 0
-    # Game dengan preset: override dipertahankan supaya buka berikutnya (dari launcher) sudah memakainya.
-    if [ -n "$(_gh_opt "$_ghg_p" PRESET)" ]; then
-        _gh_log INFO "game mode override dipertahankan untuk $_ghg_p (preset $(_gh_opt "$_ghg_p" PRESET))"
+    # Game dengan pengaturan Game Mode (preset, atau gamemode/downscale/fps): override dipertahankan supaya buka
+    # berikutnya (dari launcher) sudah memakainya.
+    if _gh_armed "$_ghg_p"; then
+        _gh_log INFO "game mode override dipertahankan untuk $_ghg_p (preset=$(_gh_opt "$_ghg_p" PRESET) fps=$(_gh_opt "$_ghg_p" fps))"
+        # Game keluar = saat paling aman memasang `cmd game set` untuk buka berikutnya (nilai terbaru, termasuk bila
+        # ROM membuang override). Proses masih hidup: tunda sampai mati.
+        if pidof "$_ghg_p" >/dev/null 2>&1; then _gh_gm_defer "$_ghg_p"; else gh_prearm "$_ghg_p"; fi
         return 0
     fi
     _gh_gamecmd_ok && cmd game reset "$_ghg_p" >/dev/null 2>&1
@@ -806,7 +877,7 @@ gh_caps() {
     printf 'mitigated=%s\n' "$(gh_mit_check | sed 's/^off://' | tr '\n' ',' | sed 's/,$//')"
 }
 
-# ---------------------------------------------------------------- Overdrive (mesin sendiri, overdrive.sh)
+# ---------------------------------------------------------------- Suhsin (mesin sendiri, overdrive.sh)
 _gh_ovd_sh() {
     for _gc in "${COMMON:-/nonexistent}/overdrive.sh" "${MODDIR:-/nonexistent}/overdrive.sh" \
                "${HSIN_MOD_DIR:-/nonexistent}/common/overdrive.sh" \
@@ -843,6 +914,171 @@ _gh_idle_off() {
     for _ghc in 6 7; do printf '%s' "$_ghi" > "/sys/devices/system/cpu/cpu$_ghc/cpuidle/state1/disable" 2>/dev/null; done
 }
 
+# ---------------------------------------------------------------- batas CPU per game (opsi cpu)
+# Memakai urutan frekuensi (bukan hitungan): /system/bin/sh 32-bit tidak aman untuk frekuensi besar.
+_gh_cpu_on() {
+    _gcp=$(_gh_opt "$1" cpu)
+    case "$_gcp" in ''|*[!0-9]*) return 0 ;; esac
+    [ "$_gcp" -ge 20 ] && [ "$_gcp" -le 99 ] || return 0
+    [ -f "$GH_CPU_PREV" ] && return 0
+    : > "$GH_CPU_PREV.tmp" 2>/dev/null || return 0
+    for _gcpp in /sys/devices/system/cpu/cpufreq/policy*; do
+        [ -w "$_gcpp/scaling_max_freq" ] || continue
+        _gcav=$(tr -s ' \n' ' ' < "$_gcpp/scaling_available_frequencies" 2>/dev/null)
+        [ -n "$_gcav" ] || continue
+        _gcl=$(printf '%s\n' $_gcav | sort -n | tr '\n' ' ')
+        set -- $_gcl
+        _gcn=$#; _gci=$(( ((_gcn - 1) * _gcp) / 100 )); _gck=0; _gct=""
+        for _gcf in "$@"; do [ "$_gck" -eq "$_gci" ] && { _gct=$_gcf; break; }; _gck=$((_gck + 1)); done
+        [ -n "$_gct" ] || continue
+        printf '%s|%s\n' "$_gcpp" "$(tr -d '[:space:]' < "$_gcpp/scaling_max_freq")" >> "$GH_CPU_PREV.tmp"
+        # turunkan min dulu bila lebih tinggi dari batas baru, lalu max
+        _gcm=$(tr -d '[:space:]' < "$_gcpp/scaling_min_freq" 2>/dev/null)
+        [ -n "$_gcm" ] && [ "$(printf '%s\n%s\n' "$_gcm" "$_gct" | sort -n | tail -n 1)" = "$_gcm" ] && [ "$_gcm" != "$_gct" ] && printf '%s' "$_gct" > "$_gcpp/scaling_min_freq" 2>/dev/null
+        printf '%s' "$_gct" > "$_gcpp/scaling_max_freq" 2>/dev/null
+    done
+    if [ -s "$GH_CPU_PREV.tmp" ]; then
+        mv -f "$GH_CPU_PREV.tmp" "$GH_CPU_PREV"
+        printf '%s\n' "$_gcp" > "$GH_CPU_CAP" 2>/dev/null
+        _gh_log APPLIED "batas CPU $_gcp% dipasang untuk $1"
+    else
+        rm -f "$GH_CPU_PREV.tmp"
+    fi
+}
+_gh_cpu_off() {
+    [ -f "$GH_CPU_PREV" ] || return 0
+    rm -f "$GH_CPU_CAP"
+    while IFS='|' read -r _gcpp _gcmx; do
+        [ -w "$_gcpp/scaling_max_freq" ] && case "$_gcmx" in ''|*[!0-9]*) ;; *) printf '%s' "$_gcmx" > "$_gcpp/scaling_max_freq" 2>/dev/null ;; esac
+    done < "$GH_CPU_PREV"
+    rm -f "$GH_CPU_PREV"
+    _gh_log RESTORED "batas CPU dikembalikan"
+}
+
+
+# ---------------------------------------------------------------- batas GPU + atur langsung saat main
+# Batas GPU hanya berlaku selama game ini main (tidak disimpan): dikembalikan di gh_stop.
+_gh_gpu_dir() {
+    for _ggd in /sys/class/devfreq/*gpu* /sys/class/devfreq/*mali* /sys/class/devfreq/*kgsl* /sys/class/devfreq/*ged* /sys/class/devfreq/*pvr* /sys/class/devfreq/*3d0* /sys/class/kgsl/kgsl-3d0/devfreq; do
+        [ -f "$_ggd/min_freq" ] && [ -w "$_ggd/max_freq" ] && [ -f "$_ggd/available_frequencies" ] && { printf '%s' "$_ggd"; return 0; }
+    done
+    return 1
+}
+_gh_gpu_off() {
+    [ -f "$GH_GPU_PREV" ] || return 0
+    rm -f "$GH_GPU_CAP"
+    IFS='|' read -r _ggp _ggmx _ggmn < "$GH_GPU_PREV"
+    if [ -w "$_ggp/max_freq" ]; then
+        case "$_ggmx" in ''|*[!0-9]*) ;; *) printf '%s' "$_ggmx" > "$_ggp/max_freq" 2>/dev/null ;; esac
+    fi
+    rm -f "$GH_GPU_PREV"
+    _gh_log RESTORED "batas GPU dikembalikan"
+}
+_gh_gpu_on() {   # $1=persen 20..99
+    _ggd=$(_gh_gpu_dir) || return 1
+    _ggav=$(tr -s ' \n' ' ' < "$_ggd/available_frequencies" 2>/dev/null)
+    [ -n "$_ggav" ] || return 1
+    _ggl=$(printf '%s\n' $_ggav | sort -n | tr '\n' ' ')
+    set -- "$1" $_ggl
+    _ggp=$1; shift
+    _ggn=$#; _ggi=$(( ((_ggn - 1) * _ggp) / 100 )); _ggk=0; _ggt=""
+    for _ggf in "$@"; do [ "$_ggk" -eq "$_ggi" ] && { _ggt=$_ggf; break; }; _ggk=$((_ggk + 1)); done
+    [ -n "$_ggt" ] || return 1
+    [ -f "$GH_GPU_PREV" ] || printf '%s|%s|%s\n' "$_ggd" "$(tr -d '[:space:]' < "$_ggd/max_freq")" "$(tr -d '[:space:]' < "$_ggd/min_freq")" > "$GH_GPU_PREV" 2>/dev/null
+    _ggm=$(tr -d '[:space:]' < "$_ggd/min_freq" 2>/dev/null)
+    [ -n "$_ggm" ] && [ "$(printf '%s\n%s\n' "$_ggm" "$_ggt" | sort -n | tail -n 1)" = "$_ggm" ] && [ "$_ggm" != "$_ggt" ] && printf '%s' "$_ggt" > "$_ggd/min_freq" 2>/dev/null
+    printf '%s' "$_ggt" > "$_ggd/max_freq" 2>/dev/null
+    printf '%s\n' "$_ggp" > "$GH_GPU_CAP" 2>/dev/null
+    _gh_log APPLIED "batas GPU $_ggp% dipasang"
+}
+
+# $1=pkg $2=cpu|gpu $3=persen. CPU disimpan sebagai opsi game (ikut dipakai buka berikutnya); GPU hanya sesi ini.
+gh_live_set() {
+    _glp="$1"; _glk="$2"; _glv="$3"
+    case "$_glv" in ''|*[!0-9]*) echo "ERROR: nilai = angka persen"; return 1 ;; esac
+    [ "$_glv" -ge 20 ] && [ "$_glv" -le 100 ] || { echo "ERROR: persen 20 sampai 100"; return 1; }
+    _glact=0; [ "$(cat "$GH_MARK" 2>/dev/null)" = "$_glp" ] && _glact=1
+    case "$_glk" in
+        cpu)
+            [ "$_glact" = 1 ] && _gh_cpu_off
+            gh_opt_set "$_glp" cpu "$_glv" >/dev/null || return 1
+            if [ "$_glact" = 1 ]; then
+                [ "$_glv" -lt 100 ] && _gh_cpu_on "$_glp"
+                echo "OK: batas CPU $_glv% langsung dipasang"
+            else
+                echo "OK: batas CPU $_glv% tersimpan, berlaku saat game dibuka"
+            fi ;;
+        gpu)
+            [ "$_glact" = 1 ] || { echo "ERROR: game tidak sedang main"; return 1; }
+            if [ "$_glv" -ge 100 ]; then _gh_gpu_off; echo "OK: batas GPU dilepas"
+            else _gh_gpu_on "$_glv" && echo "OK: batas GPU $_glv% dipasang sampai game ditutup" || { echo "ERROR: GPU tidak mendukung"; return 1; }; fi ;;
+        *) echo "ERROR: kunci = cpu|gpu"; return 1 ;;
+    esac
+}
+
+# Pin thread render game ke core besar (taskset). DEFAULT MATI: app.conf PIN_RENDER=on. Hanya bila thread render
+# JELAS: tepat satu thread khusus mesin game (UnityGfxDevice/RHIThread/RenderingThread), atau bila tidak ada,
+# tepat satu RenderThread HWUI. Nol atau lebih dari satu = dilewati (tidak menebak). Tanpa core besar yang jelas
+# (semua core sama cepat) juga dilewati. Pin hilang sendiri saat proses game mati; tidak ada yang perlu dipulihkan.
+_gh_pin_render() {   # $1=pkg
+    [ "$(_gh_conf PIN_RENDER off)" = "on" ] || return 0
+    command -v taskset >/dev/null 2>&1 || return 0
+    _ghn_pr="${HSIN_PROC:-/proc}"
+    if [ -f "$GH_PIN" ]; then
+        _ghn_old=""; read -r _ghn_pid _ghn_old < "$GH_PIN" 2>/dev/null
+        [ -n "$_ghn_old" ] && [ -d "$_ghn_pr/$_ghn_pid/task/$_ghn_old" ] && return 0
+        rm -f "$GH_PIN"
+    fi
+    _ghn_pid=$(pidof "$1" 2>/dev/null | cut -d' ' -f1)
+    case "$_ghn_pid" in ''|*[!0-9]*) return 0 ;; esac
+    _ghn_eng=""; _ghn_ne=0; _ghn_hw=""; _ghn_nh=0
+    for _ghn_t in "$_ghn_pr/$_ghn_pid"/task/*; do
+        [ -r "$_ghn_t/comm" ] || continue
+        _ghn_tid=${_ghn_t##*/}
+        read -r _ghn_c < "$_ghn_t/comm" 2>/dev/null
+        case "$_ghn_c" in
+            UnityGfxDevice*|RHIThread*|RenderingThread*) _ghn_eng=$_ghn_tid; _ghn_ne=$((_ghn_ne + 1)) ;;
+            RenderThread) _ghn_hw=$_ghn_tid; _ghn_nh=$((_ghn_nh + 1)) ;;
+        esac
+    done
+    _ghn_tid=""
+    if [ "$_ghn_ne" -eq 1 ]; then _ghn_tid=$_ghn_eng
+    elif [ "$_ghn_ne" -eq 0 ] && [ "$_ghn_nh" -eq 1 ]; then _ghn_tid=$_ghn_hw
+    else
+        _gh_log INFO "pin thread render dilewati untuk $1: thread tidak jelas (mesin=$_ghn_ne render=$_ghn_nh)"
+        return 0
+    fi
+    # core besar = core dengan cpuinfo_max_freq tertinggi; kalau semua sama, tidak ada "besar"
+    _ghn_max=0; _ghn_min=999999999; _ghn_mask=0
+    for _ghn_f in "${SYSFS_CPU_PREFIX:-/sys/devices/system/cpu}"/cpu[0-9]*/cpufreq/cpuinfo_max_freq; do
+        [ -r "$_ghn_f" ] || continue
+        read -r _ghn_v < "$_ghn_f" 2>/dev/null
+        _gh_num "$_ghn_v" || continue
+        [ "$_ghn_v" -gt "$_ghn_max" ] && _ghn_max=$_ghn_v
+        [ "$_ghn_v" -lt "$_ghn_min" ] && _ghn_min=$_ghn_v
+    done
+    if [ "$_ghn_max" -le "$_ghn_min" ]; then
+        _gh_log INFO "pin thread render dilewati untuk $1: tidak ada core besar yang jelas"
+        return 0
+    fi
+    for _ghn_f in "${SYSFS_CPU_PREFIX:-/sys/devices/system/cpu}"/cpu[0-9]*/cpufreq/cpuinfo_max_freq; do
+        [ -r "$_ghn_f" ] || continue
+        read -r _ghn_v < "$_ghn_f" 2>/dev/null
+        [ "$_ghn_v" = "$_ghn_max" ] || continue
+        _ghn_n=${_ghn_f%/cpufreq/*}; _ghn_n=${_ghn_n##*/cpu}
+        _gh_num "$_ghn_n" || continue
+        _ghn_mask=$((_ghn_mask | (1 << _ghn_n)))
+    done
+    [ "$_ghn_mask" -gt 0 ] || return 0
+    _ghn_hex=$(printf '%x' "$_ghn_mask")
+    if taskset -p "$_ghn_hex" "$_ghn_tid" >/dev/null 2>&1; then
+        printf '%s %s\n' "$_ghn_pid" "$_ghn_tid" > "$GH_PIN" 2>/dev/null
+        _gh_log APPLIED "pin thread render $_ghn_tid ($1) ke core besar mask 0x$_ghn_hex"
+    else
+        _gh_log WARN "taskset gagal untuk thread render $_ghn_tid ($1)"
+    fi
+}
+
 gh_start() {
     printf '%s\n' "$1" > "$GH_MARK" 2>/dev/null
     if [ ! -f "$GH_STATE/.perf_stable_v1" ]; then printf '' > "$GH_STATE/GAME_DND_ON" 2>/dev/null; printf '' > "$GH_STATE/.perf_stable_v1" 2>/dev/null; fi
@@ -853,24 +1089,31 @@ gh_start() {
     _gh_now > "$GH_PRIO_T" 2>/dev/null
     _gh_dnd_on "$1"
     [ "$(_gh_opt "$1" LITE)" = "1" ] || _gh_refresh_on "$1"
-    # Overdrive otomatis untuk game ini (opsi OVD=on); mode ringan menimpa.
+    # Suhsin otomatis untuk game ini (opsi OVD=on); mode ringan menimpa.
     if [ "$(_gh_opt "$1" OVD)" = "on" ] && [ "$(_gh_opt "$1" LITE)" != "1" ]; then
         _gh_ovd start "$1"
     fi
+    _gh_cpu_on "$1"
     _gh_gm_on "$1"
     _gh_preload "$1"
     command -v mf_start_clean >/dev/null 2>&1 && mf_start_clean "$1"
+    [ "$(_gh_conf LATENCY_SENS on)" = "off" ] || { command -v gb_latsens_on >/dev/null 2>&1 && gb_latsens_on; }
+    _gh_pin_render "$1"
 }
 
 gh_stop() {
     _ghs=$(cat "$GH_MARK" 2>/dev/null)
-    rm -f "$GH_MARK" "$GH_PEND" "$GH_PRIO_T"
-    _gh_ovd_exists && _gh_ovd stop "game selesai"
+    rm -f "$GH_MARK" "$GH_PEND" "$GH_PRIO_T" "$GH_PIN"
+    # Puncak bebas (_all) tidak terikat game: hanya Puncak milik game ini yang ikut ditutup.
+    if _gh_ovd_exists && [ "$(sed -n '1p' "$GH_STATE/.ovd_active" 2>/dev/null)" != "_all" ]; then _gh_ovd stop "game selesai"; fi
+    _gh_cpu_off
+    _gh_gpu_off
     _gh_dnd_off
     _gh_idle_off
     _gh_refresh_off
     _gh_render_restore
     _gh_angle_restore
+    command -v gb_latsens_off >/dev/null 2>&1 && gb_latsens_off
     _gh_gm_off
     [ -n "$_ghs" ] && _gh_log INFO "game selesai: $_ghs"
     return 0
@@ -905,10 +1148,17 @@ gh_tick() {
         _ght_now=$(_gh_now)
     fi
     _gh_num "$_ght_now" || return 0
-    # Penjaga Overdrive mati tapi uperf/fas-rs masih beku atau frekuensi masih terkunci: pulihkan.
+    # Penjaga Suhsin mati tapi uperf/fas-rs masih beku atau frekuensi masih terkunci: pulihkan.
     if _gh_ovd_exists; then
         _gop=""; [ -r "$GH_STATE/.ovd_pid" ] && read -r _gop < "$GH_STATE/.ovd_pid" 2>/dev/null
         if ! _gh_num "$_gop" || [ ! -d "/proc/$_gop" ]; then _gh_ovd recover; fi
+    fi
+    if [ -f "$GH_GM_REARM" ]; then
+        _ght_rp=""; read -r _ght_rp < "$GH_GM_REARM" 2>/dev/null
+        case "$_ght_rp" in
+            ''|*[!A-Za-z0-9._]*) rm -f "$GH_GM_REARM" ;;
+            *) pidof "$_ght_rp" >/dev/null 2>&1 || { rm -f "$GH_GM_REARM"; gh_rearm_or_unarm "$_ght_rp"; } ;;
+        esac
     fi
     if [ -f "$GH_MARK" ]; then
         _ght_m=""; read -r _ght_m < "$GH_MARK" 2>/dev/null
@@ -925,6 +1175,7 @@ gh_tick() {
         _gh_num "$_ght_l" || _ght_l=0
         if [ $((_ght_now - _ght_l)) -ge "$GH_PRIO_EVERY" ]; then
             _gh_prio_apply "$_ght_m"
+            _gh_pin_render "$_ght_m"   # thread render bisa lahir belakangan; murah bila sudah terpin atau PIN_RENDER mati
             echo "$_ght_now" > "$GH_PRIO_T" 2>/dev/null
         fi
         return 0

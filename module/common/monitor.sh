@@ -293,6 +293,9 @@ get_manual_profile() {
         monitor_manual_candidate=$(tr -d '[:space:]' < "$ACTIVE_PROFILE_FILE" 2>/dev/null)
         case "$monitor_manual_candidate" in
             battery|balanced|performance) monitor_manual_profile="$monitor_manual_candidate" ;;
+            # v6: mode Hsin (adapt) = balanced di luar game; Suhsin (puncak) = performance
+            adapt) monitor_manual_profile="balanced" ;;
+            puncak) monitor_manual_profile="performance" ;;
         esac
     fi
     printf '%s\n' "$monitor_manual_profile"
@@ -592,12 +595,15 @@ notify_mode_change() {
     [ "$NOTIFY_AVAILABLE" = "1" ] || return 0
     # Notifikasi mode dikirim oleh app HSIN (ongoing, tombol mode); modul tidak mengirim yang kedua.
     [ -f /data/adb/hsin/.companion_installed ] && return 0
+    # nama yang tampil ke pengguna: Hsin (otomatis) atau Suhsin (manual); bahasa mengikuti locale HP
+    case "$notify_profile" in overdrive|puncak) notify_label="Suhsin" ;; *) notify_label="Hsin" ;; esac
+    _nloc=$(getprop persist.sys.locale 2>/dev/null); [ -n "$_nloc" ] || _nloc=$(getprop ro.product.locale 2>/dev/null)
     if [ -n "$notify_pkg" ]; then
-        notify_title="HSIN: $notify_profile"
-        notify_text="$notify_pkg aktif - profile $notify_profile"
+        notify_title="HSIN: $notify_label"
+        case "$_nloc" in en*) notify_text="$notify_pkg active - mode $notify_label" ;; *) notify_text="$notify_pkg aktif - mode $notify_label" ;; esac
     else
-        notify_title="HSIN: $notify_profile"
-        notify_text="Keluar dari game - kembali ke manual ($notify_profile)"
+        notify_title="HSIN: $notify_label"
+        case "$_nloc" in en*) notify_text="Left the game - back to manual ($notify_label)" ;; *) notify_text="Keluar dari game - kembali ke manual ($notify_label)" ;; esac
     fi
     if cmd notification post -S bigtext -t "$notify_title" "$NOTIFY_TAG" "$notify_text" >/dev/null 2>&1; then
         return 0
@@ -736,20 +742,23 @@ handle_foreground_event() {
     fi
 
     # Check if current package is a game with performance profile
-    local is_game_perf=0
-    if [ -n "$(get_game_profile "$handle_pkg")" ] && [ "$handle_target" = "performance" ]; then
-        is_game_perf=1
+    local is_game_perf=0 is_game_any=0
+    if [ -n "$(get_game_profile "$handle_pkg")" ]; then
+        is_game_any=1
+        [ "$handle_target" = "performance" ] && is_game_perf=1
+    fi
+    GAME_IS_PERF=$is_game_perf
+    # .game_t0 menandai sesi game untuk SEMUA game terdaftar (mode Hsin juga): sessions.log, diagnose, dan auto-rules
+    # bergantung padanya. GameBoost di bawah tetap hanya untuk profil performance.
+    if [ "$is_game_any" -eq 1 ] && [ ! -f "$GAME_T0_FILE" ]; then
+        monitor_uptime
+        printf '%s %s\n' "${MONITOR_UP:-0}" "$handle_pkg" > "$GAME_T0_FILE" 2>/dev/null
+        rm -f "$GAME_SNAP_DONE_FILE" 2>/dev/null
     fi
     
     # GameBoost logic (rasa v20: extreme untuk game, performance = tangga mild panas)
     if [ "$is_game_perf" -eq 1 ]; then
-        # Game with performance profile detected
-        if [ ! -f "$GAME_T0_FILE" ]; then
-            monitor_uptime
-            printf '%s %s\n' "${MONITOR_UP:-0}" "$handle_pkg" > "$GAME_T0_FILE" 2>/dev/null
-            rm -f "$GAME_SNAP_DONE_FILE" 2>/dev/null
-            # Beban adaptif dipilih oleh ad_tick saat sesi dibuka (ad_open); tidak ada langkah terpisah di sini.
-        fi
+        # Game with performance profile detected (.game_t0 sudah ditulis di atas)
         if [ "$gb_active" != "1" ]; then
             # Check DISABLE_GAMEBOOST gate
             if [ -f "${HSIN_CONF_DIR:-/data/adb/hsin}/DISABLE_GAMEBOOST" ]; then
@@ -845,8 +854,10 @@ handle_foreground_event() {
             rm -f "$GB_PENDING_FILE"
         fi
     else
-        # Not a game with performance profile
-        rm -f "$GAME_T0_FILE" "$GAME_SNAP_DONE_FILE" 2>/dev/null
+        # Bukan game dengan profil performance. Game mode Hsin tetap sesi game: .game_t0 hanya dibuang untuk non-game.
+        if [ "$is_game_any" -eq 0 ]; then
+            rm -f "$GAME_T0_FILE" "$GAME_SNAP_DONE_FILE" 2>/dev/null
+        fi
         if [ "$gb_active" = "1" ]; then
             # Start grace period if not already started
             if [ ! -f "$GB_PENDING_FILE" ]; then
@@ -1119,7 +1130,9 @@ check_gb_grace_period() {
             _gb_unforce_level
             sh "$MODDIR/apply_now.sh" "$manual_prof" monitor >> "$LOG_FILE" 2>&1
             monitor_log "GAMEBOOST" "RESTORED after ${GB_GRACE}s grace, profile=$manual_prof dipasang ulang"
-            command -v ad_end >/dev/null 2>&1 && ad_end
+            # Sesi Hsin (adapt) TIDAK diakhiri di sini: grace GameBoost cuma 1 dtk, sedangkan Hsin punya grace sendiri
+            # (ad_grace_hold, 20-30 dtk) yang dihitung di ad_tick. Sebelumnya jalur ini memutus sesi Hsin tiap game
+            # ditinggalkan sebentar, lalu beban dihitung ulang dari awal.
             rm -f "$GB_PENDING_FILE"
         fi
     fi
@@ -1160,7 +1173,7 @@ check_gb_grace_period() {
                 [ "$gb_high_thr" -gt "$_tk_cap" ] 2>/dev/null && gb_high_thr=$_tk_cap
             fi
 
-            # Overdrive aktif (mode gacor, OVD_STEPDOWN bukan 1): tangga warm/high dimatikan,
+            # Suhsin aktif (mode gacor, OVD_STEPDOWN bukan 1): tangga warm/high dimatikan,
             # batas kritis digeser ke 105C. Rem darurat dipegang overdrive.sh.
             local gb_crit_thr=95000
             if [ -f "$STATE_DIR/.ovd_active" ] && \
@@ -1457,6 +1470,8 @@ check_fps_floor() {
     # (sesi MHGU 23 Nov: "belum menghasilkan sampel FPS setelah 150 dtk"). Segarkan tiap tick.
     [ -r "$STATE_DIR/fpsd.pid" ] && echo "$_ff_pkg" > "$STATE_DIR/fpsd.pkg" 2>/dev/null
     prof_lap f_alive
+    # .game_t0 kini ada juga untuk game mode Hsin; penyelamatan GameBoost di bawah hanya untuk profil performance.
+    [ "${GAME_IS_PERF:-0}" = "1" ] || return 0
     [ -r "$STATE_DIR/fpsd.out" ] || return 0
     monitor_fps_stat_v "$STATE_DIR/fpsd.out" "$_ff_pkg" || return 0
     prof_lap f_stat
@@ -1492,7 +1507,7 @@ check_fps_floor() {
         if [ ! -f "$FPS_RESCUE_FILE" ]; then
             _ff_cause=$(fps_drop_cause)
             printf '%s|%s|ovd|%s\n' "$_ff_now" "$_ff_pkg" "$_ff_cause" > "$FPS_RESCUE_FILE" 2>/dev/null
-            monitor_log "FPS-LOOP" "1% low=${_ff_p1} FPS <20 (${_ff_stall}ms, ${_ff_cause}): Puncak sudah maksimum, tanpa aksi"
+            monitor_log "FPS-LOOP" "1% low=${_ff_p1} FPS <20 (${_ff_stall}ms, ${_ff_cause}): Suhsin sudah maksimum, tanpa aksi"
         fi
         return 0
     fi
