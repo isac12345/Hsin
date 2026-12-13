@@ -4,4 +4,6 @@
 pub mod adapt;
 pub mod diagnose;
 pub mod kv;
+pub mod log;
+pub mod models;
 pub mod status;
