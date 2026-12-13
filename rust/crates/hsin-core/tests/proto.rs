@@ -99,11 +99,13 @@ fn uid_dari_packages_list() {
 
 #[test]
 fn izin_peer() {
-    assert!(peer_allowed(0, None));
-    assert!(peer_allowed(10234, Some(10234)));
-    assert!(!peer_allowed(10235, Some(10234)));
-    assert!(!peer_allowed(10234, None));
-    assert!(!peer_allowed(2000, Some(10234))); // shell adb bukan root
+    assert!(peer_allowed(0, 0, None));
+    assert!(peer_allowed(10234, 0, Some(10234)));
+    assert!(!peer_allowed(10235, 0, Some(10234)));
+    assert!(!peer_allowed(10234, 0, None));
+    assert!(!peer_allowed(2000, 0, Some(10234))); // shell adb bukan root
+    assert!(peer_allowed(1001, 1001, None)); // daemon non-root: pemilik sendiri boleh
+    assert!(!peer_allowed(1002, 1001, None));
 }
 
 #[test]
@@ -137,7 +139,7 @@ impl Exec for Spy {
 #[test]
 fn bayangan_tidak_menjalankan() {
     let mut s = Spy { ran: vec![], shadow: vec![] };
-    let r = handle("HSIN1 q1 profile battery\n", 0, None, true, &mut s);
+    let r = handle("HSIN1 q1 profile battery\n", 0, 0, None, true, &mut s);
     assert!(s.ran.is_empty());
     assert_eq!(s.shadow, vec![vec!["profile".to_string(), "battery".to_string()]]);
     assert_eq!(decode_reply(&r).unwrap().1, Ok("shadow: profile battery\n".to_string()));
@@ -146,10 +148,10 @@ fn bayangan_tidak_menjalankan() {
 #[test]
 fn aktif_menjalankan_hanya_yang_sah() {
     let mut s = Spy { ran: vec![], shadow: vec![] };
-    let r = handle("HSIN1 q2 status\n", 10234, Some(10234), false, &mut s);
+    let r = handle("HSIN1 q2 status\n", 10234, 0, Some(10234), false, &mut s);
     assert_eq!(s.ran.len(), 1);
     assert_eq!(decode_reply(&r).unwrap().1, Ok("hasil\n".to_string()));
-    let r = handle("HSIN1 q3 shell id\n", 10234, Some(10234), false, &mut s);
+    let r = handle("HSIN1 q3 shell id\n", 10234, 0, Some(10234), false, &mut s);
     assert_eq!(s.ran.len(), 1, "perintah di luar allowlist tidak boleh jalan");
     assert_eq!(decode_reply(&r).unwrap().0, "q3");
     assert!(decode_reply(&r).unwrap().1.is_err());
@@ -159,7 +161,7 @@ fn aktif_menjalankan_hanya_yang_sah() {
 fn peer_asing_ditolak_sebelum_apa_pun() {
     let mut s = Spy { ran: vec![], shadow: vec![] };
     for (uid, app) in [(10999u32, Some(10234u32)), (2000, Some(10234)), (u32::MAX, None), (10234, None)] {
-        let r = handle("HSIN1 q profile battery\n", uid, app, false, &mut s);
+        let r = handle("HSIN1 q profile battery\n", uid, 0, app, false, &mut s);
         let (_, res) = decode_reply(&r).unwrap();
         assert_eq!(res.unwrap_err().0, "denied");
     }
@@ -169,6 +171,6 @@ fn peer_asing_ditolak_sebelum_apa_pun() {
 #[test]
 fn id_tidak_sah_tidak_dipantulkan() {
     let mut s = Spy { ran: vec![], shadow: vec![] };
-    let r = handle("HSIN1 <script> status\n", 0, None, false, &mut s);
+    let r = handle("HSIN1 <script> status\n", 0, 0, None, false, &mut s);
     assert_eq!(decode_reply(&r).unwrap().0, "0");
 }

@@ -110,7 +110,7 @@ fn serve_conn(mut s: UnixStream, state: PathBuf, common: PathBuf) {
     } else {
         let shadow = !state.join("hsind.live").exists();
         let mut r = Runner { common, state };
-        handle(&line, uid, app_uid(), shadow, &mut r)
+        handle(&line, uid, unsafe { libc::geteuid() }, app_uid(), shadow, &mut r)
     };
     let _ = s.write_all(reply.as_bytes());
 }

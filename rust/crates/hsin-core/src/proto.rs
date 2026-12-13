@@ -181,9 +181,10 @@ pub fn packages_list_uid(text: &str, pkg: &str) -> Option<u32> {
     })
 }
 
-/// Siapa boleh menyambung: root, atau uid aplikasi HSIN yang tercatat.
-pub fn peer_allowed(peer_uid: u32, app_uid: Option<u32>) -> bool {
-    peer_uid == 0 || app_uid == Some(peer_uid)
+/// Siapa boleh menyambung: root, pemilik proses daemon sendiri (tidak menambah hak apa pun), atau uid aplikasi HSIN
+/// yang tercatat di packages.list.
+pub fn peer_allowed(peer_uid: u32, self_uid: u32, app_uid: Option<u32>) -> bool {
+    peer_uid == 0 || peer_uid == self_uid || app_uid == Some(peer_uid)
 }
 
 /// Eksekutor perintah (di HP = `sh hsinctl.sh <argv>`; pada uji = palsu).
@@ -195,8 +196,8 @@ pub trait Exec {
 
 /// Satu permintaan -> satu balasan lengkap. Urutan pemeriksaan: peer -> sintaks/allowlist -> mode -> eksekusi.
 /// Mode bayangan tidak pernah memanggil `run`: hanya mencatat dan menjawab `shadow`.
-pub fn handle(line: &str, peer_uid: u32, app_uid: Option<u32>, shadow: bool, ex: &mut dyn Exec) -> String {
-    if !peer_allowed(peer_uid, app_uid) {
+pub fn handle(line: &str, peer_uid: u32, self_uid: u32, app_uid: Option<u32>, shadow: bool, ex: &mut dyn Exec) -> String {
+    if !peer_allowed(peer_uid, self_uid, app_uid) {
         return encode_err("0", "denied", "peer tidak diizinkan");
     }
     let req = match parse_request(line) {
