@@ -1,0 +1,40 @@
+[package]
+name = "hsin-ui"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "hsin_ui"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+hsin-core = { path = "../rust/crates/hsin-core" }
+log = "0.4"
+
+# Android: sama dengan spike yang lulus di HP (fitur bawaan slint + backend activity).
+[target.'cfg(target_os = "android")'.dependencies]
+slint = { version = "=1.19.1", features = ["backend-android-activity-06", "image-default-formats"] }
+android_logger = "=0.15.1"
+jni = "0.21"
+
+# Host (uji tata letak dan screenshot): perender perangkat lunak saja, tanpa jendela.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "renderer-software", "software-renderer-systemfonts", "image-default-formats"] }
+# hanya untuk menyalakan dekoder gambar di host (di Android sudah dinyalakan backend-nya)
+i-slint-core = { version = "=1.19.1", features = ["image-decoders"] }
+
+[build-dependencies]
+slint-build = "=1.19.1"
+
+[dev-dependencies]
+png = "0.17"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
+
+[workspace]

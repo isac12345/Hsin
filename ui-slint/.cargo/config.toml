@@ -1,0 +1,5 @@
+# Halaman 16 KB (Android 15+): LOAD segment harus selaras 0x4000. Dicek lagi di CI dengan readelf.
+[target.aarch64-linux-android]
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
+[target.armv7-linux-androideabi]
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]

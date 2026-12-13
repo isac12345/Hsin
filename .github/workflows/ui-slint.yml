@@ -1,0 +1,66 @@
+name: ui-slint
+
+# UI Slint HSIN (rombak): uji layar di host (screenshot perender perangkat lunak) dan bukti kompilasi Android arm64.
+# Belum masuk APK utama. Tidak menyentuh versi/modul.
+on:
+  workflow_dispatch: {}
+  push:
+    paths:
+      - "ui-slint/**"
+      - "rust/crates/hsin-core/**"
+      - ".github/workflows/ui-slint.yml"
+
+concurrency:
+  group: ui-slint
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: SDK 34 (android.jar untuk backend Slint)
+        run: |
+          SDKM=$(ls "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
+          if [ -n "$SDKM" ]; then
+            yes | "$SDKM" --licenses >/dev/null 2>&1 || true
+            ls -d "$ANDROID_SDK_ROOT"/platforms/android-34 >/dev/null 2>&1 || "$SDKM" "platforms;android-34" "build-tools;34.0.0"
+          fi
+          test -f "$ANDROID_SDK_ROOT/platforms/android-34/android.jar" || { echo "::error::android.jar 34 tidak ada"; exit 1; }
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_JAR=$ANDROID_SDK_ROOT/platforms/android-34/android.jar" >> "$GITHUB_ENV"
+
+      - name: Rust (versi dipin)
+        run: |
+          rustup toolchain install 1.97.0 --profile minimal --target aarch64-linux-android
+          rustup default 1.97.0
+          NDK="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}}"
+          test -d "$NDK" || { echo "::error::NDK tidak ditemukan"; exit 1; }
+          echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
+
+      - name: Uji layar di host (perilaku + screenshot)
+        working-directory: ui-slint
+        run: |
+          HSIN_SNAP_DIR=$PWD/snap cargo test --locked
+          ls -la snap
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ui-slint-snapshots
+          path: ui-slint/snap/*.png
+
+      - name: cargo-ndk (versi dipin)
+        run: cargo install cargo-ndk --version 4.1.2 --locked
+
+      - name: Kompilasi libhsin_ui.so (arm64) dan periksa
+        working-directory: ui-slint
+        run: |
+          cargo ndk -t arm64-v8a -o out/jniLibs build --release --locked
+          SO=out/jniLibs/arm64-v8a/libhsin_ui.so
+          NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "$NDK_BIN/llvm-readelf" -lW "$SO" | awk '/LOAD/ { if ($NF != "0x4000") bad=1 } END { exit bad }' \
+            || { echo "::error::LOAD segment tidak selaras 16 KB"; exit 1; }
+          "$NDK_BIN/llvm-nm" -D "$SO" | grep -E ' T (android_main|ANativeActivity_onCreate|Java_com_hsin_SlintBridge_push|Java_com_hsin_SlintBridge_pollCmds)' 
+          test "$("$NDK_BIN/llvm-nm" -D "$SO" | grep -cE ' T (Java_com_hsin_SlintBridge_push|Java_com_hsin_SlintBridge_pollCmds)')" = 2 || { echo "::error::simbol JNI tidak diekspor"; exit 1; }
+          echo "ukuran .so: $(stat -c %s "$SO") byte"

@@ -1,0 +1,302 @@
+import "../../app/src/main/assets/fonts/body.ttf";
+import "../../app/src/main/assets/fonts/bold.ttf";
+import "../../app/src/main/assets/fonts/disp.ttf";
+import { Th } from "theme.slint";
+export { Th }
+
+export struct GameRow {
+    pkg: string,
+    label: string,
+    initial: string,
+    suhsin: bool,
+    info: string,
+}
+
+component Tab inherits Rectangle {
+    in property <string> name;
+    in property <bool> on;
+    callback clicked();
+    height: 68px;
+    ta := TouchArea { clicked => { root.clicked(); } }
+    Rectangle {
+        x: 3px; y: 8px; width: 5px;
+        height: root.on ? 52px : 0px;
+        background: Th.ink;
+        animate height { duration: 220ms; easing: ease-out; }
+    }
+    // ikon: lingkaran terbuka (Mode), kotak (Game), tiga garis (Setting) dibuat dari bentuk dasar
+    Rectangle {
+        x: (parent.width - 26px) / 2; y: 10px + (ta.pressed ? 1px : 0px);
+        width: 26px; height: 26px;
+        border-width: 2px; border-color: root.on ? Th.ink : Th.ink2;
+        border-radius: root.name == "Mode" ? 13px : 4px;
+    }
+    Text {
+        y: 42px; width: parent.width; horizontal-alignment: center;
+        text: root.name; font-size: 11.5px; font-weight: 800;
+        font-family: Th.bold; color: root.on ? Th.ink : Th.ink2;
+    }
+}
+
+component Rail inherits Rectangle {
+    in property <int> tab;
+    in property <[string]> names;
+    in property <length> inset-left: 0px;
+    callback tab-clicked(int);
+    background: Th.paper2;
+    Rectangle { x: parent.width - 3px; width: 3px; background: Th.ink; }
+    // logo ensō
+    Rectangle {
+        x: root.inset-left + (76px - 34px) / 2; y: 17px; width: 34px; height: 34px;
+        border-width: 3px; border-color: Th.ink; border-radius: 17px;
+        Rectangle { width: 9px; height: 9px; border-radius: 4.5px; background: Th.ink; }
+    }
+    for n[i] in root.names: Tab {
+        x: root.inset-left; y: 68px + i * 74px; width: 76px;
+        name: n; on: root.tab == i;
+        clicked => { root.tab-clicked(i); }
+    }
+}
+
+component ModeCard inherits Rectangle {
+    in property <string> title;
+    in property <string> sub;
+    in property <bool> active;
+    in property <bool> suhsin;
+    in property <image> avatar;
+    in property <int> beban;
+    in property <string> active-text;
+    in property <string> standby-text;
+    in property <string> load-text;
+    in property <bool> thermal-supported;
+    in property <bool> thermal-on;
+    in property <string> thermal-text;
+    callback picked();
+    callback thermal(bool);
+    property <color> fg: active ? Th.paper : Th.ink;
+    background: active ? Th.ink : Th.card;
+    border-width: suhsin ? 2.2px : 1.8px; border-color: Th.ink; border-radius: 2px;
+    animate background { duration: 300ms; easing: ease-out; }
+    scale-ta := TouchArea { clicked => { if (!root.active) { root.picked(); } } }
+    transform-scale: scale-ta.pressed ? 0.985 : 1.0;
+
+    Text { x: 18px; y: -2px; text: root.title; font-size: 40px; font-family: Th.disp; color: root.fg; }
+    Text { x: 18px; y: 58px; text: root.sub; font-size: 13px; font-family: Th.body; color: root.fg; opacity: 0.78; }
+    Rectangle {
+        x: parent.width - 100px - 20px; y: (parent.height - 100px) / 2 - 6px; width: 100px; height: 100px;
+        border-radius: 50px; border-width: root.suhsin ? 3.6px : 2.4px; border-color: root.fg; clip: true;
+        Image { source: root.avatar; width: parent.width; height: parent.height; }
+    }
+    // bagian bawah-kiri: indikator beban (Hsin) atau saklar thermal (Suhsin)
+    if !root.suhsin: Rectangle {
+        x: 26px; y: parent.height - 38px; height: 30px; width: 200px;
+        for b in 4: Rectangle {
+            x: b * 22px - 7px + 0px; y: 8px; width: 14px; height: 14px; border-radius: 7px;
+            border-width: 1.8px; border-color: root.fg;
+            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.fg; visible: root.active && b <= root.beban; }
+        }
+        Text { x: 4 * 22px + 4px; y: 6px; text: root.active ? root.load-text + " " + root.beban : root.standby-text;
+               font-size: 13px; font-weight: 800; font-family: Th.bold; color: root.fg; }
+    }
+    if root.suhsin: HorizontalLayout {
+        x: 18px; y: parent.height - 38px; height: 26px; spacing: 12px; width: 260px;
+        alignment: start;
+        opacity: root.thermal-supported ? 1.0 : 0.5;
+        Text { text: root.thermal-text; font-size: 13px; font-weight: 800; font-family: Th.bold; color: root.fg; vertical-alignment: center; }
+        Rectangle {
+            width: 42px; height: 22px; border-radius: 11px;
+            border-width: 1.8px; border-color: root.fg;
+            background: root.thermal-on ? root.fg : transparent;
+            Rectangle {
+                x: root.thermal-on ? parent.width - 18px : 2px; y: 2px; width: 14px; height: 14px; border-radius: 7px;
+                background: root.thermal-on ? Th.ink : root.fg;
+                animate x { duration: 160ms; easing: ease-out; }
+            }
+            TouchArea { enabled: root.thermal-supported; clicked => { root.thermal(!root.thermal-on); } }
+        }
+    }
+    // stempel mode aktif
+    if root.active: Rectangle {
+        x: parent.width - (root.suhsin ? 82px : 66px); y: parent.height - (root.suhsin ? 35px : 32px);
+        width: root.suhsin ? 68px : 52px; height: root.suhsin ? 24px : 21px;
+        border-width: 1.8px; border-color: root.fg; border-radius: 2px;
+        Text { text: root.suhsin ? "SUHSIN" : root.active-text; font-size: 10.5px; font-weight: 800;
+               font-family: Th.bold; color: root.fg; horizontal-alignment: center; vertical-alignment: center; }
+    }
+}
+
+component Tile inherits Rectangle {
+    in property <string> name;
+    in property <string> sub;
+    callback clicked();
+    ta := TouchArea { clicked => { root.clicked(); } }
+    background: ta.pressed ? Th.ink : Th.card;
+    border-width: 1.6px; border-color: Th.ink; border-radius: 2px;
+    property <color> fg: ta.pressed ? Th.paper : Th.ink;
+    Rectangle { x: 11px; y: 9px; width: 22px; height: 22px; border-width: 1.8px; border-color: root.fg; border-radius: 11px; }
+    Text { x: 11px; y: 34px; width: parent.width - 20px; overflow: elide; text: root.name; font-size: 13.5px; font-weight: 800; font-family: Th.bold; color: root.fg; }
+    Text { x: 11px; y: 54px; width: parent.width - 20px; overflow: elide; text: root.sub; font-size: 11.5px; font-family: Th.body; color: root.fg; opacity: 0.78; }
+}
+
+component Header inherits Rectangle {
+    in property <string> title;
+    in property <image> avatar;
+    callback avatar-clicked();
+    Rectangle {
+        x: 0px; y: 0px; height: 40px; width: t.preferred-width + 36px;
+        background: Th.paper2; border-width: 1.8px; border-color: Th.ink; border-radius: 2px;
+        t := Text { x: 18px; y: -2px; text: root.title; font-size: 26px; font-family: Th.disp; color: Th.ink; }
+    }
+    Rectangle {
+        x: parent.width - 56px; y: -4px; width: 56px; height: 56px; border-radius: 28px;
+        border-width: 2.2px; border-color: Th.ink; clip: true; background: Th.paper2;
+        Image { source: root.avatar; width: parent.width; height: parent.height; }
+        TouchArea { clicked => { root.avatar-clicked(); } }
+    }
+}
+
+component ModeScreen inherits Rectangle {
+    in property <bool> suhsin;
+    in property <int> beban;
+    in property <bool> id-lang;
+    in property <bool> thermal-supported;
+    in property <bool> thermal-on;
+    in property <string> t-resume; in property <string> s-resume;
+    in property <string> t-rec; in property <string> s-rec;
+    in property <string> t-ram; in property <string> s-ram;
+    in property <string> t-temp; in property <string> s-temp;
+    in property <string> note;
+    in property <string> hsin-sub; in property <string> suhsin-sub;
+    in property <string> active-text; in property <string> standby-text; in property <string> load-text; in property <string> thermal-text;
+    in property <image> av-hsin; in property <image> av-suhsin;
+    callback mode-picked(string);
+    callback thermal-toggled(bool);
+    callback tile-clicked(int);
+    HorizontalLayout {
+        spacing: 14px;
+        ModeCard {
+            height: 146px; y: 0px;
+            title: "Hsin"; sub: root.hsin-sub; active: !root.suhsin; suhsin: false; beban: root.beban;
+            avatar: root.av-hsin; active-text: root.active-text; standby-text: root.standby-text; load-text: root.load-text;
+            picked => { root.mode-picked("hsin"); }
+        }
+        ModeCard {
+            height: 146px; y: 0px;
+            title: "Suhsin"; sub: root.suhsin-sub; active: root.suhsin; suhsin: true; beban: root.beban;
+            avatar: root.av-suhsin; active-text: root.active-text; standby-text: root.standby-text; load-text: root.load-text;
+            thermal-supported: root.thermal-supported; thermal-on: root.thermal-on; thermal-text: root.thermal-text;
+            picked => { root.mode-picked("suhsin"); }
+            thermal(v) => { root.thermal-toggled(v); }
+        }
+    }
+    HorizontalLayout {
+        y: 160px; height: 76px; spacing: 10px;
+        Tile { name: root.t-resume; sub: root.s-resume; clicked => { root.tile-clicked(0); } }
+        Tile { name: root.t-rec; sub: root.s-rec; clicked => { root.tile-clicked(1); } }
+        Tile { name: root.t-ram; sub: root.s-ram; clicked => { root.tile-clicked(2); } }
+        Tile { name: root.t-temp; sub: root.s-temp; clicked => { root.tile-clicked(3); } }
+    }
+    Text { y: 250px; width: parent.width; overflow: elide; text: root.note; font-size: 12px; font-family: Th.body; color: Th.ink; }
+}
+
+component GameCard inherits Rectangle {
+    in property <GameRow> g;
+    callback launch(string);
+    callback open(string);
+    ta := TouchArea { clicked => { root.launch(root.g.pkg); } }
+    background: ta.pressed ? Th.ink : Th.card;
+    border-width: 1.6px; border-color: Th.ink; border-radius: 2px;
+    property <color> fg: ta.pressed ? Th.paper : Th.ink;
+    Rectangle {
+        x: 12px; y: 12px; width: 48px; height: 48px; border-radius: 6px; border-width: 1.8px; border-color: root.fg;
+        Text { text: root.g.initial; font-size: 26px; font-family: Th.disp; color: root.fg;
+               horizontal-alignment: center; vertical-alignment: center; }
+    }
+    Text { x: 70px; y: 14px; width: parent.width - 80px; overflow: elide; text: root.g.label; font-size: 14px; font-weight: 800; font-family: Th.bold; color: root.fg; }
+    Text { x: 70px; y: 36px; width: parent.width - 80px; overflow: elide; text: (root.g.suhsin ? "Suhsin · " : "Hsin · ") + root.g.info; font-size: 11.5px; font-family: Th.body; color: root.fg; opacity: 0.78; }
+}
+
+component GameScreen inherits Rectangle {
+    in property <[GameRow]> games;
+    in property <string> empty-text;
+    callback launch(string);
+    if root.games.length == 0: Text { y: 20px; width: parent.width; text: root.empty-text; font-size: 13px; font-family: Th.body; color: Th.ink2; wrap: word-wrap; }
+    Flickable {
+        content-height: ceil(root.games.length / 3) * 86px;
+        for g[i] in root.games: GameCard {
+            x: mod(i, 3) * (parent.width / 3); y: floor(i / 3) * 86px; width: parent.width / 3 - 10px; height: 76px;
+            g: g; launch(p) => { root.launch(p); }
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "HSIN";
+    background: Th.paper;
+    in-out property <int> tab: 0;
+    in property <bool> dark: false;
+    in property <[string]> tab-names: ["Mode", "Game", "Setting"];
+    in property <string> header-title: "Mode";
+    in property <bool> suhsin;
+    in property <int> beban;
+    in property <bool> thermal-supported;
+    in property <bool> thermal-on;
+    in property <string> t-resume; in property <string> s-resume;
+    in property <string> t-rec; in property <string> s-rec;
+    in property <string> t-ram; in property <string> s-ram;
+    in property <string> t-temp; in property <string> s-temp;
+    in property <string> note;
+    in property <string> hsin-sub; in property <string> suhsin-sub;
+    in property <string> active-text; in property <string> standby-text; in property <string> load-text; in property <string> thermal-text;
+    in property <[GameRow]> games;
+    in property <string> games-empty;
+    in property <string> toast;
+    in property <bool> toast-bad;
+    callback mode-picked(string);
+    callback thermal-toggled(bool);
+    callback tile-clicked(int);
+    callback tab-clicked(int);
+    callback game-launch(string);
+
+    property <image> av-hsin: @image-url("../assets/av1.png");
+    property <image> av-suhsin: @image-url("../assets/avS.png");
+    property <length> il: self.safe-area-insets.left;
+    property <length> it: self.safe-area-insets.top;
+    property <length> ir: self.safe-area-insets.right;
+    property <length> ib: self.safe-area-insets.bottom;
+
+    Rail {
+        x: 0px; y: 0px; width: 76px + root.il; height: root.height;
+        tab: root.tab; names: root.tab-names; inset-left: root.il;
+        tab-clicked(i) => { root.tab-clicked(i); }
+    }
+    Header {
+        x: 76px + root.il + 22px; y: 14px + root.it; width: root.width - (76px + root.il + 22px) - 16px - root.ir; height: 40px;
+        title: root.header-title; avatar: root.suhsin ? root.av-suhsin : root.av-hsin;
+        avatar-clicked => { root.tab-clicked(0); }
+    }
+    Rectangle {
+        x: 76px + root.il + 22px; y: 66px + root.it;
+        width: root.width - (76px + root.il + 22px) - 16px - root.ir; height: root.height - 66px - root.it - root.ib;
+        if root.tab == 0: ModeScreen {
+            suhsin: root.suhsin; beban: root.beban; thermal-supported: root.thermal-supported; thermal-on: root.thermal-on;
+            t-resume: root.t-resume; s-resume: root.s-resume; t-rec: root.t-rec; s-rec: root.s-rec;
+            t-ram: root.t-ram; s-ram: root.s-ram; t-temp: root.t-temp; s-temp: root.s-temp; note: root.note;
+            hsin-sub: root.hsin-sub; suhsin-sub: root.suhsin-sub;
+            active-text: root.active-text; standby-text: root.standby-text; load-text: root.load-text; thermal-text: root.thermal-text;
+            av-hsin: root.av-hsin; av-suhsin: root.av-suhsin;
+            mode-picked(m) => { root.mode-picked(m); }
+            thermal-toggled(v) => { root.thermal-toggled(v); }
+            tile-clicked(i) => { root.tile-clicked(i); }
+        }
+        if root.tab == 1: GameScreen { games: root.games; empty-text: root.games-empty; launch(p) => { root.game-launch(p); } }
+        if root.tab == 2: Text { y: 20px; width: parent.width; wrap: word-wrap; text: "Setting: belum dipindah ke Slint. UI C++ tetap dipakai."; font-size: 13px; font-family: Th.body; color: Th.ink2; }
+    }
+    // toast
+    if root.toast != "": Rectangle {
+        x: 76px + root.il + (root.width - 76px - root.il - self.width) / 2; y: root.height - 46px - root.ib; height: 34px;
+        width: min(root.width - 76px - 40px, tt.preferred-width + 34px);
+        background: #0d0d10; border-width: root.toast-bad ? 2.4px : 1.4px; border-color: #e9e5da; border-radius: 2px;
+        tt := Text { text: root.toast; font-size: 13.5px; font-weight: 800; font-family: Th.bold; color: #e9e5da; horizontal-alignment: center; vertical-alignment: center; }
+    }
+}

@@ -11,4 +11,5 @@ pub mod models;
 pub mod proto;
 pub mod procid;
 pub mod store;
+pub mod uibus;
 pub mod status;
