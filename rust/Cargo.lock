@@ -7,6 +7,14 @@ name = "hsin-core"
 version = "0.0.0"
 
 [[package]]
+name = "hsin-daemon"
+version = "0.0.0"
+dependencies = [
+ "hsin-core",
+ "libc",
+]
+
+[[package]]
 name = "hsin-fpsd"
 version = "0.0.0"
 dependencies = [

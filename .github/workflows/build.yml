@@ -58,7 +58,7 @@ jobs:
           dash rust/tools/gen_golden_diagnose.sh
           dash rust/tools/gen_golden_status.sh
           git diff --exit-code -- rust/crates/hsin-core/tests/golden || { echo "GAGAL: golden tidak sama dengan keluaran hsinctl"; exit 1; }
-          cd rust && cargo test --locked && cd .. && sh rust/tools/diff_fpsd.sh
+          cd rust && cargo test --locked && cd .. && sh rust/tools/diff_fpsd.sh && sh rust/tools/test_hsind.sh
 
       - name: Siapkan keystore dari Secrets (opsional)
         env:
@@ -121,10 +121,11 @@ jobs:
           rs=0
           for pair in aarch64-linux-android:arm64 armv7-linux-androideabi:arm32; do
             tgt=${pair%%:*}; abi=${pair##*:}
-            if cargo build --release --locked -p hsin-fpsd --target "$tgt"; then
+            if cargo build --release --locked -p hsin-fpsd -p hsin-daemon --target "$tgt"; then
               cp "target/$tgt/release/hsin-fpsd" "../module/bin/hsin-fpsd-$abi" && rs=$((rs+1))
+              cp "target/$tgt/release/hsind" "../module/bin/hsind-$abi"
             else
-              echo "::warning::build Rust $abi gagal, $abi tetap versi C"
+              echo "::warning::build Rust $abi gagal, $abi tetap versi C (hsind tidak ikut)"
             fi
           done
           echo "daemon FPS Rust terbangun: $rs dari 2"

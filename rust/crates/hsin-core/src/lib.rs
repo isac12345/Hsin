@@ -7,4 +7,7 @@ pub mod fpsd;
 pub mod kv;
 pub mod log;
 pub mod models;
+pub mod proto;
+pub mod procid;
+pub mod store;
 pub mod status;
