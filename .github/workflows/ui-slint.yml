@@ -20,6 +20,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Pustaka sistem untuk uji host (fontconfig)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libfontconfig1-dev
+
       - name: SDK 34 (android.jar untuk backend Slint)
         run: |
           SDKM=$(ls "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
