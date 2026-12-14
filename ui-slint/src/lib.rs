@@ -8,6 +8,9 @@ use std::rc::Rc;
 
 slint::include_modules!();
 
+/// Tab terakhir yang dibuka. Hidup sepanjang proses, jadi Activity yang dibuat ulang kembali ke halaman yang sama.
+static LAST_TAB: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+
 pub struct Shell {
     pub ui: AppWindow,
     pub model: Rc<RefCell<Model>>,
@@ -96,6 +99,7 @@ impl Shell {
             let (m, w) = (model.clone(), ui.as_weak());
             ui.on_mode_picked(move |mode| {
                 let mut m = m.borrow_mut();
+                log::info!("mode dipilih: {}", mode);
                 m.set("mode", &mode);
                 m.cmd(&["mode", &mode]);
                 if let Some(ui) = w.upgrade() { apply(&m, &ui); }
@@ -115,6 +119,8 @@ impl Shell {
             let (m, w) = (model.clone(), ui.as_weak());
             ui.on_tab_clicked(move |i| {
                 if let Some(ui) = w.upgrade() {
+                    LAST_TAB.store(i, std::sync::atomic::Ordering::Relaxed);
+                    log::info!("tab -> {}", i);
                     ui.set_tab(i);
                     apply(&m.borrow(), &ui);
                 }
@@ -144,9 +150,11 @@ impl Shell {
         {
             let m = model.clone();
             ui.on_game_launch(move |pkg| {
+                log::info!("luncurkan game: {}", pkg);
                 m.borrow_mut().cmd(&["game.launch", pkg.as_str()]);
             });
         }
+        ui.set_tab(LAST_TAB.load(std::sync::atomic::Ordering::Relaxed));
         apply(&model.borrow(), &ui);
         Ok(Shell { ui, model })
     }
@@ -195,8 +203,11 @@ mod android {
     #[unsafe(no_mangle)]
     fn android_main(app: slint::android::AndroidApp) {
         android_logger::init_once(android_logger::Config::default().with_max_level(log::LevelFilter::Info).with_tag("HSINUI"));
+        std::panic::set_hook(Box::new(|info| log::error!("panic: {}", info)));
+        log::info!("android_main mulai (hsin_ui {})", env!("CARGO_PKG_VERSION"));
         slint::android::init(app).expect("slint init gagal");
         let shell = Shell::new().expect("Shell::new gagal");
+        log::info!("Shell siap, tab awal {}", LAST_TAB.load(std::sync::atomic::Ordering::Relaxed));
         let timer = slint::Timer::default();
         {
             let m = shell.model.clone();
@@ -204,6 +215,7 @@ mod android {
             timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(50), move || {
                 let batch: Vec<String> = INBOX.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default();
                 if !batch.is_empty() {
+                    log::debug!("status masuk: {} paket", batch.len());
                     let mut mm = m.borrow_mut();
                     for t in &batch {
                         mm.push(t);
@@ -214,6 +226,9 @@ mod android {
                 }
                 let cmds = m.borrow_mut().take_cmds();
                 if !cmds.is_empty() {
+                    for c in &cmds {
+                        log::info!("perintah -> Kotlin: {}", c.replace('\t', " "));
+                    }
                     if let Ok(mut q) = OUTBOX.lock() {
                         q.extend(cmds);
                     }

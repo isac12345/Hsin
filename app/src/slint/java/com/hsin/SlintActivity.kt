@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.util.Log
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,12 +34,15 @@ private object VmHolder {
  * Logika modul/AppViewModel/UiBackend sama persis dengan MainActivity; yang berbeda hanya siapa yang menggambar.
  */
 class SlintActivity : NativeActivity() {
+    companion object { const val TAG = "HSINUI" }
+
     private lateinit var vm: AppViewModel
     private lateinit var backend: UiBackend
     private var scope: CoroutineScope? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Log.i(TAG, "onCreate pid=" + android.os.Process.myPid() + " ulang=" + (savedInstanceState != null))
         vm = VmHolder.get(application)
         UiState.init(vm.prefs)
         val sc = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -50,7 +54,10 @@ class SlintActivity : NativeActivity() {
         sc.launch {
             while (isActive) {
                 val s = SlintBridge.pollCmds()
-                if (!s.isNullOrEmpty()) backend.onCommands(s)
+                if (!s.isNullOrEmpty()) {
+                    Log.i(TAG, "perintah dari layar: " + s.replace('\t', ' ').replace('\n', ' | '))
+                    backend.onCommands(s)
+                }
                 delay(50)
             }
         }
@@ -140,6 +147,7 @@ class SlintActivity : NativeActivity() {
     }
 
     override fun onDestroy() {
+        Log.i(TAG, "onDestroy selesai=$isFinishing")
         scope?.cancel()
         super.onDestroy()
     }

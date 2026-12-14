@@ -48,7 +48,8 @@ case "$1" in
       "set_dnd priority") "$T/bin/settings" put global zen_mode 1; echo "dnd priority" >> "$T/calls.log" ;;
       "set_dnd off") "$T/bin/settings" put global zen_mode 0; echo "dnd off" >> "$T/calls.log" ;;
     esac ;;
- package) echo "priority=0"; echo "$5/.Main" ;;
+ package)
+    if [ -f "$T/notinstalled" ]; then echo "No activity found"; else echo "priority=0"; echo "$5/.Main"; fi ;;
 esac
 S
 cat > "$T/bin/pm" <<'S'
@@ -90,6 +91,14 @@ cat > "$T/bin/am" <<'S'
 #!/bin/sh
 [ "$1" = help ] && { echo "  am kill-all"; exit 0; }
 echo "am $*" >> "$T/calls.log"
+[ "$1" = start ] && [ -f "$T/am_fail" ] && echo "Error type 3: Activity class {x/.Main} does not exist."
+exit 0
+S
+cat > "$T/bin/monkey" <<'S'
+#!/bin/sh
+echo "monkey $*" >> "$T/calls.log"
+if [ -f "$T/notinstalled" ]; then echo "** No activities found to run, monkey aborted."; exit 0; fi
+echo "Events injected: 1"
 S
 cat > "$T/bin/ndc" <<'S'
 #!/bin/sh
@@ -228,6 +237,17 @@ gh_foreground com.x.game performance; gh_foreground com.android.launcher ""; sle
 chk "prop kembali KOSONG setelah game selesai" "$(cat "$T/props/debug.hwui.renderer")" ""
 chk "file prev dibersihkan" "$([ -f "$GH_REND_PREV" ] && echo ada || echo bersih)" "bersih"
 gh_render_set com.x.game default >/dev/null
+
+echo "== 7b. launch jujur: gagal harus ERROR, bukan OK palsu"
+rm -f "$T/running_com.x.game"; : > "$T/calls.log"
+r=$(gh_launch com.x.game); chk "terpasang: OK" "${r%% *}" "OK:"
+touch "$T/am_fail"; r=$(gh_launch com.x.game); has "am start gagal tapi monkey berhasil: tetap OK" "$r" "OK: launch"
+has "monkey dicoba sesudah am gagal" "$(cat "$T/calls.log")" "monkey -p com.x.game"
+rm -f "$T/am_fail"; touch "$T/notinstalled"
+r=$(gh_launch com.racas.mostwanted); gh_launch com.racas.mostwanted >/dev/null; rc=$?
+has "tidak terpasang: ERROR" "$r" "ERROR: game tidak bisa dibuka"; hasnt "tidak ada OK palsu" "$r" "OK:"; chk "kode keluar 1" "$rc" "1"
+touch "$T/am_fail"; r=$(gh_launch com.racas.mostwanted); has "am dan monkey gagal: ERROR" "$r" "ERROR: game tidak bisa dibuka"
+rm -f "$T/am_fail" "$T/notinstalled"
 
 echo "== 8. ANGLE per game"
 : > "$T/calls.log"

@@ -106,4 +106,10 @@ fn layar_dan_perilaku() {
     // 8. potret kecil / layar sempit tidak meledak
     win.set_size(PhysicalSize::new(640, 300));
     shot(&win, 640, 300, "mode_small");
+
+    // 9. halaman aktif bertahan saat Shell dibuat ulang (Activity dibuat ulang di proses yang sama)
+    sh.ui.invoke_tab_clicked(1);
+    let sh2 = Shell::new().unwrap();
+    assert_eq!(sh2.ui.get_tab(), 1);
+    sh2.ui.invoke_tab_clicked(0);
 }

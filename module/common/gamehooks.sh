@@ -538,6 +538,15 @@ _gh_render_restore() {
     fi
 }
 
+# monkey mengembalikan kode 0 walau tidak ada activity; hasilnya hanya terbaca dari teks keluarannya.
+_gh_monkey_launch() {
+    _ghm_o=$(monkey -p "$1" -c android.intent.category.LAUNCHER 1 2>&1)
+    case "$_ghm_o" in
+        *"No activities found"*|*"monkey aborted"*|*"Error"*) return 1 ;;
+    esac
+    return 0
+}
+
 # Tombol Luncurkan: pasang backend khusus game, lalu buka game. Backend baru
 # hanya terbaca proses yang baru dimulai, jadi game yang sedang jalan tidak disentuh.
 gh_launch() {
@@ -570,17 +579,26 @@ gh_launch() {
     # game dengan beberapa activity launcher (mis. Roblox): resolve-activity mengembalikan chooser sistem
     # (ResolverActivity), bukan game; lewat monkey sistem memilih activity utama sendiri
     case "$_ghl_c" in *[Rr]esolver*|*[Cc]hooser*) _ghl_c="" ;; esac
+    # Hasil peluncuran diperiksa: "OK" palsu membuat app menampilkan sukses padahal tidak ada game yang terbuka
+    # (paket sudah dicopot, tidak punya activity launcher).
+    _ghl_ok=0
     case "$_ghl_c" in
         */*)
             _ghl_o=$(am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$_ghl_c" 2>&1)
             case "$_ghl_o" in
                 *Error*|*"does not exist"*|*Exception*)
                     _gh_log WARN "am start gagal untuk $1 ($_ghl_c), coba monkey"
-                    monkey -p "$1" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 ;;
+                    _gh_monkey_launch "$1" && _ghl_ok=1 ;;
+                *) _ghl_ok=1 ;;
             esac
             ;;
-        *) monkey -p "$1" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 ;;
+        *) _gh_monkey_launch "$1" && _ghl_ok=1 ;;
     esac
+    if [ "$_ghl_ok" != 1 ]; then
+        _gh_log WARN "launch gagal untuk $1: tidak ada activity yang bisa dibuka"
+        echo "ERROR: game tidak bisa dibuka ($1 tidak terpasang atau tidak punya activity launcher)"
+        return 1
+    fi
     echo "OK: launch $1${_ghl_be:+ render=$_ghl_be}"
 }
 

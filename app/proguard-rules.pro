@@ -15,3 +15,7 @@
 
 # Jembatan JNI ke mesin C++ (libhsinui.so): nama method dicari lewat nama.
 -keep class com.hsin.Native { native <methods>; }
+
+# Jembatan JNI ke layar Slint (libhsin_ui.so, build type slint): nama method dicari lewat nama.
+-keep class com.hsin.SlintBridge { *; }
+-keep class com.hsin.SlintActivity { *; }

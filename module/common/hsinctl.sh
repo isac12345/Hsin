@@ -292,8 +292,18 @@ fps_of() {
     sed -n "s/^\"$1\"[[:space:]]*=[[:space:]]*//p" "$_f" 2>/dev/null | head -n 1 | tr -d '[] "' 
 }
 
+# Paket terpasang? Daftar game tidak boleh memuat paket yang sudah dicopot (kartu mati yang tidak bisa dibuka).
+# Bila pm tidak menjawab sama sekali, jangan menyaring (lebih baik kartu lebih daripada daftar kosong).
+_inst_list=""
+inst_load() { _inst_list=$(pm list packages 2>/dev/null | tr -d '\r'); }
+is_inst() {
+    [ -z "$_inst_list" ] && return 0
+    printf '%s\n' "$_inst_list" | grep -qxF "package:$1"
+}
+
 cmd_games() {
     _map="$STATE_DIR/game_profile_map.conf"
+    inst_load
     _toml="$MODDIR/fasrs/games.toml"
     _seen=" "
     _first=1
@@ -305,6 +315,7 @@ cmd_games() {
             _pkg=${_l%%:*}; _pr=${_l#*:}
             valid_pkg "$_pkg" || continue
             valid_profile "$_pr" || continue
+            is_inst "$_pkg" || continue
             [ "$_first" = 1 ] || printf ','
             _first=0
             _seen="$_seen$_pkg "
@@ -316,6 +327,7 @@ cmd_games() {
         for _pkg in $_pk; do
             valid_pkg "$_pkg" || continue
             case "$_seen" in *" $_pkg "*) continue ;; esac
+            is_inst "$_pkg" || continue
             [ "$_first" = 1 ] || printf ','
             _first=0
             printf '{"package":"%s","profile":"balanced","fps":"%s"}' "$_pkg" "$(fps_of "$_pkg")"
