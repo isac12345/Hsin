@@ -40,7 +40,7 @@ private val images = ArrayList<Img>()
 private val icons = HashMap<String, Icon>()
 
 /** Seluruh tampilan HSIN digambar oleh mesin C++ di permukaan GLES3 ini. */
-class GlView(ctx: Context, private val onCommands: (String) -> Unit) : GLSurfaceView(ctx) {
+class GlView(ctx: Context, private val onCommands: (String) -> Unit) : GLSurfaceView(ctx), UiSink {
     @Volatile private var surfaceReady = false
     @Volatile private var dark = false
 
@@ -89,10 +89,10 @@ class GlView(ctx: Context, private val onCommands: (String) -> Unit) : GLSurface
     }
 
     /** Sudah ada ikon game ini di cache (tidak perlu dimuat ulang dari PackageManager). */
-    fun hasGameIcon(pkg: String): Boolean = synchronized(icons) { icons.containsKey(pkg) }
+    override fun hasGameIcon(pkg: String): Boolean = synchronized(icons) { icons.containsKey(pkg) }
 
     /** Ikon asli game terpasang untuk kartu Game. Disimpan supaya dikirim ulang bila permukaan GL dibuat ulang. */
-    fun setGameIcon(pkg: String, bmp: Bitmap) {
+    override fun setGameIcon(pkg: String, bmp: Bitmap) {
         val buf = ByteBuffer.allocateDirect(bmp.width * bmp.height * 4).order(ByteOrder.nativeOrder())
         bmp.copyPixelsToBuffer(buf)
         buf.rewind()
@@ -114,7 +114,7 @@ class GlView(ctx: Context, private val onCommands: (String) -> Unit) : GLSurface
     }
 
     /** Kirim teks status ke mesin (thread mana pun). */
-    fun pushText(text: String) {
+    override fun pushText(text: String) {
         val b = text.toByteArray(Charsets.UTF_8)
         queueEvent { Native.push(b) }
         requestRender()

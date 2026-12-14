@@ -5,9 +5,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Build
-import androidx.activity.ComponentActivity
-import androidx.lifecycle.lifecycleScope
 import com.hsin.zrec.ZRec
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -18,9 +17,8 @@ import kotlinx.coroutines.withContext
  * Menghubungkan UI C++ dengan modul. Arah masuk: teks status dikirim ke mesin (hanya yang berubah).
  * Arah keluar: perintah dari mesin (tab-separated) dipetakan ke fungsi AppViewModel/Hsin yang sudah ada.
  */
-class UiBackend(private val act: ComponentActivity, private val vm: AppViewModel, private val view: GlView) {
-    private val scope get() = act.lifecycleScope
-    private val ctx: Context get() = act.applicationContext
+class UiBackend(appCtx: Context, private val scope: CoroutineScope, private val vm: AppViewModel, private val view: UiSink) {
+    private val ctx: Context = appCtx.applicationContext
     private val lastSet = HashMap<String, String>()
     private val lastBlock = HashMap<String, String>()
     private var fx: Map<String, Pair<Map<String, String>, String>> = emptyMap()

@@ -48,6 +48,12 @@ android {
             )
             signingConfig = signingConfigs.findByName("alpha") ?: signingConfigs.getByName("debug")
         }
+        // Varian uji layar Slint (Rust): sama dengan release + src/slint (SlintActivity, manifest, libhsin_ui.so dari CI).
+        // Release biasa tidak berubah sama sekali. Build: gradle :app:assembleSlint
+        create("slint") {
+            initWith(getByName("release"))
+            matchingFallbacks += listOf("release")
+        }
     }
 
     compileOptions {

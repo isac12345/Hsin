@@ -1,0 +1,146 @@
+package com.hsin
+
+import android.Manifest
+import android.app.NativeActivity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/** Satu AppViewModel untuk seluruh proses: NativeActivity bukan ViewModelStoreOwner, jadi dipegang di sini. */
+private object VmHolder {
+    private var v: AppViewModel? = null
+    @Synchronized fun get(a: android.app.Application): AppViewModel {
+        var x = v
+        if (x == null) { x = AppViewModel(a); v = x }
+        return x
+    }
+}
+
+/**
+ * Layar Slint (Rust) untuk app HSIN. Varian uji: hanya ada di build type "slint", di samping MainActivity (mesin C++).
+ * Logika modul/AppViewModel/UiBackend sama persis dengan MainActivity; yang berbeda hanya siapa yang menggambar.
+ */
+class SlintActivity : NativeActivity() {
+    private lateinit var vm: AppViewModel
+    private lateinit var backend: UiBackend
+    private var scope: CoroutineScope? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        vm = VmHolder.get(application)
+        UiState.init(vm.prefs)
+        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        scope = sc
+        backend = UiBackend(applicationContext, sc, vm, SlintSink)
+        SlintSink.setDark(isDark())
+
+        // perintah dari layar Slint -> UiBackend (thread utama)
+        sc.launch {
+            while (isActive) {
+                val s = SlintBridge.pollCmds()
+                if (!s.isNullOrEmpty()) backend.onCommands(s)
+                delay(50)
+            }
+        }
+        sc.launch { snapshotFlow { vm.dialog }.collect { d -> if (d != null) { vm.dialog = null; showHsinDialog(this@SlintActivity, d) } } }
+        sc.launch {
+            snapshotFlow { vm.askOverlay }.collect { ask ->
+                if (ask) {
+                    vm.askOverlay = false
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }
+        }
+
+        backend.start()
+        handleLaunchIntent(intent)
+        if (!vm.prefs.permAsked) {
+            vm.prefs.permAsked = true
+            vm.dialog = Dlg.Confirm(
+                title = tx("Izin aplikasi", "App permissions"),
+                text = tx(
+                    "HSIN butuh izin notifikasi (profil aktif) dan tampil di atas app lain (bubble). Keduanya boleh dilewati, fitur lain tetap jalan.",
+                    "HSIN needs notification access (active profile) and display over other apps (floating panel). Both can be skipped, other features keep working.",
+                ),
+                okLabel = tx("Berikan", "Allow"),
+            ) { requestPerms() }
+        }
+    }
+
+    private fun isDark(): Boolean =
+        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        SlintSink.setDark(isDark())
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleLaunchIntent(intent)
+    }
+
+    private fun handleLaunchIntent(i: Intent?) {
+        val pkg = i?.getStringExtra("ritual").orEmpty()
+        if (pkg.isNotEmpty()) {
+            i?.removeExtra("ritual")
+            vm.prefs.lastGame = pkg
+            UiState.buzz()
+            vm.launchGame(pkg)
+        }
+    }
+
+    private fun requestPerms() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
+        } else {
+            openOverlaySettingsIfNeeded()
+        }
+    }
+
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
+        super.onRequestPermissionsResult(code, perms, res)
+        if (code == 7) openOverlaySettingsIfNeeded()
+    }
+
+    private fun openOverlaySettingsIfNeeded() {
+        if (!Settings.canDrawOverlays(this)) {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        vm.visible = true
+    }
+
+    override fun onStop() {
+        vm.visible = false
+        super.onStop()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        moveTaskToBack(true)
+    }
+
+    override fun onDestroy() {
+        scope?.cancel()
+        super.onDestroy()
+    }
+}

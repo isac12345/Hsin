@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
         UiState.init(vm.prefs)
 
         glView = GlView(this) { text -> backend.onCommands(text) }
-        backend = UiBackend(this, vm, glView)
+        backend = UiBackend(applicationContext, lifecycleScope, vm, glView)
         UiState.view = glView
         setContentView(glView)
         glView.setDarkMode(isDark())
@@ -92,31 +92,7 @@ class MainActivity : ComponentActivity() {
         glView.setDarkMode(isDark())
     }
 
-    private fun showDialog(d: Dlg) {
-        when (d) {
-            is Dlg.Confirm -> {
-                var checked = d.checkDefault
-                val b = AlertDialog.Builder(this)
-                val cl = d.checkLabel
-                if (cl != null) {
-                    b.setTitle(d.title + "\n" + d.text)
-                    b.setMultiChoiceItems(arrayOf<CharSequence>(cl), booleanArrayOf(d.checkDefault)) { _, _, on -> checked = on }
-                } else {
-                    b.setTitle(d.title).setMessage(d.text)
-                }
-                b.setPositiveButton(d.okLabel) { _, _ -> d.onOk(checked) }
-                b.setNegativeButton(tx("Batal", "Cancel"), null)
-                b.show()
-            }
-            is Dlg.Info -> {
-                val b = AlertDialog.Builder(this).setTitle(d.title).setMessage(d.text)
-                b.setNegativeButton(tx("Tutup", "Close"), null)
-                val act = d.action
-                if (d.actionLabel != null && act != null) b.setPositiveButton(d.actionLabel) { _, _ -> act.invoke() }
-                b.show()
-            }
-        }
-    }
+    private fun showDialog(d: Dlg) = showHsinDialog(this, d)
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         UiState.lastTouch = android.os.SystemClock.uptimeMillis()
@@ -175,5 +151,32 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         vm.visible = false
         super.onStop()
+    }
+}
+
+/** Dialog konfirmasi/info dari AppViewModel; dipakai MainActivity dan SlintActivity. */
+internal fun showHsinDialog(ctx: android.content.Context, d: Dlg) {
+    when (d) {
+        is Dlg.Confirm -> {
+            var checked = d.checkDefault
+            val b = AlertDialog.Builder(ctx)
+            val cl = d.checkLabel
+            if (cl != null) {
+                b.setTitle(d.title + "\n" + d.text)
+                b.setMultiChoiceItems(arrayOf<CharSequence>(cl), booleanArrayOf(d.checkDefault)) { _, _, on -> checked = on }
+            } else {
+                b.setTitle(d.title).setMessage(d.text)
+            }
+            b.setPositiveButton(d.okLabel) { _, _ -> d.onOk(checked) }
+            b.setNegativeButton(tx("Batal", "Cancel"), null)
+            b.show()
+        }
+        is Dlg.Info -> {
+            val b = AlertDialog.Builder(ctx).setTitle(d.title).setMessage(d.text)
+            b.setNegativeButton(tx("Tutup", "Close"), null)
+            val act = d.action
+            if (d.actionLabel != null && act != null) b.setPositiveButton(d.actionLabel) { _, _ -> act.invoke() }
+            b.show()
+        }
     }
 }

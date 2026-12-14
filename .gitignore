@@ -35,3 +35,6 @@ app/release/
 *.log.*
 *.tmp
 *.bak
+
+# libhsin_ui.so varian slint diisi CI (cargo-ndk), tidak dikomit
+app/src/slint/jniLibs/
