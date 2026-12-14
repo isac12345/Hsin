@@ -55,7 +55,7 @@ class SlintActivity : NativeActivity() {
             while (isActive) {
                 val s = SlintBridge.pollCmds()
                 if (!s.isNullOrEmpty()) {
-                    Log.i(TAG, "perintah dari layar: " + s.replace('\t', ' ').replace('\n', ' | '))
+                    Log.i(TAG, "perintah dari layar: " + s.replace('\t', ' ').replace("\n", " | "))
                     backend.onCommands(s)
                 }
                 delay(50)
