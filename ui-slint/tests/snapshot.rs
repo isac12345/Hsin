@@ -3,7 +3,7 @@
 use hsin_ui::*;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Platform, WindowAdapter};
-use slint::{ComponentHandle, PhysicalSize, Rgb8Pixel, SharedPixelBuffer};
+use slint::{ComponentHandle, Model as _, PhysicalSize, Rgb8Pixel, SharedPixelBuffer};
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -106,6 +106,65 @@ fn layar_dan_perilaku() {
     // 8. potret kecil / layar sempit tidak meledak
     win.set_size(PhysicalSize::new(640, 300));
     shot(&win, 640, 300, "mode_small");
+
+    // 8b. Setting: tiap sub-halaman terbangun dan tergambar; kejadian baris menghasilkan perintah
+    sh.push("set mode hsin\nset lang ID\nset refresh.list 60,90,120\nset dev.line itel P65 \u{b7} Unisoc T606 \u{b7} 8 GB\nset module.state Aktif\nset ver 6.0 beta\nset temp 39\nset tz.min 420\n\
+        vid.clear\nvid /s/a.mp4|rec_001.mp4|12 MB \u{b7} 0:40\nlog.clear\nlog modul siap\nlog profil hsin\nset caps.text GPU ok|Refresh 120 ok\n");
+    win.set_size(PhysicalSize::new(w, h));
+    sh.ui.invoke_tab_clicked(2);
+    shot(&win, w, h, "setting_fitur");
+    assert!(sh.ui.get_srows().row_count() > 5);
+    sh.ui.invoke_ev_click("g:t0layar".into(), 1); // tutup grup Layar
+    let n_closed = sh.ui.get_srows().row_count();
+    sh.ui.invoke_ev_click("g:t0layar".into(), 1); // buka lagi
+    assert!(sh.ui.get_srows().row_count() > n_closed);
+    sh.ui.invoke_ev_chip("f:refresh".into(), 2);
+    sh.ui.invoke_ev_switch("f:night".into(), true);
+    sh.ui.invoke_ev_click("b:0".into(), 1);
+    let cmds = sh.take_cmds();
+    assert_eq!(cmds[0], "feat\trefresh\t90");
+    assert_eq!(cmds[1], "feat\tnight\t1");
+    shot(&win, w, h, "setting_fitur_dipakai");
+    for (i, name) in ["setting_suhsin_kunci", "setting_rekam", "setting_alat", "setting_umum", "setting_info"].iter().enumerate() {
+        sh.ui.invoke_sub_picked(i as i32 + 1);
+        if *name == "setting_rekam" {
+            sh.ui.invoke_ev_click("g:rk_set".into(), 1);
+        }
+        if *name == "setting_info" { sh.ui.invoke_ev_click("g:in_diag".into(), 1); }
+        let b = shot(&win, w, h, name);
+        assert!(nonblank(&b) > 3000, "{name} kosong");
+        win.set_size(PhysicalSize::new(w, 900));
+        shot(&win, w, 900, &format!("{}_tinggi", name));
+        win.set_size(PhysicalSize::new(w, h));
+    }
+    // grafik sesi FPS: buka detail, ada baris grafik, tutup lagi
+    sh.push("hist.clear\nhist MHGU|52|18|9 mnt|7|43|540|1797130805|60,60,59,58,30,55,60,60,59,60,22,58,60,60,57,60,60,59,60,60|0,0,0,0,2,0,0,0,0,0,3,0,0,0,0,0,0,0,0,0|81|120|0\n");
+    sh.ui.invoke_sub_picked(2);
+    sh.ui.invoke_ev_click("h:0".into(), 1);
+    assert!(sh.ui.get_srows().iter().any(|r| r.kind == 14 && !r.graph.line.is_empty() && r.graph.dip_x.row_count() >= 1));
+    sh.ui.invoke_ev_click("g:rk_set".into(), 1);
+    sh.ui.invoke_ev_click("g:rk_vid".into(), 1);
+    win.set_size(PhysicalSize::new(w, 900));
+    shot(&win, w, 900, "setting_rekam_grafik");
+    sh.ui.invoke_ev_click("g:rk_vid".into(), 1);
+    win.set_size(PhysicalSize::new(w, h));
+    sh.ui.invoke_ev_click("h:0".into(), 1);
+    assert!(!sh.ui.get_srows().iter().any(|r| r.kind == 14));
+    // sub-halaman Umum: ganti bahasa mengubah semua teks
+    sh.ui.invoke_sub_picked(4);
+    sh.ui.invoke_ev_chip("p:lang".into(), 1);
+    assert_eq!(sh.take_cmds(), vec!["pref\tlang\tEN".to_string()]);
+    assert_eq!(sh.ui.get_sub_names().row_data(2).unwrap().as_str(), "Recording");
+    shot(&win, w, h, "setting_umum_en");
+    sh.ui.invoke_ev_chip("p:lang".into(), 0);
+    sh.take_cmds();
+    // Suhsin terbuka di mode Suhsin
+    sh.ui.invoke_sub_picked(1);
+    sh.ui.invoke_ev_click("l:suhsin".into(), 1);
+    assert_eq!(sh.take_cmds(), vec!["mode\tsuhsin".to_string()]);
+    shot(&win, w, h, "setting_suhsin");
+    sh.ui.invoke_sub_picked(0);
+    sh.ui.invoke_tab_clicked(0);
 
     // 9. halaman aktif bertahan saat Shell dibuat ulang (Activity dibuat ulang di proses yang sama)
     sh.ui.invoke_tab_clicked(1);

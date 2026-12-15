@@ -2,6 +2,7 @@
 //! dan ukuran `.so` tetap kecil. Setiap parser punya golden test dari keluaran asli `hsinctl`.
 
 pub mod adapt;
+pub mod catalog;
 pub mod adaptmath;
 pub mod diagnose;
 pub mod fpsd;
@@ -9,6 +10,7 @@ pub mod kv;
 pub mod log;
 pub mod models;
 pub mod proto;
+pub mod settings;
 pub mod procid;
 pub mod store;
 pub mod uibus;

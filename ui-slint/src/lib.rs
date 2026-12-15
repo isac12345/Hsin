@@ -1,19 +1,94 @@
 //! HSIN UI (Slint). Berbicara dengan backend Kotlin lewat bus teks yang sama dengan UI C++ (`hsin_core::uibus`),
 //! jadi `UiBackend.kt` tidak berubah: Kotlin mendorong status, UI mengembalikan perintah bertab.
 
+use hsin_core::settings::{self, Ev, Row, View};
 use hsin_core::uibus::Model;
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model as _, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 slint::include_modules!();
 
 /// Tab terakhir yang dibuka. Hidup sepanjang proses, jadi Activity yang dibuat ulang kembali ke halaman yang sama.
 static LAST_TAB: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+static LAST_SUB: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
 
 pub struct Shell {
     pub ui: AppWindow,
     pub model: Rc<RefCell<Model>>,
+    st: Rc<RefCell<St>>,
+    _toast_timer: slint::Timer,
+}
+
+/// Keadaan layar yang tidak ada di bus teks: sub-tab Setting, grup terbuka, sesi FPS terbuka, dan model baris yang
+/// dipertahankan supaya Slint hanya memperbarui baris yang berubah (sentuhan yang sedang berjalan tidak putus).
+struct St {
+    sub: usize,
+    open: HashMap<String, bool>,
+    hist_open: HashSet<usize>,
+    last: Vec<Row>,
+    rows: Rc<VecModel<SRow>>,
+    toast_seen: Option<(String, bool)>,
+    toast_age_ms: u32,
+}
+
+fn to_srow(r: &Row) -> SRow {
+    let g = r.graph.clone().unwrap_or_default();
+    SRow {
+        kind: r.kind as i32, key: r.key.as_str().into(), title: r.title.as_str().into(), desc: r.desc.as_str().into(), tag: r.tag.as_str().into(),
+        warn: r.warn, gap: r.gap, enabled: r.enabled, on: r.on, value: r.value.as_str().into(), note: r.note.as_str().into(), can_rec: r.can_rec,
+        opts: ModelRc::new(VecModel::from(r.opts.iter().map(|o| SharedString::from(o.as_str())).collect::<Vec<_>>())),
+        sel: r.sel, lo: r.lo, hi: r.hi, step: r.step, val: r.val, unit: r.unit.as_str().into(),
+        btn: r.btn.as_str().into(), btn2: r.btn2.as_str().into(), busy: r.busy, first: r.first, last: r.last,
+        graph: SGraph {
+            line: g.line.as_str().into(), avg: g.avg.as_str().into(), jank: g.jank.as_str().into(),
+            dip_x: ModelRc::new(VecModel::from(g.dips.iter().map(|d| d.0).collect::<Vec<_>>())),
+            dip_y: ModelRc::new(VecModel::from(g.dips.iter().map(|d| d.1).collect::<Vec<_>>())),
+            top: g.top, t_mid: g.t_mid.as_str().into(), t_end: g.t_end.as_str().into(),
+            stats: g.stats.as_str().into(), worst: g.worst.as_str().into(), legend: g.legend.as_str().into(),
+        },
+    }
+}
+
+/// Segarkan layar dari model: halaman Mode/Game lewat `apply`, halaman Setting lewat daftar baris.
+fn sync(m: &Model, ui: &AppWindow, st: &Rc<RefCell<St>>) {
+    apply(m, ui);
+    let mut st = st.borrow_mut();
+    ui.set_sub(st.sub as i32);
+    ui.set_sub_names(ModelRc::new(VecModel::from(settings::sub_names(m).iter().map(|s| SharedString::from(s.as_str())).collect::<Vec<_>>())));
+    if ui.get_tab() != 2 { return; }
+    let rows = settings::rows(m, &View { sub: st.sub, open: &st.open, hist_open: &st.hist_open });
+    let same_shape = rows.len() == st.last.len() && rows.iter().zip(st.last.iter()).all(|(a, b)| a.key == b.key && a.kind == b.kind);
+    if same_shape {
+        for (i, (a, b)) in rows.iter().zip(st.last.iter()).enumerate() {
+            if a != b { st.rows.set_row_data(i, to_srow(a)); }
+        }
+    } else {
+        st.rows.set_vec(rows.iter().map(to_srow).collect::<Vec<_>>());
+    }
+    st.last = rows;
+}
+
+/// Terapkan kejadian baris Setting ke model dan keadaan layar.
+fn row_event(m: &Rc<RefCell<Model>>, ui: &slint::Weak<AppWindow>, st: &Rc<RefCell<St>>, key: &str, ev: Ev) {
+    log::info!("baris {} {:?}", key, ev);
+    let mut mm = m.borrow_mut();
+    let out = settings::event(&mut mm, key, ev);
+    {
+        let mut s = st.borrow_mut();
+        if let Some(g) = out.toggle_group {
+            let k = format!("g:{}", g);
+            let cur = s.last.iter().find(|r| r.key == k).map(|r| r.on).unwrap_or(false);
+            s.open.insert(g, !cur);
+        }
+        match out.toggle_hist {
+            Some(usize::MAX) => s.hist_open.clear(),
+            Some(i) => { if !s.hist_open.remove(&i) { s.hist_open.insert(i); } }
+            None => {}
+        }
+    }
+    if let Some(ui) = ui.upgrade() { sync(&mm, &ui, st); }
 }
 
 fn fmt_gb(mb: i32) -> String {
@@ -95,39 +170,42 @@ impl Shell {
     pub fn new() -> Result<Shell, slint::PlatformError> {
         let ui = AppWindow::new()?;
         let model = Rc::new(RefCell::new(Model::default()));
+        let rows = Rc::new(VecModel::<SRow>::default());
+        ui.set_srows(ModelRc::from(rows.clone()));
+        let st = Rc::new(RefCell::new(St { sub: LAST_SUB.load(std::sync::atomic::Ordering::Relaxed) as usize, open: HashMap::new(), hist_open: HashSet::new(), last: vec![], rows, toast_seen: None, toast_age_ms: 0 }));
         {
-            let (m, w) = (model.clone(), ui.as_weak());
+            let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
             ui.on_mode_picked(move |mode| {
                 let mut m = m.borrow_mut();
                 log::info!("mode dipilih: {}", mode);
                 m.set("mode", &mode);
                 m.cmd(&["mode", &mode]);
-                if let Some(ui) = w.upgrade() { apply(&m, &ui); }
+                if let Some(ui) = w.upgrade() { sync(&m, &ui, &st); }
             });
         }
         {
-            let (m, w) = (model.clone(), ui.as_weak());
+            let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
             ui.on_thermal_toggled(move |on| {
                 let mut m = m.borrow_mut();
                 let v = if on { "1" } else { "0" };
                 m.set("f.thermaloff", v);
                 m.cmd(&["feat", "thermaloff", v]);
-                if let Some(ui) = w.upgrade() { apply(&m, &ui); }
+                if let Some(ui) = w.upgrade() { sync(&m, &ui, &st); }
             });
         }
         {
-            let (m, w) = (model.clone(), ui.as_weak());
+            let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
             ui.on_tab_clicked(move |i| {
                 if let Some(ui) = w.upgrade() {
                     LAST_TAB.store(i, std::sync::atomic::Ordering::Relaxed);
                     log::info!("tab -> {}", i);
                     ui.set_tab(i);
-                    apply(&m.borrow(), &ui);
+                    sync(&m.borrow(), &ui, &st);
                 }
             });
         }
         {
-            let (m, w) = (model.clone(), ui.as_weak());
+            let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
             ui.on_tile_clicked(move |i| {
                 let mut m = m.borrow_mut();
                 match i {
@@ -144,7 +222,7 @@ impl Shell {
                         if let Some(ui) = w.upgrade() { ui.set_tab(2); }
                     }
                 }
-                if let Some(ui) = w.upgrade() { apply(&m, &ui); }
+                if let Some(ui) = w.upgrade() { sync(&m, &ui, &st); }
             });
         }
         {
@@ -154,16 +232,68 @@ impl Shell {
                 m.borrow_mut().cmd(&["game.launch", pkg.as_str()]);
             });
         }
+        {
+            let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
+            ui.on_sub_picked(move |i| {
+                LAST_SUB.store(i, std::sync::atomic::Ordering::Relaxed);
+                st.borrow_mut().sub = i.max(0) as usize;
+                st.borrow_mut().hist_open.clear();
+                log::info!("sub-tab -> {}", i);
+                if let Some(ui) = w.upgrade() { sync(&m.borrow(), &ui, &st); }
+            });
+        }
+        {
+            let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
+            ui.on_ev_switch(move |k, v| row_event(&m, &w, &st, k.as_str(), Ev::Switch(v)));
+        }
+        {
+            let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
+            ui.on_ev_chip(move |k, i| row_event(&m, &w, &st, k.as_str(), Ev::Chip(i.max(0) as usize)));
+        }
+        {
+            let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
+            ui.on_ev_slide(move |k, v| row_event(&m, &w, &st, k.as_str(), Ev::Slider(v)));
+        }
+        {
+            let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
+            ui.on_ev_click(move |k, which| row_event(&m, &w, &st, k.as_str(), Ev::Click(which.clamp(0, 2) as u8)));
+        }
+        {
+            let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
+            ui.on_ev_suggest(move |k| row_event(&m, &w, &st, k.as_str(), Ev::Suggest));
+        }
+        // toast hilang sendiri: 2,5 dtk (hijau) atau 4 dtk (merah), dihitung sejak pesan baru muncul
+        let toast_timer = slint::Timer::default();
+        {
+            let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
+            toast_timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(250), move || {
+                let mut mm = m.borrow_mut();
+                let cur = mm.toast.clone();
+                let expired = {
+                    let mut s = st.borrow_mut();
+                    if s.toast_seen != cur { s.toast_seen = cur.clone(); s.toast_age_ms = 0; }
+                    match &cur {
+                        Some((_, bad)) => { s.toast_age_ms += 250; s.toast_age_ms >= if *bad { 4000 } else { 2500 } }
+                        None => false,
+                    }
+                };
+                if expired {
+                    mm.toast = None;
+                    st.borrow_mut().toast_seen = None;
+                    if let Some(ui) = w.upgrade() { sync(&mm, &ui, &st); }
+                }
+            });
+        }
         ui.set_tab(LAST_TAB.load(std::sync::atomic::Ordering::Relaxed));
-        apply(&model.borrow(), &ui);
-        Ok(Shell { ui, model })
+        sync(&model.borrow(), &ui, &st);
+        Ok(Shell { ui, model, st, _toast_timer: toast_timer })
     }
 
     /// Terima teks status dari Kotlin dan segarkan tampilan.
     pub fn push(&self, text: &str) {
         let mut m = self.model.borrow_mut();
         m.push(text);
-        apply(&m, &self.ui);
+        sync(&m, &self.ui, &self.st);
     }
 
     pub fn take_cmds(&self) -> Vec<String> {
@@ -211,6 +341,7 @@ mod android {
         let timer = slint::Timer::default();
         {
             let m = shell.model.clone();
+            let st = shell.st.clone();
             let w = shell.ui.as_weak();
             timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(50), move || {
                 let batch: Vec<String> = INBOX.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default();
@@ -221,7 +352,7 @@ mod android {
                         mm.push(t);
                     }
                     if let Some(ui) = w.upgrade() {
-                        apply(&mm, &ui);
+                        sync(&mm, &ui, &st);
                     }
                 }
                 let cmds = m.borrow_mut().take_cmds();

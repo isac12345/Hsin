@@ -2,7 +2,8 @@ import "../../app/src/main/assets/fonts/body.ttf";
 import "../../app/src/main/assets/fonts/bold.ttf";
 import "../../app/src/main/assets/fonts/disp.ttf";
 import { Th } from "theme.slint";
-export { Th }
+import { SettingScreen, SRow, SGraph } from "setting.slint";
+export { Th, SRow, SGraph }
 
 export struct GameRow {
     pkg: string,
@@ -257,6 +258,15 @@ export component AppWindow inherits Window {
     callback tile-clicked(int);
     callback tab-clicked(int);
     callback game-launch(string);
+    in property <[SRow]> srows;
+    in property <[string]> sub-names;
+    in property <int> sub: 0;
+    callback sub-picked(int);
+    callback ev-switch(string, bool);
+    callback ev-chip(string, int);
+    callback ev-slide(string, int);
+    callback ev-click(string, int);
+    callback ev-suggest(string);
 
     property <image> av-hsin: @image-url("../assets/av1.png");
     property <image> av-suhsin: @image-url("../assets/avS.png");
@@ -290,7 +300,15 @@ export component AppWindow inherits Window {
             tile-clicked(i) => { root.tile-clicked(i); }
         }
         if root.tab == 1: GameScreen { games: root.games; empty-text: root.games-empty; launch(p) => { root.game-launch(p); } }
-        if root.tab == 2: Text { y: 20px; width: parent.width; wrap: word-wrap; text: "Setting: belum dipindah ke Slint. UI C++ tetap dipakai."; font-size: 13px; font-family: Th.body; color: Th.ink2; }
+        if root.tab == 2: SettingScreen {
+            rows: root.srows; sub-names: root.sub-names; sub: root.sub;
+            sub-picked(i) => { root.sub-picked(i); }
+            ev-switch(k, v) => { root.ev-switch(k, v); }
+            ev-chip(k, i) => { root.ev-chip(k, i); }
+            ev-slide(k, v) => { root.ev-slide(k, v); }
+            ev-click(k, w) => { root.ev-click(k, w); }
+            ev-suggest(k) => { root.ev-suggest(k); }
+        }
     }
     // toast
     if root.toast != "": Rectangle {

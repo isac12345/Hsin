@@ -201,6 +201,7 @@ class UiBackend(appCtx: Context, private val scope: CoroutineScope, private val 
         sb.put("lastgame.pkg", lg)
         sb.put("lastgame.label", if (lg.isEmpty()) "" else vm.label(lg))
         sb.put("dev.line", devLine())
+        sb.put("tz.min", (java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60000).toString())
         if (vm.refreshRates.isNotEmpty()) sb.put("refresh.list", vm.refreshRates.filter { it in 30..240 }.sorted().joinToString(","))
         sb.put("module.state", moduleState())
         sb.put("ver", try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName.orEmpty().replace('-', ' ') } catch (_: Exception) { "6.0 beta" })
