@@ -36,6 +36,8 @@ struct St {
     rows: Rc<VecModel<SRow>>,
     toast_seen: Option<(String, bool)>,
     toast_age_ms: u32,
+    games: Rc<VecModel<GameRow>>,
+    sheet_id: String,
     sheet: Sheet,
     sheet_last: Vec<Row>,
     sheet_rows: Rc<VecModel<SRow>>,
@@ -47,7 +49,7 @@ struct St {
 static ICONS: std::sync::Mutex<Vec<(String, u32, u32, Vec<u8>)>> = std::sync::Mutex::new(Vec::new());
 
 fn make_image(w: u32, h: u32, rgba: &[u8]) -> Option<slint::Image> {
-    if w == 0 || h == 0 || rgba.len() != (w * h * 4) as usize { return None; }
+    if w == 0 || h == 0 || rgba.len() as u64 != w as u64 * h as u64 * 4 { return None; }
     let mut buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(w, h);
     buf.make_mut_bytes().copy_from_slice(rgba);
     Some(slint::Image::from_rgba8(buf))
@@ -74,7 +76,7 @@ fn to_srow(r: &Row) -> SRow {
 /// Segarkan layar dari model: halaman Mode/Game lewat `apply`, halaman Setting lewat daftar baris.
 fn sync(m: &Model, ui: &AppWindow, st: &Rc<RefCell<St>>) {
     let mut st = st.borrow_mut();
-    apply(m, ui, &st.icons);
+    apply(m, ui, &st.icons, &st.games);
     ui.set_sub(st.sub as i32);
     ui.set_sub_names(ModelRc::new(VecModel::from(settings::sub_names(m).iter().map(|s| SharedString::from(s.as_str())).collect::<Vec<_>>())));
     sync_sheet(m, ui, &mut st);
@@ -96,8 +98,15 @@ fn sync_sheet(m: &Model, ui: &AppWindow, st: &mut St) {
     gamesheet::refresh(m, &mut st.sheet);
     let on = st.sheet != Sheet::None;
     ui.set_sheet_on(on);
-    if !on { st.sheet_last.clear(); if st.sheet_rows.row_count() > 0 { st.sheet_rows.set_vec(vec![]); } return; }
+    if !on { st.sheet_id.clear(); st.sheet_last.clear(); if st.sheet_rows.row_count() > 0 { st.sheet_rows.set_vec(vec![]); } return; }
     let v = gamesheet::view(m, &st.sheet);
+    // jenis lembar berganti (mis. lembar game -> pemilih dexopt): panel dibuat baru supaya gulir dan animasi mulai dari awal
+    let id = match &st.sheet { Sheet::Game { pkg, .. } => format!("g:{}", pkg), Sheet::Pick(p) => format!("p:{}", p.id), Sheet::None => String::new() };
+    if id != st.sheet_id {
+        if !st.sheet_id.is_empty() { ui.set_sheet_on(false); ui.set_sheet_on(true); }
+        st.sheet_id = id;
+        st.sheet_last.clear();
+    }
     ui.set_sheet_title(v.title.as_str().into());
     ui.set_foot_a(v.foot_a.as_str().into());
     ui.set_foot_b(v.foot_b.as_str().into());
@@ -111,6 +120,14 @@ fn sync_sheet(m: &Model, ui: &AppWindow, st: &mut St) {
         st.sheet_rows.set_vec(v.rows.iter().map(to_srow).collect::<Vec<_>>());
     }
     st.sheet_last = v.rows;
+}
+
+/// Tombol Back: tutup lembar bila terbuka; kalau tidak, minta Kotlin memindahkan app ke belakang.
+fn handle_back(m: &mut Model, st: &Rc<RefCell<St>>) {
+    if !m.back { return; }
+    m.back = false;
+    let mut s = st.borrow_mut();
+    if s.sheet != Sheet::None { s.sheet = Sheet::None; } else { m.cmd(&["back"]); }
 }
 
 fn sheet_event(m: &Rc<RefCell<Model>>, ui: &slint::Weak<AppWindow>, st: &Rc<RefCell<St>>, key: &str, ev: Ev) {
@@ -161,7 +178,7 @@ fn fmt_gb(mb: i32) -> String {
 }
 
 /// Salin keadaan model ke properti Slint (port logika teks `App::drawMode` / kartu game).
-pub fn apply(m: &Model, ui: &AppWindow, icons: &HashMap<String, slint::Image>) {
+pub fn apply(m: &Model, ui: &AppWindow, icons: &HashMap<String, slint::Image>, games: &VecModel<GameRow>) {
     let su = m.str("mode") == "suhsin";
     let tab = ui.get_tab();
     // "system" ikut tema sistem: Kotlin mengirim pref.dark.sys (0/1) bersama pref.theme
@@ -227,7 +244,14 @@ pub fn apply(m: &Model, ui: &AppWindow, icons: &HashMap<String, slint::Image>) {
             has_icon: icons.contains_key(&g.pkg),
         })
         .collect();
-    ui.set_games(ModelRc::new(VecModel::from(rows)));
+    // model dipertahankan: hanya kartu yang berubah yang diperbarui, supaya ketukan yang sedang berjalan tidak putus
+    if games.row_count() == rows.len() && (0..rows.len()).all(|i| games.row_data(i).map(|g| g.pkg == rows[i].pkg).unwrap_or(false)) {
+        for (i, r) in rows.into_iter().enumerate() {
+            if games.row_data(i).map(|g| g.label != r.label || g.suhsin != r.suhsin || g.info != r.info || g.has_icon != r.has_icon).unwrap_or(true) { games.set_row_data(i, r); }
+        }
+    } else {
+        games.set_vec(rows);
+    }
 
     match &m.toast {
         Some((msg, bad)) => {
@@ -293,10 +317,12 @@ impl Shell {
         let model = Rc::new(RefCell::new(Model::default()));
         let rows = Rc::new(VecModel::<SRow>::default());
         ui.set_srows(ModelRc::from(rows.clone()));
+        let games_model = Rc::new(VecModel::<GameRow>::default());
+        ui.set_games(ModelRc::from(games_model.clone()));
         let sheet_rows = Rc::new(VecModel::<SRow>::default());
         ui.set_sheet_rows(ModelRc::from(sheet_rows.clone()));
         let icons: HashMap<String, slint::Image> = ICONS.lock().map(|v| v.iter().filter_map(|(p, w, h, d)| make_image(*w, *h, d).map(|i| (p.clone(), i))).collect()).unwrap_or_default();
-        let st = Rc::new(RefCell::new(St { sub: LAST_SUB.load(std::sync::atomic::Ordering::Relaxed) as usize, open: HashMap::new(), hist_open: HashSet::new(), last: vec![], rows, toast_seen: None, toast_age_ms: 0, sheet: Sheet::None, sheet_last: vec![], sheet_rows, icons, launching: false }));
+        let st = Rc::new(RefCell::new(St { sub: LAST_SUB.load(std::sync::atomic::Ordering::Relaxed) as usize, open: HashMap::new(), hist_open: HashSet::new(), last: vec![], rows, toast_seen: None, toast_age_ms: 0, games: games_model, sheet_id: String::new(), sheet: Sheet::None, sheet_last: vec![], sheet_rows, icons, launching: false }));
         {
             let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
             ui.on_mode_picked(move |mode| {
@@ -323,6 +349,7 @@ impl Shell {
                 if let Some(ui) = w.upgrade() {
                     LAST_TAB.store(i, std::sync::atomic::Ordering::Relaxed);
                     log::info!("tab -> {}", i);
+                    st.borrow_mut().sheet = Sheet::None;
                     ui.set_tab(i);
                     sync(&m.borrow(), &ui, &st);
                 }
@@ -455,8 +482,11 @@ impl Shell {
             let _ = ui.get_intro_e();
             ui.set_intro_run(true);
             let w = ui.as_weak();
-            slint::Timer::single_shot(std::time::Duration::from_millis(1600), move || {
-                if let Some(ui) = w.upgrade() { ui.set_intro_run(false); ui.set_intro_on(false); }
+            // waktu mulai dari frame pertama (jendela Android bisa telat siap): timer baru dipasang dari event loop
+            let _ = slint::invoke_from_event_loop(move || {
+                slint::Timer::single_shot(std::time::Duration::from_millis(1600), move || {
+                    if let Some(ui) = w.upgrade() { ui.set_intro_run(false); ui.set_intro_on(false); }
+                });
             });
         }
         ui.set_tab(LAST_TAB.load(std::sync::atomic::Ordering::Relaxed));
@@ -468,6 +498,7 @@ impl Shell {
     pub fn push(&self, text: &str) {
         let mut m = self.model.borrow_mut();
         m.push(text);
+        handle_back(&mut m, &self.st);
         sync(&m, &self.ui, &self.st);
     }
 
@@ -552,6 +583,7 @@ mod android {
                     for t in &batch {
                         mm.push(t);
                     }
+                    handle_back(&mut mm, &st);
                     if let Some(ui) = w.upgrade() {
                         sync(&mm, &ui, &st);
                     }

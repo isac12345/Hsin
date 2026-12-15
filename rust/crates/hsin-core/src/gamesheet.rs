@@ -15,6 +15,8 @@ pub struct Picker {
     pub dex_mode: String,
     /// jumlah app saat daftar dibangun (untuk membangun ulang saat daftar app tiba)
     src: i32,
+    /// app yang beku saat daftar dibangun (untuk mengetahui pilihan mana yang diubah pengguna)
+    base: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -43,12 +45,12 @@ const DEX_MODES: [&str; 5] = ["speed-profile", "speed", "everything", "verify", 
 
 pub fn open_add(m: &mut Model) -> Sheet {
     m.cmd(&["apps.request"]);
-    Sheet::Pick(Picker { id: "add".into(), items: vec![], dex_mode: "speed-profile".into(), src: -1 })
+    Sheet::Pick(Picker { id: "add".into(), items: vec![], dex_mode: "speed-profile".into(), src: -1, base: vec![] })
 }
 
 /// `apps.request` sudah dikirim oleh `settings::event` (tombol "Bekukan app latar"), jadi tidak diulang di sini.
 pub fn open_freeze() -> Sheet {
-    Sheet::Pick(Picker { id: "freeze".into(), items: vec![], dex_mode: "speed-profile".into(), src: -1 })
+    Sheet::Pick(Picker { id: "freeze".into(), items: vec![], dex_mode: "speed-profile".into(), src: -1, base: vec![] })
 }
 
 /// Tombol "Optimasi app" di halaman Game: semua game, tidak ada yang dicentang. None bila belum ada game.
@@ -58,13 +60,13 @@ pub fn open_dex_all(m: &mut Model) -> Option<Sheet> {
         return None;
     }
     let items = m.games.iter().map(|g| PickItem { key: g.pkg.clone(), label: g.label.clone(), on: false }).collect();
-    Some(Sheet::Pick(Picker { id: "dex".into(), items, dex_mode: "speed-profile".into(), src: -1 }))
+    Some(Sheet::Pick(Picker { id: "dex".into(), items, dex_mode: "speed-profile".into(), src: -1, base: vec![] }))
 }
 
 /// Dexopt satu game (dari lembar game): hanya game itu yang tercentang.
 pub fn open_dex_one(m: &Model, pkg: &str) -> Sheet {
     let items = m.games.iter().map(|g| PickItem { key: g.pkg.clone(), label: g.label.clone(), on: g.pkg == pkg }).collect();
-    Sheet::Pick(Picker { id: "dex".into(), items, dex_mode: "speed-profile".into(), src: -1 })
+    Sheet::Pick(Picker { id: "dex".into(), items, dex_mode: "speed-profile".into(), src: -1, base: vec![] })
 }
 
 /// Sumber hidup: daftar app tiba belakangan dari Kotlin, jadi daftar dibangun ulang saat jumlahnya berubah.
@@ -72,14 +74,17 @@ pub fn refresh(m: &Model, s: &mut Sheet) {
     match s {
         Sheet::Game { pkg, .. } => { if m.game(pkg).is_none() { *s = Sheet::None; } }
         Sheet::Pick(p) => {
-            let n = m.apps.len() as i32;
+            let n = (m.apps.len() + m.frozen.len() * 100_000) as i32;
             if p.id == "add" && n != p.src {
                 let keep: std::collections::HashMap<String, bool> = p.items.iter().map(|i| (i.key.clone(), i.on)).collect();
                 p.items = m.apps.iter().filter(|a| m.game(&a.pkg).is_none())
                     .map(|a| PickItem { key: a.pkg.clone(), label: a.label.clone(), on: *keep.get(&a.pkg).unwrap_or(&false) }).collect();
                 p.src = n;
             } else if p.id == "freeze" && n != p.src {
-                p.items = m.apps.iter().map(|a| PickItem { key: a.pkg.clone(), label: a.label.clone(), on: m.frozen.iter().any(|f| f.pkg == a.pkg) }).collect();
+                // daftar beku bisa tiba belakangan dari Kotlin: bangun ulang, pilihan yang sudah diubah pengguna dipertahankan
+                let touched: std::collections::HashMap<String, bool> = p.items.iter().filter(|i| i.on != p.base.contains(&i.key)).map(|i| (i.key.clone(), i.on)).collect();
+                p.base = m.frozen.iter().map(|f| f.pkg.clone()).collect();
+                p.items = m.apps.iter().map(|a| PickItem { key: a.pkg.clone(), label: a.label.clone(), on: *touched.get(&a.pkg).unwrap_or(&m.frozen.iter().any(|f| f.pkg == a.pkg)) }).collect();
                 p.src = n;
             }
         }

@@ -151,3 +151,18 @@ fn sheet_closes_when_game_removed() {
     refresh(&m, &mut s);
     assert_eq!(s, Sheet::None);
 }
+
+#[test]
+fn freeze_list_arriving_late_keeps_user_changes() {
+    let mut m = model();
+    m.push("frozen.clear\n");
+    let mut s = open_freeze();
+    refresh(&m, &mut s); // daftar beku belum tiba: semua mati
+    event(&mut m, &mut s, "k:0", Ev::Switch(true)); // pengguna membekukan com.a
+    m.push("frozen com.d|Delta\n"); // daftar beku tiba
+    refresh(&m, &mut s);
+    let v = view(&m, &s);
+    assert_eq!(v.rows.iter().map(|r| r.on).collect::<Vec<_>>(), [true, false, true]);
+    event(&mut m, &mut s, "foot:go", Ev::Click(1));
+    assert_eq!(m.take_cmds(), ["freeze\tcom.a\t"]); // com.d tidak disentuh
+}

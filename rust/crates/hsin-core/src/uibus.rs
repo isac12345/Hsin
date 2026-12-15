@@ -65,6 +65,8 @@ pub struct Model {
     pub fps_live: Vec<i32>,
     pub log_lines: Vec<String>,
     pub toast: Option<(String, bool)>,
+    /// tombol Back ditekan di Android (didorong Kotlin); UI menutup lembar dulu, kalau tidak ada baru minta app ke belakang
+    pub back: bool,
     /// perintah menunggu Kotlin
     pub out: Vec<String>,
 }
@@ -244,6 +246,7 @@ impl Model {
                         self.log_lines.remove(0);
                     }
                 }
+                "back" => self.back = true,
                 "toast" => self.toast = Some((r.to_string(), false)),
                 "toastbad" => self.toast = Some((r.to_string(), true)),
                 _ => {}

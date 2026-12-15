@@ -56,7 +56,10 @@ class SlintActivity : NativeActivity() {
                 val s = SlintBridge.pollCmds()
                 if (!s.isNullOrEmpty()) {
                     Log.i(TAG, "perintah dari layar: " + s.replace('\t', ' ').replace("\n", " | "))
-                    backend.onCommands(s)
+                    val lines = s.split('\n')
+                    if (lines.any { it == "back" }) moveTaskToBack(true)
+                    val rest = lines.filter { it != "back" }.joinToString("\n")
+                    if (rest.isNotEmpty()) backend.onCommands(rest)
                 }
                 delay(50)
             }
@@ -143,7 +146,8 @@ class SlintActivity : NativeActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        moveTaskToBack(true)
+        // Rust menutup lembar yang terbuka; bila tidak ada, ia mengirim perintah "back" dan app pindah ke belakang
+        SlintBridge.push("back\n")
     }
 
     override fun onDestroy() {

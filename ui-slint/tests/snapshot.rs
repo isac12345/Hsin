@@ -145,6 +145,22 @@ fn layar_dan_perilaku() {
     shot(&win, w, h, "lembar_suhsin_set");
     sh.ui.invoke_sheet_close();
     assert!(!sh.ui.get_sheet_on());
+    // Back menutup lembar; tanpa lembar, minta Kotlin ke belakang; ganti tab menutup lembar
+    sh.ui.invoke_game_open("com.a.b".into());
+    sh.push("back\n");
+    assert!(!sh.ui.get_sheet_on());
+    assert!(sh.take_cmds().is_empty());
+    sh.push("back\n");
+    assert_eq!(sh.take_cmds(), vec!["back".to_string()]);
+    sh.ui.invoke_game_open("com.a.b".into());
+    sh.ui.invoke_tab_clicked(0);
+    assert!(!sh.ui.get_sheet_on());
+    sh.ui.invoke_tab_clicked(1);
+    // lembar game -> pemilih dexopt: panel baru (gulir kembali ke atas)
+    sh.ui.invoke_game_open("com.a.b".into());
+    sh.ui.invoke_sheet_click("s:dex".into(), 1);
+    assert_eq!(sh.ui.get_sheet_title().as_str(), "Optimasi app (dexopt)");
+    sh.ui.invoke_sheet_close();
     // lembar Hsin lalu hapus dua ketuk
     sh.ui.invoke_game_open("com.c.d".into());
     shot(&win, w, h, "lembar_hsin");

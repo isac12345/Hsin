@@ -91,7 +91,8 @@ component Slide inherits Rectangle {
     ta := TouchArea {
         x: 0px; width: root.tw;
         enabled: root.enabled;
-        pointer-event(e) => { if (e.kind == PointerEventKind.up) { root.released(root.live); } }
+        // Flickable induk bisa mengambil gestur (cancel): kirim nilai terakhir juga supaya perubahan tidak hilang
+        pointer-event(e) => { if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) { root.released(root.live); } }
     }
 }
 
@@ -375,7 +376,8 @@ export component SheetPanel inherits Rectangle {
     property <float> p: 0.0;
     property <length> foot-h: root.foot-go != "" ? 50px : 0px;
     // mulai satu ketukan setelah muncul supaya animasi Slint berjalan dari nilai awal yang sudah tergambar
-    Timer { interval: 20ms; running: root.p == 0.0; triggered => { root.p = 1.0; } }
+    property <bool> started: false;
+    Timer { interval: 20ms; running: !root.started; triggered => { root.started = true; root.p = 1.0; } }
     animate p { duration: root.anim ? 240ms : 0ms; easing: ease-out; }
     // tirai gelap; ketuk di luar menutup
     Rectangle { background: Th.ink; opacity: 0.42 * root.p; TouchArea { clicked => { root.close(); } } }
