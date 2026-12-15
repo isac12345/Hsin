@@ -16,7 +16,7 @@ export struct SRow {
 }
 
 // ---------------------------------------------------------------- bahan dasar
-component Btn inherits Rectangle {
+export component Btn inherits Rectangle {
     in property <string> label;
     in property <bool> filled: false;
     in property <bool> busy: false;
@@ -353,6 +353,66 @@ export component SettingScreen inherits Rectangle {
                 ev-slide(k, v) => { root.ev-slide(k, v); }
                 ev-click(k, w) => { root.ev-click(k, w); }
                 ev-suggest(k) => { root.ev-suggest(k); }
+            }
+        }
+    }
+}
+
+// Lembar dari bawah (per-game dan pemilih app): memakai ulang baris Setting.
+export component SheetPanel inherits Rectangle {
+    in property <string> title;
+    in property <[SRow]> rows;
+    in property <string> foot-a; in property <string> foot-b; in property <string> foot-go;
+    in property <bool> go-busy; in property <bool> go-dim;
+    in property <bool> anim: true;
+    callback ev-switch(string, bool);
+    callback ev-chip(string, int);
+    callback ev-slide(string, int);
+    callback ev-click(string, int);
+    callback ev-suggest(string);
+    callback foot(string);
+    callback close();
+    property <float> p: 0.0;
+    property <length> foot-h: root.foot-go != "" ? 50px : 0px;
+    // mulai satu ketukan setelah muncul supaya animasi Slint berjalan dari nilai awal yang sudah tergambar
+    Timer { interval: 20ms; running: root.p == 0.0; triggered => { root.p = 1.0; } }
+    animate p { duration: root.anim ? 240ms : 0ms; easing: ease-out; }
+    // tirai gelap; ketuk di luar menutup
+    Rectangle { background: Th.ink; opacity: 0.42 * root.p; TouchArea { clicked => { root.close(); } } }
+    Rectangle {
+        x: 0px; width: parent.width - 6px;
+        height: parent.height - 14px;
+        y: parent.height - self.height * root.p;
+        background: Th.paper2; border-width: 2.2px; border-color: Th.ink; border-radius: 2px;
+        TouchArea { }
+        Text { x: 18px; y: 10px; width: parent.width - 18px - 64px; height: 34px; text: root.title; overflow: elide;
+               font-size: 20px; font-family: Th.disp; color: Th.ink; vertical-alignment: center; }
+        Btn { x: parent.width - 14px - 40px; y: 10px; width: 40px; height: 34px; label: "X"; clicked => { root.close(); } }
+        Flickable {
+            x: 12px; y: 54px; width: parent.width - 24px; height: parent.height - 54px - root.foot-h - 4px;
+            content-width: self.width;
+            content-height: lay.preferred-height + 12px;
+            lay := VerticalLayout {
+                y: 0px; width: parent.width - 4px; spacing: 0px;
+                for r in root.rows: RowView {
+                    r: r;
+                    ev-switch(k, v) => { root.ev-switch(k, v); }
+                    ev-chip(k, i) => { root.ev-chip(k, i); }
+                    ev-slide(k, v) => { root.ev-slide(k, v); }
+                    ev-click(k, w) => { root.ev-click(k, w); }
+                    ev-suggest(k) => { root.ev-suggest(k); }
+                }
+            }
+        }
+        if root.foot-go != "": Rectangle {
+            y: parent.height - root.foot-h; height: root.foot-h; width: parent.width;
+            Rectangle { y: 0px; height: 1px; background: Th.line; }
+            Btn { x: 14px; y: 10px; width: 120px; height: 34px; label: root.foot-a; clicked => { root.foot("foot:a"); } }
+            if root.foot-b != "": Btn { x: 142px; y: 10px; width: 140px; height: 34px; label: root.foot-b; clicked => { root.foot("foot:b"); } }
+            Rectangle {
+                x: parent.width - 14px - 200px; y: 10px; width: 200px; height: 34px;
+                opacity: root.go-dim ? 0.45 : 1.0;
+                Btn { width: parent.width; height: parent.height; label: root.foot-go; filled: true; enabled: !root.go-dim; clicked => { root.foot("foot:go"); } }
             }
         }
     }

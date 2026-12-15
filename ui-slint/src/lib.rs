@@ -1,6 +1,7 @@
 //! HSIN UI (Slint). Berbicara dengan backend Kotlin lewat bus teks yang sama dengan UI C++ (`hsin_core::uibus`),
 //! jadi `UiBackend.kt` tidak berubah: Kotlin mendorong status, UI mengembalikan perintah bertab.
 
+use hsin_core::gamesheet::{self, Sheet};
 use hsin_core::settings::{self, Ev, Row, View};
 use hsin_core::uibus::Model;
 use slint::{ComponentHandle, Model as _, ModelRc, SharedString, VecModel};
@@ -12,6 +13,10 @@ slint::include_modules!();
 
 /// Tab terakhir yang dibuka. Hidup sepanjang proses, jadi Activity yang dibuat ulang kembali ke halaman yang sama.
 static LAST_TAB: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+/// Intro hanya sekali per proses (Activity yang dibuat ulang tidak memutarnya lagi).
+static INTRO_DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Uji host: matikan intro supaya screenshot tidak tertutup.
+pub static HIDE_INTRO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static LAST_SUB: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
 
 pub struct Shell {
@@ -31,6 +36,21 @@ struct St {
     rows: Rc<VecModel<SRow>>,
     toast_seen: Option<(String, bool)>,
     toast_age_ms: u32,
+    sheet: Sheet,
+    sheet_last: Vec<Row>,
+    sheet_rows: Rc<VecModel<SRow>>,
+    icons: HashMap<String, slint::Image>,
+    launching: bool,
+}
+
+/// Ikon game (RGBA) yang datang dari Kotlin. Hidup sepanjang proses supaya Activity baru tidak kehilangan ikon.
+static ICONS: std::sync::Mutex<Vec<(String, u32, u32, Vec<u8>)>> = std::sync::Mutex::new(Vec::new());
+
+fn make_image(w: u32, h: u32, rgba: &[u8]) -> Option<slint::Image> {
+    if w == 0 || h == 0 || rgba.len() != (w * h * 4) as usize { return None; }
+    let mut buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(w, h);
+    buf.make_mut_bytes().copy_from_slice(rgba);
+    Some(slint::Image::from_rgba8(buf))
 }
 
 fn to_srow(r: &Row) -> SRow {
@@ -53,10 +73,11 @@ fn to_srow(r: &Row) -> SRow {
 
 /// Segarkan layar dari model: halaman Mode/Game lewat `apply`, halaman Setting lewat daftar baris.
 fn sync(m: &Model, ui: &AppWindow, st: &Rc<RefCell<St>>) {
-    apply(m, ui);
     let mut st = st.borrow_mut();
+    apply(m, ui, &st.icons);
     ui.set_sub(st.sub as i32);
     ui.set_sub_names(ModelRc::new(VecModel::from(settings::sub_names(m).iter().map(|s| SharedString::from(s.as_str())).collect::<Vec<_>>())));
+    sync_sheet(m, ui, &mut st);
     if ui.get_tab() != 2 { return; }
     let rows = settings::rows(m, &View { sub: st.sub, open: &st.open, hist_open: &st.hist_open });
     let same_shape = rows.len() == st.last.len() && rows.iter().zip(st.last.iter()).all(|(a, b)| a.key == b.key && a.kind == b.kind);
@@ -68,6 +89,49 @@ fn sync(m: &Model, ui: &AppWindow, st: &Rc<RefCell<St>>) {
         st.rows.set_vec(rows.iter().map(to_srow).collect::<Vec<_>>());
     }
     st.last = rows;
+}
+
+/// Segarkan lembar (per-game / pemilih): sumber hidup, lalu baris yang berubah saja.
+fn sync_sheet(m: &Model, ui: &AppWindow, st: &mut St) {
+    gamesheet::refresh(m, &mut st.sheet);
+    let on = st.sheet != Sheet::None;
+    ui.set_sheet_on(on);
+    if !on { st.sheet_last.clear(); if st.sheet_rows.row_count() > 0 { st.sheet_rows.set_vec(vec![]); } return; }
+    let v = gamesheet::view(m, &st.sheet);
+    ui.set_sheet_title(v.title.as_str().into());
+    ui.set_foot_a(v.foot_a.as_str().into());
+    ui.set_foot_b(v.foot_b.as_str().into());
+    ui.set_foot_go(v.foot_go.as_str().into());
+    ui.set_go_busy(v.go_busy);
+    ui.set_go_dim(v.go_dim);
+    let same = v.rows.len() == st.sheet_last.len() && v.rows.iter().zip(st.sheet_last.iter()).all(|(a, b)| a.key == b.key && a.kind == b.kind);
+    if same {
+        for (i, (a, b)) in v.rows.iter().zip(st.sheet_last.iter()).enumerate() { if a != b { st.sheet_rows.set_row_data(i, to_srow(a)); } }
+    } else {
+        st.sheet_rows.set_vec(v.rows.iter().map(to_srow).collect::<Vec<_>>());
+    }
+    st.sheet_last = v.rows;
+}
+
+fn sheet_event(m: &Rc<RefCell<Model>>, ui: &slint::Weak<AppWindow>, st: &Rc<RefCell<St>>, key: &str, ev: Ev) {
+    log::info!("lembar {} {:?}", key, ev);
+    let mut mm = m.borrow_mut();
+    {
+        let mut s = st.borrow_mut();
+        let mut sheet = std::mem::take(&mut s.sheet);
+        let close = gamesheet::event(&mut mm, &mut sheet, key, ev);
+        s.sheet = if close { Sheet::None } else { sheet };
+    }
+    if let Some(ui) = ui.upgrade() { sync(&mm, &ui, st); }
+}
+
+fn open_sheet(m: &Rc<RefCell<Model>>, ui: &slint::Weak<AppWindow>, st: &Rc<RefCell<St>>, f: impl FnOnce(&mut Model) -> Option<Sheet>) {
+    let mut mm = m.borrow_mut();
+    if let Some(sh) = f(&mut mm) {
+        log::info!("buka lembar {:?}", match &sh { Sheet::Game { pkg, .. } => pkg.clone(), Sheet::Pick(p) => p.id.clone(), Sheet::None => String::new() });
+        st.borrow_mut().sheet = sh;
+    }
+    if let Some(ui) = ui.upgrade() { sync(&mm, &ui, st); }
 }
 
 /// Terapkan kejadian baris Setting ke model dan keadaan layar.
@@ -88,6 +152,7 @@ fn row_event(m: &Rc<RefCell<Model>>, ui: &slint::Weak<AppWindow>, st: &Rc<RefCel
             None => {}
         }
     }
+    if out.open_picker_freeze { st.borrow_mut().sheet = gamesheet::open_freeze(); }
     if let Some(ui) = ui.upgrade() { sync(&mm, &ui, st); }
 }
 
@@ -96,7 +161,7 @@ fn fmt_gb(mb: i32) -> String {
 }
 
 /// Salin keadaan model ke properti Slint (port logika teks `App::drawMode` / kartu game).
-pub fn apply(m: &Model, ui: &AppWindow) {
+pub fn apply(m: &Model, ui: &AppWindow, icons: &HashMap<String, slint::Image>) {
     let su = m.str("mode") == "suhsin";
     let tab = ui.get_tab();
     // "system" ikut tema sistem: Kotlin mengirim pref.dark.sys (0/1) bersama pref.theme
@@ -143,7 +208,10 @@ pub fn apply(m: &Model, ui: &AppWindow) {
         m.l("Hsin menyesuaikan beban tiap game sendiri supaya FPS tetap stabil. Tidak perlu diatur.", "Hsin adjusts the load for each game by itself to keep FPS steady. Nothing to set.")
     }.into());
 
-    ui.set_games_empty(m.l("Belum ada game. Tambahkan lewat UI lama (Game > Tambah).", "No games yet. Add them from the old UI (Game > Add).").into());
+    ui.set_play_text(m.l("Main", "Play").into());
+    ui.set_add_text(m.l("Tambah game", "Add game").into());
+    ui.set_opt_text(m.l("Optimasi app", "Optimize apps").into());
+    ui.set_anim(m.flag("pref.anim", true));
     let rows: Vec<GameRow> = m
         .games
         .iter()
@@ -152,7 +220,11 @@ pub fn apply(m: &Model, ui: &AppWindow) {
             label: g.label.clone().into(),
             initial: g.label.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_else(|| "?".into()).into(),
             suhsin: g.mode == "suhsin",
-            info: if g.fps >= 240 { format!("{} \u{b7} {}%", m.l("bebas", "free"), g.res) } else { format!("{} FPS \u{b7} {}%", g.fps, g.res) }.into(),
+            info: if g.mode == "suhsin" {
+                if g.fps >= 240 { format!("{}{} \u{b7} {}%", m.l("Batas ", "Limit "), m.l("bebas", "free"), g.res) } else { format!("{}{} FPS \u{b7} {}%", m.l("Batas ", "Limit "), g.fps, g.res) }
+            } else { m.l("Otomatis, FPS stabil", "Auto, steady FPS").to_string() }.into(),
+            icon: icons.get(&g.pkg).cloned().unwrap_or_default(),
+            has_icon: icons.contains_key(&g.pkg),
         })
         .collect();
     ui.set_games(ModelRc::new(VecModel::from(rows)));
@@ -166,13 +238,65 @@ pub fn apply(m: &Model, ui: &AppWindow) {
     }
 }
 
+/// Ritual luncur (port `App::startLaunch`): tinta tumbuh dari titik ketuk, perintah dikirim di 0,3 dtk, selesai di 2,7 dtk.
+/// Gerak digambar Slint (animasi properti, jam platform); Rust hanya mengatur kapan perintah keluar.
+fn start_launch(m: &Rc<RefCell<Model>>, ui: &slint::Weak<AppWindow>, st: &Rc<RefCell<St>>, pkg: &str, x: f32, y: f32) {
+    if st.borrow().launching { return; }
+    let Some(ui_) = ui.upgrade() else { return };
+    let (name, anim) = {
+        let mm = m.borrow();
+        (mm.game(pkg).map(|g| g.label.clone()).unwrap_or_else(|| pkg.to_string()), mm.flag("pref.anim", true))
+    };
+    if !anim {
+        m.borrow_mut().cmd(&["game.launch", pkg]);
+        return;
+    }
+    st.borrow_mut().launching = true;
+    ui_.set_launch_name(name.as_str().into());
+    ui_.set_launch_text(m.borrow().l("MENYIAPKAN", "PREPARING").into());
+    ui_.set_launch_x(x);
+    ui_.set_launch_y(y);
+    ui_.set_launch_on(true);
+    // Animasi Slint hanya jalan bila nilai awal sudah pernah dibaca: baca dulu, baru mulai.
+    let _ = ui_.get_launch_e();
+    ui_.set_launch_run(true);
+    let pkg = pkg.to_string();
+    {
+        let m = m.clone();
+        slint::Timer::single_shot(std::time::Duration::from_millis(300), move || {
+            log::info!("ritual: kirim game.launch {}", pkg);
+            m.borrow_mut().cmd(&["game.launch", &pkg]);
+        });
+    }
+    let (w, st) = (ui.clone(), st.clone());
+    slint::Timer::single_shot(std::time::Duration::from_millis(2700), move || {
+        st.borrow_mut().launching = false;
+        if let Some(ui) = w.upgrade() { ui.set_launch_run(false); ui.set_launch_on(false); }
+    });
+}
+
+/// Ikon asli game dari Kotlin (RGBA 8 bit). Disimpan untuk Activity berikutnya dan langsung ditampilkan.
+fn icon_in(m: &Rc<RefCell<Model>>, ui: &slint::Weak<AppWindow>, st: &Rc<RefCell<St>>, pkg: &str, w: u32, h: u32, rgba: &[u8]) {
+    if let Ok(mut v) = ICONS.lock() {
+        v.retain(|e| e.0 != pkg);
+        v.push((pkg.to_string(), w, h, rgba.to_vec()));
+    }
+    if let Some(img) = make_image(w, h, rgba) {
+        st.borrow_mut().icons.insert(pkg.to_string(), img);
+        if let Some(ui) = ui.upgrade() { sync(&m.borrow(), &ui, st); }
+    }
+}
+
 impl Shell {
     pub fn new() -> Result<Shell, slint::PlatformError> {
         let ui = AppWindow::new()?;
         let model = Rc::new(RefCell::new(Model::default()));
         let rows = Rc::new(VecModel::<SRow>::default());
         ui.set_srows(ModelRc::from(rows.clone()));
-        let st = Rc::new(RefCell::new(St { sub: LAST_SUB.load(std::sync::atomic::Ordering::Relaxed) as usize, open: HashMap::new(), hist_open: HashSet::new(), last: vec![], rows, toast_seen: None, toast_age_ms: 0 }));
+        let sheet_rows = Rc::new(VecModel::<SRow>::default());
+        ui.set_sheet_rows(ModelRc::from(sheet_rows.clone()));
+        let icons: HashMap<String, slint::Image> = ICONS.lock().map(|v| v.iter().filter_map(|(p, w, h, d)| make_image(*w, *h, d).map(|i| (p.clone(), i))).collect()).unwrap_or_default();
+        let st = Rc::new(RefCell::new(St { sub: LAST_SUB.load(std::sync::atomic::Ordering::Relaxed) as usize, open: HashMap::new(), hist_open: HashSet::new(), last: vec![], rows, toast_seen: None, toast_age_ms: 0, sheet: Sheet::None, sheet_last: vec![], sheet_rows, icons, launching: false }));
         {
             let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
             ui.on_mode_picked(move |mode| {
@@ -207,15 +331,21 @@ impl Shell {
         {
             let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
             ui.on_tile_clicked(move |i| {
+                if i == 0 {
+                    let pkg = m.borrow().str("lastgame.pkg").to_string();
+                    if !pkg.is_empty() && m.borrow().game(&pkg).is_some() {
+                        if let Some(ui) = w.upgrade() {
+                            let sz = ui.window().size();
+                            let sf = ui.window().scale_factor();
+                            start_launch(&m, &w, &st, &pkg, sz.width as f32 / sf / 2.0, sz.height as f32 / sf / 2.0);
+                        }
+                        return;
+                    }
+                }
                 let mut m = m.borrow_mut();
                 match i {
                     0 => {
-                        let pkg = m.str("lastgame.pkg").to_string();
-                        if !pkg.is_empty() && m.game(&pkg).is_some() {
-                            m.cmd(&["game.launch", &pkg]);
-                        } else {
-                            m.toast = Some((m.l("Belum ada game terakhir", "No last game yet").to_string(), true));
-                        }
+                        m.toast = Some((m.l("Belum ada game terakhir", "No last game yet").to_string(), true));
                     }
                     2 => m.cmd(&["act", "ram"]),
                     _ => {
@@ -226,11 +356,47 @@ impl Shell {
             });
         }
         {
-            let m = model.clone();
-            ui.on_game_launch(move |pkg| {
+            let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
+            ui.on_game_launch(move |pkg, x, y| {
                 log::info!("luncurkan game: {}", pkg);
-                m.borrow_mut().cmd(&["game.launch", pkg.as_str()]);
+                start_launch(&m, &w, &st, pkg.as_str(), x, y);
             });
+        }
+        {
+            let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
+            ui.on_game_open(move |pkg| open_sheet(&m, &w, &st, |_| Some(Sheet::Game { pkg: pkg.to_string(), confirm: false })));
+        }
+        {
+            let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
+            ui.on_game_add(move || open_sheet(&m, &w, &st, |m| Some(gamesheet::open_add(m))));
+        }
+        {
+            let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
+            ui.on_game_opt(move || open_sheet(&m, &w, &st, gamesheet::open_dex_all));
+        }
+        {
+            let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
+            ui.on_sheet_switch(move |k, v| sheet_event(&m, &w, &st, k.as_str(), Ev::Switch(v)));
+        }
+        {
+            let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
+            ui.on_sheet_chip(move |k, i| sheet_event(&m, &w, &st, k.as_str(), Ev::Chip(i.max(0) as usize)));
+        }
+        {
+            let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
+            ui.on_sheet_slide(move |k, v| sheet_event(&m, &w, &st, k.as_str(), Ev::Slider(v)));
+        }
+        {
+            let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
+            ui.on_sheet_click(move |k, which| sheet_event(&m, &w, &st, k.as_str(), Ev::Click(which.clamp(0, 2) as u8)));
+        }
+        {
+            let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
+            ui.on_sheet_foot(move |k| sheet_event(&m, &w, &st, k.as_str(), Ev::Click(1)));
+        }
+        {
+            let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
+            ui.on_sheet_close(move || sheet_event(&m, &w, &st, "close", Ev::Click(1)));
         }
         {
             let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
@@ -284,6 +450,15 @@ impl Shell {
                 }
             });
         }
+        if !INTRO_DONE.swap(true, std::sync::atomic::Ordering::Relaxed) && !HIDE_INTRO.load(std::sync::atomic::Ordering::Relaxed) {
+            ui.set_intro_on(true);
+            let _ = ui.get_intro_e();
+            ui.set_intro_run(true);
+            let w = ui.as_weak();
+            slint::Timer::single_shot(std::time::Duration::from_millis(1600), move || {
+                if let Some(ui) = w.upgrade() { ui.set_intro_run(false); ui.set_intro_on(false); }
+            });
+        }
         ui.set_tab(LAST_TAB.load(std::sync::atomic::Ordering::Relaxed));
         sync(&model.borrow(), &ui, &st);
         Ok(Shell { ui, model, st, _toast_timer: toast_timer })
@@ -294,6 +469,10 @@ impl Shell {
         let mut m = self.model.borrow_mut();
         m.push(text);
         sync(&m, &self.ui, &self.st);
+    }
+
+    pub fn set_icon(&self, pkg: &str, w: u32, h: u32, rgba: &[u8]) {
+        icon_in(&self.model, &self.ui.as_weak(), &self.st, pkg, w, h, rgba);
     }
 
     pub fn take_cmds(&self) -> Vec<String> {
@@ -312,6 +491,7 @@ mod android {
     use std::sync::Mutex;
 
     static INBOX: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    static ICON_INBOX: Mutex<Vec<(String, u32, u32, Vec<u8>)>> = Mutex::new(Vec::new());
     static OUTBOX: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
     #[unsafe(no_mangle)]
@@ -321,6 +501,14 @@ mod android {
                 q.push(s.into());
             }
         }
+    }
+
+    /// Ikon game: RGBA 8 bit, w x h. Disimpan di antrean ikon dan dimuat UI pada ketukan timer berikutnya.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_hsin_SlintBridge_pushIcon(mut env: JNIEnv, _c: JClass, pkg: JString, w: jni::sys::jint, h: jni::sys::jint, data: jni::objects::JByteArray) {
+        let Ok(p) = env.get_string(&pkg) else { return };
+        let Ok(bytes) = env.convert_byte_array(&data) else { return };
+        if let Ok(mut q) = ICON_INBOX.lock() { q.push((String::from(p), w.max(0) as u32, h.max(0) as u32, bytes)); }
     }
 
     /// Perintah yang menunggu Kotlin, satu per baris ("\n" memisahkan perintah; argumen dipisah tab). Kosong = tidak ada.
@@ -355,6 +543,8 @@ mod android {
                         sync(&mm, &ui, &st);
                     }
                 }
+                let icons: Vec<_> = ICON_INBOX.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default();
+                for (p, iw, ih, d) in icons { log::info!("ikon masuk: {} {}x{}", p, iw, ih); icon_in(&m, &w, &st, &p, iw, ih, &d); }
                 let cmds = m.borrow_mut().take_cmds();
                 if !cmds.is_empty() {
                     for c in &cmds {

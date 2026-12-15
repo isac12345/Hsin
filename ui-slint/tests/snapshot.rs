@@ -36,6 +36,19 @@ fn shot(win: &Rc<MinimalSoftwareWindow>, w: u32, h: u32, name: &str) -> SharedPi
     buf
 }
 
+/// Seperti `shot` tetapi tanpa memajukan waktu (untuk animasi yang sedang berjalan).
+fn shot_now(win: &Rc<MinimalSoftwareWindow>, w: u32, h: u32, name: &str) {
+    let mut buf = SharedPixelBuffer::<Rgb8Pixel>::new(w, h);
+    win.draw_if_needed(|r| { r.render(buf.make_mut_slice(), w as usize); });
+    let dir = PathBuf::from(std::env::var("HSIN_SNAP_DIR").unwrap_or_else(|_| "target/snap".into()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = std::fs::File::create(dir.join(format!("{}.png", name))).unwrap();
+    let mut enc = png::Encoder::new(f, w, h);
+    enc.set_color(png::ColorType::Rgb);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.write_header().unwrap().write_image_data(buf.as_bytes()).unwrap();
+}
+
 fn nonblank(b: &SharedPixelBuffer<Rgb8Pixel>) -> usize {
     let px = b.as_slice();
     let first = px[0];
@@ -52,6 +65,8 @@ fn layar_dan_perilaku() {
     slint::platform::set_platform(Box::new(P(win.clone()))).unwrap();
     let (w, h) = (800u32, 360u32);
     win.set_size(PhysicalSize::new(w, h));
+    // intro dites terpisah (scenario 10); screenshot lain tanpa intro
+    HIDE_INTRO.store(true, std::sync::atomic::Ordering::Relaxed);
     let sh = Shell::new().unwrap();
     sh.ui.show().unwrap();
     sh.push(STATE);
@@ -79,15 +94,85 @@ fn layar_dan_perilaku() {
     // 4. tile Lanjut -> game.launch untuk game terakhir; tile RAM -> act ram
     sh.ui.invoke_tile_clicked(0);
     sh.ui.invoke_tile_clicked(2);
-    assert_eq!(sh.take_cmds(), vec!["game.launch\tcom.a.b".to_string(), "act\tram".to_string()]);
+    assert_eq!(sh.take_cmds(), vec!["act\tram".to_string()]); // game.launch menunggu ritual (0,3 dtk)
+    advance(250); slint::platform::update_timers_and_animations();
+    assert!(sh.take_cmds().is_empty());
+    advance(100); slint::platform::update_timers_and_animations();
+    assert_eq!(sh.take_cmds(), vec!["game.launch\tcom.a.b".to_string()]);
+    advance(2500); slint::platform::update_timers_and_animations();
+    assert!(!sh.ui.get_launch_on());
 
     // 5. tab Game: daftar kartu
     sh.ui.invoke_tab_clicked(1);
     assert_eq!(sh.ui.get_header_title().as_str(), "Game");
     let b = shot(&win, w, h, "game");
     assert!(nonblank(&b) > 5000);
-    sh.ui.invoke_game_launch("com.c.d".into());
+    sh.ui.invoke_game_launch("com.c.d".into(), 300.0, 200.0);
+    assert!(sh.ui.get_launch_on());
+    advance(150); slint::platform::update_timers_and_animations();
+    eprintln!("e awal = {}", sh.ui.get_launch_e());
+    shot_now(&win, w, h, "ritual_awal");
+    advance(900); slint::platform::update_timers_and_animations();
+    eprintln!("e tengah = {}", sh.ui.get_launch_e());
+    shot_now(&win, w, h, "ritual_tengah");
     assert_eq!(sh.take_cmds(), vec!["game.launch\tcom.c.d".to_string()]);
+    // ketuk Main lagi saat ritual berjalan diabaikan
+    sh.ui.invoke_game_launch("com.e.f".into(), 300.0, 200.0);
+    assert!(sh.take_cmds().is_empty());
+    advance(2000); slint::platform::update_timers_and_animations();
+    assert!(!sh.ui.get_launch_on());
+    // ikon asli: kotak 8x8 biru
+    let mut px = vec![0u8; 8 * 8 * 4];
+    for c in px.chunks_mut(4) { c.copy_from_slice(&[40, 90, 200, 255]); }
+    sh.set_icon("com.c.d", 8, 8, &px);
+    shot(&win, w, h, "game_ikon");
+
+    // 5b. lembar per-game (Suhsin): semua kontrol, kirim perintah
+    sh.push("set cap.cpucap 1\nset cap.vulkan 1\n");
+    sh.ui.invoke_game_open("com.a.b".into());
+    assert!(sh.ui.get_sheet_on());
+    assert_eq!(sh.ui.get_sheet_title().as_str(), "Monster Hunter Generations Ultimate");
+    shot_now(&win, w, h, "lembar_belum");
+    advance(30); slint::platform::update_timers_and_animations();
+    shot_now(&win, w, h, "lembar_belum2");
+    advance(90); slint::platform::update_timers_and_animations();
+    shot_now(&win, w, h, "lembar_masuk");
+    shot(&win, w, h, "lembar_suhsin");
+    sh.ui.invoke_sheet_chip("s:res".into(), 2);
+    sh.ui.invoke_sheet_slide("s:cpu".into(), 80);
+    sh.ui.invoke_sheet_chip("s:render".into(), 1);
+    assert_eq!(sh.take_cmds(), vec!["game.set\tcom.a.b\tres\t70".to_string(), "game.set\tcom.a.b\tcpu\t80".to_string(), "game.set\tcom.a.b\trender\tskiagl".to_string()]);
+    shot(&win, w, h, "lembar_suhsin_set");
+    sh.ui.invoke_sheet_close();
+    assert!(!sh.ui.get_sheet_on());
+    // lembar Hsin lalu hapus dua ketuk
+    sh.ui.invoke_game_open("com.c.d".into());
+    shot(&win, w, h, "lembar_hsin");
+    sh.ui.invoke_sheet_click("s:del".into(), 1);
+    assert!(sh.take_cmds().is_empty());
+    sh.ui.invoke_sheet_click("s:del".into(), 1);
+    assert_eq!(sh.take_cmds(), vec!["game.remove\tcom.c.d".to_string()]);
+    assert!(!sh.ui.get_sheet_on());
+
+    // 5c. pemilih: tambah game
+    sh.push("apps.clear\napp com.x.1|Zeta Game\napp com.x.2|Omega Racer\napp com.a.b|Monster Hunter Generations Ultimate\n");
+    sh.ui.invoke_game_add();
+    assert_eq!(sh.take_cmds(), vec!["apps.request".to_string()]);
+    shot(&win, w, h, "picker_tambah");
+    sh.ui.invoke_sheet_switch("k:1".into(), true);
+    sh.ui.invoke_sheet_foot("foot:go".into());
+    assert_eq!(sh.take_cmds(), vec!["game.add\tcom.x.2".to_string()]);
+    assert!(!sh.ui.get_sheet_on());
+    // pemilih dexopt dari tombol "Optimasi app"
+    sh.ui.invoke_game_opt();
+    sh.ui.invoke_sheet_chip("pm".into(), 1);
+    sh.ui.invoke_sheet_foot("foot:a".into());
+    shot(&win, w, h, "picker_dex");
+    sh.ui.invoke_sheet_foot("foot:go".into());
+    let c = sh.take_cmds();
+    assert!(c[0].starts_with("dex\tspeed\t"), "{:?}", c);
+    shot(&win, w, h, "picker_dex_jalan");
+    sh.ui.invoke_sheet_close();
 
     // 6. English + tema gelap + toast
     sh.ui.invoke_tab_clicked(0);

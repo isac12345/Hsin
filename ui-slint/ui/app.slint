@@ -2,7 +2,7 @@ import "../../app/src/main/assets/fonts/body.ttf";
 import "../../app/src/main/assets/fonts/bold.ttf";
 import "../../app/src/main/assets/fonts/disp.ttf";
 import { Th } from "theme.slint";
-import { SettingScreen, SRow, SGraph } from "setting.slint";
+import { SettingScreen, SRow, SGraph, SheetPanel, Btn } from "setting.slint";
 export { Th, SRow, SGraph }
 
 export struct GameRow {
@@ -11,6 +11,8 @@ export struct GameRow {
     initial: string,
     suhsin: bool,
     info: string,
+    icon: image,
+    has-icon: bool,
 }
 
 component Tab inherits Rectangle {
@@ -202,32 +204,82 @@ component ModeScreen inherits Rectangle {
 
 component GameCard inherits Rectangle {
     in property <GameRow> g;
-    callback launch(string);
+    in property <string> play-text;
+    callback launch(string, length, length);
     callback open(string);
-    ta := TouchArea { clicked => { root.launch(root.g.pkg); } }
-    background: ta.pressed ? Th.ink : Th.card;
-    border-width: 1.6px; border-color: Th.ink; border-radius: 2px;
-    property <color> fg: ta.pressed ? Th.paper : Th.ink;
+    background: Th.card;
+    border-width: root.g.suhsin ? 2.4px : 1.6px; border-color: Th.ink; border-radius: 2px;
+    // seni: kertas (Hsin) atau tinta (Suhsin); ikon asli bila ada, kalau tidak huruf besar
     Rectangle {
-        x: 12px; y: 12px; width: 48px; height: 48px; border-radius: 6px; border-width: 1.8px; border-color: root.fg;
-        Text { text: root.g.initial; font-size: 26px; font-family: Th.disp; color: root.fg;
+        x: 7px; y: 7px; width: parent.width - 14px; height: 118px;
+        background: root.g.suhsin ? Th.ink : Th.paper2; clip: true;
+        Rectangle { y: parent.height * 0.52; height: 12px; x: -10px; width: parent.width + 20px; background: root.g.suhsin ? Th.paper : Th.ink; opacity: 0.12; }
+        Rectangle { y: parent.height * 0.70; height: 10px; x: 14px; width: parent.width - 30px; background: root.g.suhsin ? Th.paper : Th.ink; opacity: 0.18; }
+        if root.g.has-icon: Rectangle {
+            x: (parent.width - 72px) / 2 - 3px; y: parent.height - 84px - 3px; width: 78px; height: 78px; border-radius: 21px;
+            background: root.g.suhsin ? Th.paper : Th.ink;
+            Image { x: 3px; y: 3px; width: 72px; height: 72px; source: root.g.icon; image-fit: contain; }
+        }
+        if !root.g.has-icon: Text { text: root.g.initial; font-size: 54px; font-family: Th.disp; color: root.g.suhsin ? Th.paper : Th.ink;
                horizontal-alignment: center; vertical-alignment: center; }
+        Rectangle {
+            x: 8px; y: 8px; width: pt.preferred-width + 16px; height: 20px; border-radius: 2px;
+            background: root.g.suhsin ? Th.paper : Th.paper2; border-width: 1.4px; border-color: root.g.suhsin ? Th.paper : Th.ink;
+            pt := Text { text: root.g.suhsin ? "Suhsin" : "Hsin"; font-size: 11px; font-weight: 800; font-family: Th.bold; color: Th.ink;
+                         horizontal-alignment: center; vertical-alignment: center; }
+        }
     }
-    Text { x: 70px; y: 14px; width: parent.width - 80px; overflow: elide; text: root.g.label; font-size: 14px; font-weight: 800; font-family: Th.bold; color: root.fg; }
-    Text { x: 70px; y: 36px; width: parent.width - 80px; overflow: elide; text: (root.g.suhsin ? "Suhsin · " : "Hsin · ") + root.g.info; font-size: 11.5px; font-family: Th.body; color: root.fg; opacity: 0.78; }
+    Text { x: 12px; y: 129px; width: parent.width - 24px; height: 34px; text: root.g.label; wrap: word-wrap; overflow: elide;
+           font-size: 15px; font-family: Th.disp; color: Th.ink; }
+    Text { x: 12px; y: 165px; width: parent.width - 24px; overflow: elide; text: root.g.info; font-size: 11.5px; font-family: Th.body; color: Th.ink2; }
+    play := Rectangle {
+        x: 10px; y: parent.height - 50px; width: parent.width - 20px - 46px; height: 40px;
+        background: pta.pressed ? Th.line : Th.ink; border-width: 1.6px; border-color: Th.ink; border-radius: 2px;
+        Text { text: "\u{25B6}  " + root.play-text; font-size: 14px; font-weight: 800; font-family: Th.bold; color: Th.paper;
+               horizontal-alignment: center; vertical-alignment: center; }
+        pta := TouchArea { clicked => { root.launch(root.g.pkg, play.absolute-position.x + pta.mouse-x, play.absolute-position.y + pta.mouse-y); } }
+    }
+    gear := Rectangle {
+        x: parent.width - 50px; y: parent.height - 50px; width: 40px; height: 40px;
+        background: gta.pressed ? Th.line : transparent; border-width: 1.6px; border-color: Th.ink; border-radius: 2px;
+        Rectangle { width: 18px; height: 18px; border-width: 2.2px; border-color: Th.ink; border-radius: 9px;
+                    Rectangle { width: 6px; height: 6px; border-radius: 3px; background: Th.ink; } }
+        gta := TouchArea { clicked => { root.open(root.g.pkg); } }
+    }
+}
+
+component AddCard inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+    background: ta.pressed ? Th.paper2 : Th.card;
+    border-width: 1.6px; border-color: Th.ink; border-radius: 2px;
+    Rectangle { x: (parent.width - 3px) / 2; y: parent.height / 2 - 34px; width: 3px; height: 34px; background: Th.ink2; }
+    Rectangle { x: parent.width / 2 - 17px; y: parent.height / 2 - 18px; width: 34px; height: 3px; background: Th.ink2; }
+    Text { y: parent.height / 2 + 14px; width: parent.width; horizontal-alignment: center; text: root.text; font-size: 13.5px; font-weight: 800; font-family: Th.bold; color: Th.ink2; }
+    ta := TouchArea { clicked => { root.clicked(); } }
 }
 
 component GameScreen inherits Rectangle {
     in property <[GameRow]> games;
-    in property <string> empty-text;
-    callback launch(string);
-    if root.games.length == 0: Text { y: 20px; width: parent.width; text: root.empty-text; font-size: 13px; font-family: Th.body; color: Th.ink2; wrap: word-wrap; }
+    in property <string> play-text;
+    in property <string> add-text;
+    callback launch(string, length, length);
+    callback open(string);
+    callback add();
+    property <length> cw: 172px;
+    property <length> gp: 14px;
     Flickable {
-        content-height: ceil(root.games.length / 3) * 86px;
+        y: 4px; height: min(parent.height - 4px, 246px); width: parent.width;
+        interactive: true;
+        content-width: (root.games.length + 1) * (root.cw + root.gp) + 8px;
+        content-height: 242px;
         for g[i] in root.games: GameCard {
-            x: mod(i, 3) * (parent.width / 3); y: floor(i / 3) * 86px; width: parent.width / 3 - 10px; height: 76px;
-            g: g; launch(p) => { root.launch(p); }
+            x: i * (root.cw + root.gp); y: 2px; width: root.cw; height: 238px;
+            g: g; play-text: root.play-text;
+            launch(p, x, y) => { root.launch(p, x, y); }
+            open(p) => { root.open(p); }
         }
+        AddCard { x: root.games.length * (root.cw + root.gp); y: 2px; width: root.cw; height: 238px; text: root.add-text; clicked => { root.add(); } }
     }
 }
 
@@ -257,7 +309,38 @@ export component AppWindow inherits Window {
     callback thermal-toggled(bool);
     callback tile-clicked(int);
     callback tab-clicked(int);
-    callback game-launch(string);
+    callback game-launch(string, length, length);
+    callback game-open(string);
+    callback game-add();
+    callback game-opt();
+    in property <string> play-text: "Main";
+    in property <string> add-text: "Tambah game";
+    in property <string> opt-text: "Optimasi app";
+    // lembar (per-game / pemilih)
+    in property <bool> sheet-on: false;
+    in property <string> sheet-title;
+    in property <[SRow]> sheet-rows;
+    in property <string> foot-a; in property <string> foot-b; in property <string> foot-go;
+    in property <bool> go-busy; in property <bool> go-dim;
+    in property <bool> anim: true;
+    callback sheet-switch(string, bool);
+    callback sheet-chip(string, int);
+    callback sheet-slide(string, int);
+    callback sheet-click(string, int);
+    callback sheet-foot(string);
+    callback sheet-close();
+    // ritual luncur dan intro: Rust menggerakkan waktu (detik), Slint menggambar
+    in property <bool> launch-on: false;
+    in property <string> launch-name;
+    in property <string> launch-text: "MENYIAPKAN";
+    in property <length> launch-x; in property <length> launch-y;
+    in property <bool> launch-run: false;
+    out property <float> launch-e: root.launch-run ? 3.0 : 0.0;
+    animate launch-e { duration: root.launch-run ? 3000ms : 0ms; easing: linear; }
+    in property <bool> intro-on: false;
+    in property <bool> intro-run: false;
+    out property <float> intro-e: root.intro-run ? 1.6 : 0.0;
+    animate intro-e { duration: root.intro-run ? 1600ms : 0ms; easing: linear; }
     in property <[SRow]> srows;
     in property <[string]> sub-names;
     in property <int> sub: 0;
@@ -299,7 +382,16 @@ export component AppWindow inherits Window {
             thermal-toggled(v) => { root.thermal-toggled(v); }
             tile-clicked(i) => { root.tile-clicked(i); }
         }
-        if root.tab == 1: GameScreen { games: root.games; empty-text: root.games-empty; launch(p) => { root.game-launch(p); } }
+        if root.tab == 1: GameScreen {
+            games: root.games; play-text: root.play-text; add-text: root.add-text;
+            launch(p, x, y) => { root.game-launch(p, x, y); }
+            open(p) => { root.game-open(p); }
+            add => { root.game-add(); }
+        }
+        if root.tab == 1: Btn {
+            x: parent.width - 56px - 14px - 150px; y: -62px; width: 150px; height: 32px;
+            label: root.opt-text; clicked => { root.game-opt(); }
+        }
         if root.tab == 2: SettingScreen {
             rows: root.srows; sub-names: root.sub-names; sub: root.sub;
             sub-picked(i) => { root.sub-picked(i); }
@@ -316,5 +408,60 @@ export component AppWindow inherits Window {
         width: min(root.width - 76px - 40px, tt.preferred-width + 34px);
         background: #0d0d10; border-width: root.toast-bad ? 2.4px : 1.4px; border-color: #e9e5da; border-radius: 2px;
         tt := Text { text: root.toast; font-size: 13.5px; font-weight: 800; font-family: Th.bold; color: #e9e5da; horizontal-alignment: center; vertical-alignment: center; }
+    }
+    // lembar per-game / pemilih app
+    if root.sheet-on: SheetPanel {
+        x: 76px + root.il + 22px - 8px; y: 66px + root.it - 4px;
+        width: root.width - (76px + root.il + 22px) - 8px - root.ir; height: root.height - 66px - root.it - root.ib + 4px;
+        title: root.sheet-title; rows: root.sheet-rows; anim: root.anim;
+        foot-a: root.foot-a; foot-b: root.foot-b; foot-go: root.foot-go; go-busy: root.go-busy; go-dim: root.go-dim;
+        ev-switch(k, v) => { root.sheet-switch(k, v); }
+        ev-chip(k, i) => { root.sheet-chip(k, i); }
+        ev-slide(k, v) => { root.sheet-slide(k, v); }
+        ev-click(k, w) => { root.sheet-click(k, w); }
+        foot(k) => { root.sheet-foot(k); }
+        close => { root.sheet-close(); }
+    }
+    // ritual luncur: tinta tumbuh dari titik ketuk, nama game, lalu surut
+    if root.launch-on: ov := Rectangle {
+        property <float> e: root.launch-e;
+        property <float> p: min(1.0, e / 0.45);
+        property <float> ret: e > 2.3 ? min(1.0, (e - 2.3) / 0.4) : 0.0;
+        property <float> grow: ret > 0 ? 1.0 - ret : p;
+        property <length> rmax: root.width + root.height;
+        clip: true;
+        TouchArea { }
+        Rectangle {
+            x: root.launch-x - self.width / 2; y: root.launch-y - self.height / 2;
+            width: 2 * parent.rmax * parent.grow; height: self.width; border-radius: self.width / 2;
+            background: #0d0d10;
+        }
+        property <float> q: e > 0.35 ? min(1.0, (e - 0.35) / 0.5) : 0.0;
+        property <float> a: ret > 0 ? max(0.0, 1.0 - ret / 0.6) : q;
+        property <float> prog: min(1.0, max(0.0, (e - 0.4) / 1.1));
+        Rectangle {
+            opacity: parent.a;
+            x: (root.width + 76px) / 2 - 36px; y: root.height / 2 - 14px - 36px - 12px; width: 72px; height: 72px; border-radius: 36px;
+            border-width: 5px; border-color: #ebe7dc; background: transparent;
+            Rectangle { x: parent.width - 20px; y: 2px; width: 14px; height: 14px; border-radius: 7px; background: #0d0d10; opacity: 1.0 - ov.prog; }
+        }
+        Text { opacity: parent.a; x: 76px; width: root.width - 76px; y: root.height / 2 + 36px; horizontal-alignment: center; text: root.launch-name; font-size: 22px; font-family: Th.disp; color: #ebe7dc; }
+        Text { opacity: parent.a * 0.75; x: 76px; width: root.width - 76px; y: root.height / 2 + 68px; horizontal-alignment: center; text: root.launch-text; font-size: 11.5px; font-family: Th.body; color: #ebe7dc; }
+    }
+    // intro: lingkaran ensō dan "HSIN" di atas kertas gelap
+    if root.intro-on: Rectangle {
+        property <float> e: root.intro-e;
+        property <float> out: e > 1.05 ? min(1.0, (e - 1.05) / 0.45) : 0.0;
+        property <float> prog: min(1.0, e / 0.8);
+        opacity: 1.0 - out;
+        background: #0d0d10;
+        TouchArea { }
+        Rectangle {
+            x: (root.width - self.width) / 2; y: root.height / 2 - 12px - self.height / 2 - 14px;
+            width: 76px * (0.6 + 0.4 * parent.prog); height: self.width; border-radius: self.width / 2;
+            border-width: 6px; border-color: #ebe7dc; opacity: parent.prog; background: transparent;
+        }
+        Text { opacity: e > 0.4 ? min(1.0, (e - 0.4) / 0.4) : 0.0; width: root.width; y: root.height / 2 + 40px; horizontal-alignment: center;
+               text: "HSIN"; font-size: 30px; font-family: Th.disp; color: #ebe7dc; letter-spacing: 5px; }
     }
 }
