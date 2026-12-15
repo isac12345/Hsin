@@ -64,6 +64,6 @@ jobs:
           NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           "$NDK_BIN/llvm-readelf" -lW "$SO" | awk '/LOAD/ { if ($NF != "0x4000") bad=1 } END { exit bad }' \
             || { echo "::error::LOAD segment tidak selaras 16 KB"; exit 1; }
-          "$NDK_BIN/llvm-nm" -D "$SO" | grep -E ' T (android_main|ANativeActivity_onCreate|Java_com_hsin_SlintBridge_push|Java_com_hsin_SlintBridge_pollCmds)' 
-          test "$("$NDK_BIN/llvm-nm" -D "$SO" | grep -cE ' T (Java_com_hsin_SlintBridge_push|Java_com_hsin_SlintBridge_pollCmds)')" = 2 || { echo "::error::simbol JNI tidak diekspor"; exit 1; }
+          "$NDK_BIN/llvm-nm" -D "$SO" | grep -E ' T (android_main|ANativeActivity_onCreate|Java_com_hsin_SlintBridge_pushIcon|Java_com_hsin_SlintBridge_push|Java_com_hsin_SlintBridge_pollCmds)' 
+          test "$("$NDK_BIN/llvm-nm" -D "$SO" | grep -cE ' T (Java_com_hsin_SlintBridge_push|Java_com_hsin_SlintBridge_pushIcon|Java_com_hsin_SlintBridge_pollCmds)')" = 3 || { echo "::error::simbol JNI tidak diekspor"; exit 1; }
           echo "ukuran .so: $(stat -c %s "$SO") byte"
