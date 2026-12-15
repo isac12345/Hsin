@@ -531,7 +531,20 @@ mod android {
             let m = shell.model.clone();
             let st = shell.st.clone();
             let w = shell.ui.as_weak();
+            // Ukur kelancaran: selisih antar ketukan timer 50 ms. Ketukan yang telat berarti thread UI tersendat
+            // (render atau kerja lain menahan). Dicatat ke HSINUI tiap 5 dtk: jumlah, terlama, dan yang telat > 100 ms.
+            let mut last = std::time::Instant::now();
+            let mut win_start = last;
+            let (mut n, mut worst, mut stalls) = (0u32, 0u128, 0u32);
             timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(50), move || {
+                let now = std::time::Instant::now();
+                let dt = now.duration_since(last).as_millis();
+                last = now;
+                n += 1; worst = worst.max(dt); if dt > 100 { stalls += 1; }
+                if now.duration_since(win_start).as_secs() >= 5 {
+                    log::info!("jitter UI: {} ketukan, terlama {} ms, telat>100ms {}x", n, worst, stalls);
+                    n = 0; worst = 0; stalls = 0; win_start = now;
+                }
                 let batch: Vec<String> = INBOX.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default();
                 if !batch.is_empty() {
                     log::debug!("status masuk: {} paket", batch.len());
