@@ -14,9 +14,11 @@ import kotlin.math.sin
 import kotlin.math.tanh
 
 /**
- * Suara tema balap/game-space, disintesis sendiri (tanpa file): bass agresif + digital tajam.
- * Dirender ke PCM sekali per jenis lalu disimpan; dinormalkan + dijenuhkan lembut supaya KERAS
- * (tanpa headset pun terdengar) dan diputar lewat volume media. Hanya berbunyi kalau Prefs.soundOn.
+ * Suara HSIN, disintesis sendiri (tanpa file). Semua suara UI memakai satu palet Jepang yang kalem:
+ * mangkuk rin (nada panjang, serangan lembut), tiupan shakuhachi, tetes air, satu petikan koto redam.
+ * Tanpa bass agresif, tanpa arpeggio ramai, tanpa ketukan kayu. Lapisan lama (balap/digital) hanya tersisa
+ * untuk nama bunyi lama yang sudah tidak dipetakan lagi. Dirender ke PCM sekali per jenis lalu disimpan.
+ * Hanya berbunyi kalau Prefs.soundOn.
  */
 object SoundFx {
     private const val SR = 44100
@@ -167,6 +169,48 @@ object SoundFx {
         noise(b, 0.05f, vol * 0.4f, "lowpass", 1800f, 300f, 0.8f, t0)
     }
 
+    /** Mangkuk rin: serangan lembut (±12 ms), ekor panjang, nada kedua berdenyut sangat pelan. */
+    private fun rin(b: Buf, f: Float, dur: Float, vol: Float, t0: Float = 0f) {
+        val s0 = (t0 * SR).toInt(); val n = (dur * SR).toInt()
+        var p1 = 0f; var p2 = 0f; var p3 = 0f
+        for (i in 0 until n) {
+            val t = i.toFloat() / SR
+            val att = min(1f, t / 0.012f)
+            val e = att * kotlin.math.exp(-t * (3.2f / dur) * 1.6f)
+            p1 += 2f * PI.toFloat() * f / SR; p2 += 2f * PI.toFloat() * f * 1.003f / SR; p3 += 2f * PI.toFloat() * f * 2.71f / SR
+            val v = (sin(p1) + 0.6f * sin(p2) + 0.12f * sin(p3) * kotlin.math.exp(-t * 9f)) * e * vol * 0.55f
+            val k = s0 + i
+            if (k < b.d.size) b.d[k] += v
+        }
+    }
+
+    /** Tiupan shakuhachi: sinus dengan vibrato tipis dan desah napas, naik pelan lalu turun pelan. */
+    private fun shaku(b: Buf, f: Float, dur: Float, vol: Float, t0: Float = 0f, f2: Float = f) {
+        val s0 = (t0 * SR).toInt(); val n = (dur * SR).toInt()
+        var ph = 0f; var lp = 0f
+        for (i in 0 until n) {
+            val x = i.toFloat() / n
+            val t = i.toFloat() / SR
+            val fr = f + (f2 - f) * x
+            val vib = 1f + 0.004f * sin(2f * PI.toFloat() * 4.8f * t) * min(1f, t / 0.25f)
+            ph += 2f * PI.toFloat() * fr * vib / SR
+            val e = (min(1f, x / 0.28f)).pow(1.5f) * (if (x > 0.55f) ((1f - x) / 0.45f).pow(1.4f) else 1f)
+            lp += 0.12f * ((rnd.nextFloat() * 2f - 1f) - lp)
+            val v = (sin(ph) * 0.8f + sin(2f * ph) * 0.07f + lp * 0.28f) * e * vol * 0.6f
+            val k = s0 + i
+            if (k < b.d.size) b.d[k] += v
+        }
+    }
+
+    /** Tetes air: nada pendek naik sedikit, tanpa kerikil. */
+    private fun mizu(b: Buf, f: Float, vol: Float, t0: Float = 0f) {
+        osc(b, "sine", f, f * 1.35f, 0.11f, vol * 0.6f, t0)
+        osc(b, "sine", f * 2f, f * 2.4f, 0.05f, vol * 0.08f, t0)
+    }
+
+    /** Desir napas/kertas yang sangat lembut. */
+    private fun hush(b: Buf, dur: Float, vol: Float, f1: Float, f2: Float, t0: Float = 0f) = brush(b, dur, vol * 0.35f, f1, f2, t0, 0.5f)
+
     private fun engine(b: Buf, f1: Float, f2: Float, dur: Float, vol: Float, t0: Float = 0f) {
         val s0 = (t0 * SR).toInt(); val n = (dur * SR).toInt()
         var pa = 0f; var pb = 0f; var pl = 0f
@@ -244,22 +288,21 @@ object SoundFx {
         "adaptdn2" -> wheelSnd(8, 0.8f, 0.84f)
         "adaptdn3" -> wheelSnd(12, 1.05f, 0.95f)
         "wheelin" -> wheelSnd(6, 0.6f, 1.0f)
-        // ---- set tinta (UI v6): lembut dan pendek, tanpa bass agresif
-        "i_tap" -> 0.16f to { b -> wood(b, 760f, 0.7f); paper(b, 0.05f, 0.4f, 0f, 400f) }
-        "i_tab" -> 0.42f to { b -> brush(b, 0.2f, 0.9f, 900f, 2600f); wood(b, 620f, 0.55f, 0.2f) }
-        "i_on" -> 0.7f to { b -> pluck(b, 587f, 0.5f, 0.7f); pluck(b, 880f, 0.5f, 0.6f, 0.08f); drop(b, 1320f, 0.12f, 0.1f) }
-        "i_off" -> 0.7f to { b -> pluck(b, 880f, 0.45f, 0.6f); pluck(b, 587f, 0.55f, 0.7f, 0.08f); brush(b, 0.14f, 0.25f, 2600f, 900f, 0.05f) }
-        "i_open" -> 0.75f to { b -> paper(b, 0.3f, 0.8f); brush(b, 0.28f, 0.6f, 700f, 3000f, 0.02f, 0.5f); pluck(b, 440f, 0.5f, 0.55f, 0.2f); pluck(b, 659f, 0.45f, 0.4f, 0.25f) }
-        "i_close" -> 0.5f to { b -> brush(b, 0.2f, 0.7f, 3000f, 700f, 0f, 0.3f); paper(b, 0.12f, 0.4f, 0.04f); wood(b, 520f, 0.6f, 0.2f) }
-        "i_hsin" -> 1.0f to { b -> brush(b, 0.3f, 0.4f, 800f, 1800f); bowl(b, 330f, 0.9f, 0.6f, 0.12f); drop(b, 660f, 0.2f, 0.14f) }
-        "i_suhsin" -> 1.1f to { b -> taiko(b, 0f, 0.85f); brush(b, 0.3f, 0.6f, 500f, 2800f, 0.02f, 0.5f); bowl(b, 440f, 0.8f, 0.45f, 0.12f); pluck(b, 660f, 0.5f, 0.5f, 0.16f) }
-        "i_launch" -> 1.3f to { b -> paper(b, 0.3f, 0.5f); brush(b, 0.45f, 0.7f, 500f, 3200f, 0f, 0.6f); taiko(b, 0.38f, 0.8f); pluck(b, 294f, 0.7f, 0.6f, 0.42f); pluck(b, 440f, 0.7f, 0.55f, 0.5f); pluck(b, 587f, 0.8f, 0.5f, 0.58f) }
-        "i_splash" -> 1.8f to { b -> brush(b, 0.5f, 0.6f, 600f, 2600f, 0f, 0.5f); drop(b, 520f, 0.5f, 0.3f); bowl(b, 523f, 1.2f, 0.55f, 0.3f); pluck(b, 392f, 0.9f, 0.5f, 0.4f); pluck(b, 587f, 0.9f, 0.45f, 0.48f); pluck(b, 784f, 0.9f, 0.4f, 0.56f) }
-        // ---- tambahan ink-fx: rekam mulai/selesai, peringatan, notifikasi (suara di atas tidak diubah)
-        "i_rec_on" -> 0.75f to { b -> wood(b, 700f, 0.6f); drop(b, 990f, 0.5f, 0.09f); bowl(b, 880f, 0.45f, 0.35f, 0.12f) }
-        "i_rec_off" -> 0.7f to { b -> wood(b, 520f, 0.6f); brush(b, 0.16f, 0.3f, 2600f, 900f, 0.04f); bowl(b, 587f, 0.5f, 0.35f, 0.1f) }
-        "i_warn" -> 0.55f to { b -> wood(b, 520f, 0.8f); wood(b, 520f, 0.8f, 0.12f); brush(b, 0.2f, 0.35f, 2200f, 700f, 0.22f, 0.3f) }
-        "i_notif" -> 0.85f to { b -> bowl(b, 660f, 0.6f, 0.5f); drop(b, 990f, 0.25f, 0.05f) }
+        // ---- palet Jepang kalem (semua suara UI): rin, shakuhachi, tetes air, satu koto redam
+        "i_tap" -> 0.35f to { b -> mizu(b, 920f, 0.55f) }
+        "i_tab" -> 0.55f to { b -> hush(b, 0.22f, 0.5f, 700f, 1800f); mizu(b, 660f, 0.45f, 0.12f) }
+        "i_on" -> 1.1f to { b -> rin(b, 523f, 0.9f, 0.6f); rin(b, 784f, 0.8f, 0.45f, 0.16f) }
+        "i_off" -> 1.1f to { b -> rin(b, 784f, 0.7f, 0.5f); rin(b, 523f, 0.9f, 0.55f, 0.16f) }
+        "i_open" -> 0.9f to { b -> shaku(b, 392f, 0.75f, 0.5f) }
+        "i_close" -> 0.6f to { b -> shaku(b, 392f, 0.45f, 0.4f, 0f, 330f) }
+        "i_hsin" -> 1.6f to { b -> rin(b, 330f, 1.4f, 0.7f); mizu(b, 660f, 0.25f, 0.2f) }
+        "i_suhsin" -> 1.8f to { b -> rin(b, 220f, 1.6f, 0.7f); rin(b, 440f, 1.2f, 0.4f, 0.14f) }
+        "i_launch" -> 1.9f to { b -> shaku(b, 294f, 0.8f, 0.5f, 0f, 330f); rin(b, 440f, 1.3f, 0.5f, 0.6f); pluck(b, 587f, 0.9f, 0.3f, 0.9f, 0.992f) }
+        "i_splash" -> 2.4f to { b -> rin(b, 392f, 2.0f, 0.6f); shaku(b, 587f, 1.0f, 0.35f, 0.5f); pluck(b, 784f, 1.0f, 0.25f, 1.25f, 0.992f) }
+        "i_rec_on" -> 1.0f to { b -> mizu(b, 990f, 0.5f); rin(b, 880f, 0.7f, 0.4f, 0.1f) }
+        "i_rec_off" -> 1.0f to { b -> rin(b, 587f, 0.9f, 0.5f) }
+        "i_warn" -> 1.1f to { b -> rin(b, 440f, 0.5f, 0.55f); rin(b, 440f, 0.6f, 0.55f, 0.32f) }
+        "i_notif" -> 1.0f to { b -> rin(b, 660f, 0.9f, 0.5f); mizu(b, 990f, 0.2f, 0.18f) }
         else -> null
     }
 
@@ -284,9 +327,9 @@ object SoundFx {
 
     /** Tiap bunyi tinta dinormalkan ke tingkat sendiri: ketuk kecil, pembuka besar. */
     private fun inkLevel(kind: String): Float = when (kind) {
-        "i_tap" -> 0.3f; "i_tab" -> 0.38f; "i_close" -> 0.4f; "i_on", "i_off" -> 0.5f; "i_open" -> 0.52f
-        "i_rec_on", "i_rec_off", "i_warn", "i_notif" -> 0.5f
-        else -> 0.6f
+        "i_tap" -> 0.22f; "i_tab" -> 0.26f; "i_close" -> 0.3f; "i_on", "i_off" -> 0.34f; "i_open" -> 0.34f
+        "i_rec_on", "i_rec_off", "i_warn", "i_notif" -> 0.36f
+        else -> 0.4f
     }
 
     private fun render(kind: String): ShortArray? {
