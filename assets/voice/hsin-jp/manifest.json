@@ -1,0 +1,757 @@
+{
+ "wiki": "https://wutheringwaves.fandom.com/wiki/Hsin/Voicelines/Japanese",
+ "voice": "Hsin (Wuthering Waves) Japanese",
+ "credit": "Hsin (Wuthering Waves) - JP voice by Mamiko Noto; audio (c) Kuro Games",
+ "files": [
+  {
+   "orig": "Hsin_JA_About_\"Ju\u00e9\".ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/7/7f/Hsin_JA_About_%22Ju%C3%A9%22.ogg/revision/latest?cb=20261002013739",
+   "size": 1091363,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_About_Jue.ogg",
+   "bytes": 1091363,
+   "sha256": "905fa484a84d81b141756f29d3675b5138eec5a922bbf3e19a4368ae8cf0bd8d",
+   "md5": "fe43d53063f23cf2e63bb696310e8411"
+  },
+  {
+   "orig": "Hsin_JA_About_Fang_the_Sun_Hare.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/7/73/Hsin_JA_About_Fang_the_Sun_Hare.ogg/revision/latest?cb=20261002013749",
+   "size": 432989,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_About_Fang_the_Sun_Hare.ogg",
+   "bytes": 432989,
+   "sha256": "fc1614b6b30055bbad4c188eba17a47e561eed07f590ba478d03cb6eb2ca7e6a",
+   "md5": "86edf44df2ca58e0b5dbb1ce8e85bafd"
+  },
+  {
+   "orig": "Hsin_JA_About_Hsin_the_Moon_Fox.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/7/7d/Hsin_JA_About_Hsin_the_Moon_Fox.ogg/revision/latest?cb=20261002013727",
+   "size": 567176,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_About_Hsin_the_Moon_Fox.ogg",
+   "bytes": 567176,
+   "sha256": "5f5d6158ed6a69dcebc2ff404ce1d59e64d1c880bc21032da2565a179d583500",
+   "md5": "8bbe224dcc623f08071678c9f4bef6f8"
+  },
+  {
+   "orig": "Hsin_JA_About_Qingxiao.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/a/ad/Hsin_JA_About_Qingxiao.ogg/revision/latest?cb=20261002013655",
+   "size": 983136,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_About_Qingxiao.ogg",
+   "bytes": 983136,
+   "sha256": "35c707a947dbd5c0f5766f35befc240d50c0b583f07fa27c8f555a81ef0457a6",
+   "md5": "809c5f6d611e1e653a916a2ac1080bd0"
+  },
+  {
+   "orig": "Hsin_JA_About_Suisui.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/0/0e/Hsin_JA_About_Suisui.ogg/revision/latest?cb=20261002013707",
+   "size": 953560,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_About_Suisui.ogg",
+   "bytes": 953560,
+   "sha256": "e3e1f0df02f6cae963013ef5641850a76c1f0525d81ed40b5d588f17bb7ad2cf",
+   "md5": "794d095e18d88fd9df9775eb0a0345ce"
+  },
+  {
+   "orig": "Hsin_JA_About_Suoming.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/9/92/Hsin_JA_About_Suoming.ogg/revision/latest?cb=20261002013642",
+   "size": 995663,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_About_Suoming.ogg",
+   "bytes": 995663,
+   "sha256": "9978cd9e2402ca63bfec0d0be313d404dafbd41615042d04e7e662494f246ee4",
+   "md5": "d27411076237dfdcf3db11eeb04cfe0c"
+  },
+  {
+   "orig": "Hsin_JA_About_Xuanqing.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/5/5a/Hsin_JA_About_Xuanqing.ogg/revision/latest?cb=20261002013718",
+   "size": 586600,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_About_Xuanqing.ogg",
+   "bytes": 586600,
+   "sha256": "546ee6fa2b99c405d4439ee697aed19b9039e4a9c70ffbcd1748192cd21a95bb",
+   "md5": "c257e0cb466fc6f19e9824efa91aa439"
+  },
+  {
+   "orig": "Hsin_JA_Ascension_I.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/f/f7/Hsin_JA_Ascension_I.ogg/revision/latest?cb=20261002013935",
+   "size": 159868,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Ascension_I.ogg",
+   "bytes": 159868,
+   "sha256": "67c282b1a897fb029adae134d99f03650f2e84f23ad0494732a69fc6a8bcc5fd",
+   "md5": "f823645da887fed3ab47038de12314a1"
+  },
+  {
+   "orig": "Hsin_JA_Ascension_II.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/d/d5/Hsin_JA_Ascension_II.ogg/revision/latest?cb=20261002013944",
+   "size": 224519,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Ascension_II.ogg",
+   "bytes": 224519,
+   "sha256": "9c79fa7263433b627a70a37b74bf293a4b5f01ff0938f6919980175ebe7744f9",
+   "md5": "3e78cdf07a7bce19ed4a1d80b3c9c5c4"
+  },
+  {
+   "orig": "Hsin_JA_Ascension_III.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/a/af/Hsin_JA_Ascension_III.ogg/revision/latest?cb=20261002013952",
+   "size": 178937,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Ascension_III.ogg",
+   "bytes": 178937,
+   "sha256": "b72284a48314aa2fae3e04bbcfa8360169513e1aabfc7283e25fdb9002363d76",
+   "md5": "df5f5e9421ff3b26ee03120fe65a4af3"
+  },
+  {
+   "orig": "Hsin_JA_Ascension_IV.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/2/29/Hsin_JA_Ascension_IV.ogg/revision/latest?cb=20261002014001",
+   "size": 344026,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Ascension_IV.ogg",
+   "bytes": 344026,
+   "sha256": "4dd8b8db3072099d5867237b992202e04213cc2d2ffc73ad55333fb983dd2e71",
+   "md5": "79cffbbc9f472dea22769e147bf10d25"
+  },
+  {
+   "orig": "Hsin_JA_Ascension_V.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/1/1f/Hsin_JA_Ascension_V.ogg/revision/latest?cb=20261002014014",
+   "size": 985188,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Ascension_V.ogg",
+   "bytes": 985188,
+   "sha256": "5fc0f79bfb27156bd047f1c0adef4b46243fcdc186d3072521ac29aa6bbb5f50",
+   "md5": "bd6fdeda14d749e78d1404f28899247c"
+  },
+  {
+   "orig": "Hsin_JA_Basic_Attack_01.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/4/44/Hsin_JA_Basic_Attack_01.ogg/revision/latest?cb=20261002014023",
+   "size": 23302,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Basic_Attack_01.ogg",
+   "bytes": 23302,
+   "sha256": "fcb1f72523b8793be0d898e5f1a45c3e228eef237cbb51b31b266975c0b57ff8",
+   "md5": "143e107955364f8beccf128c467d514a"
+  },
+  {
+   "orig": "Hsin_JA_Basic_Attack_02.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/9/9b/Hsin_JA_Basic_Attack_02.ogg/revision/latest?cb=20261002014030",
+   "size": 36156,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Basic_Attack_02.ogg",
+   "bytes": 36156,
+   "sha256": "95be2062c81f48a90d81d372897e85880794b53b520b10c5b9bbc01e89f0c3f4",
+   "md5": "7ada67591df733b9acda56f1d41b40dd"
+  },
+  {
+   "orig": "Hsin_JA_Basic_Attack_03.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/1/14/Hsin_JA_Basic_Attack_03.ogg/revision/latest?cb=20261002014037",
+   "size": 37940,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Basic_Attack_03.ogg",
+   "bytes": 37940,
+   "sha256": "e195c73fc2cf0165e7fc433f30f1290d51646cc20443d853dc88ef62a4dd7d90",
+   "md5": "f7b4ca1cb078adfeb10ac2a660b75491"
+  },
+  {
+   "orig": "Hsin_JA_Basic_Attack_04.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/b/b6/Hsin_JA_Basic_Attack_04.ogg/revision/latest?cb=20261002014043",
+   "size": 43344,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Basic_Attack_04.ogg",
+   "bytes": 43344,
+   "sha256": "4bb24a14a45712496314d0e1318a85d07eb282c4ed266ca30b5ace35b2a92173",
+   "md5": "b56361a860b59cff2c747874d417a23b"
+  },
+  {
+   "orig": "Hsin_JA_Basic_Attack_05.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/8/8b/Hsin_JA_Basic_Attack_05.ogg/revision/latest?cb=20261002014051",
+   "size": 40427,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Basic_Attack_05.ogg",
+   "bytes": 40427,
+   "sha256": "7f780fff706fd78cd13f778c4eda29a43d5bdd5f199b166516b2e46e7338dc51",
+   "md5": "1814a9395e3b83b426478c0edaeee837"
+  },
+  {
+   "orig": "Hsin_JA_Basic_Attack_06.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/b/b8/Hsin_JA_Basic_Attack_06.ogg/revision/latest?cb=20261002014057",
+   "size": 39026,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Basic_Attack_06.ogg",
+   "bytes": 39026,
+   "sha256": "583a30fbb5ccf4d9cc230b8077ca92da1bcfab908b3dceb60b0ecdcc4eb386e9",
+   "md5": "39964362e9dbae06707ad89ac800d0d4"
+  },
+  {
+   "orig": "Hsin_JA_Birthday_Wishes.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/e/e8/Hsin_JA_Birthday_Wishes.ogg/revision/latest?cb=20261002013803",
+   "size": 673000,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Birthday_Wishes.ogg",
+   "bytes": 673000,
+   "sha256": "5a5864c07e33b07844a440cee4c765c41aecba2c1cad9e29fc3efe67619bb553",
+   "md5": "06dd54e0b65f75019ab36e172e50cc67"
+  },
+  {
+   "orig": "Hsin_JA_Chat_I.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/9/9a/Hsin_JA_Chat_I.ogg/revision/latest?cb=20261002013616",
+   "size": 873691,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Chat_I.ogg",
+   "bytes": 873691,
+   "sha256": "0ab7eb9ca51b6ca6e847a494924130ea3b740a5e33ef32ce4aff83e56b3903aa",
+   "md5": "5bc47900fd3ba47378d76bce5edaaea1"
+  },
+  {
+   "orig": "Hsin_JA_Chat_II.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/5/5f/Hsin_JA_Chat_II.ogg/revision/latest?cb=20261002013630",
+   "size": 902133,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Chat_II.ogg",
+   "bytes": 902133,
+   "sha256": "6379486fe5c52dc84ab6fe0de74211b140d60b2879bcd609c77a12f203a617e0",
+   "md5": "12053fcc56dccde3e5103218c6c6eaef"
+  },
+  {
+   "orig": "Hsin_JA_Dash_01.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/4/43/Hsin_JA_Dash_01.ogg/revision/latest?cb=20261002014445",
+   "size": 31450,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Dash_01.ogg",
+   "bytes": 31450,
+   "sha256": "c114d09737ae5cf03b4087d90dbb1ecf3eb99a3ae341adbdfdd6bc13ccda5dc7",
+   "md5": "9f0b3605b03096bfe6eb9836d67892b0"
+  },
+  {
+   "orig": "Hsin_JA_Disliked_Food.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/0/07/Hsin_JA_Disliked_Food.ogg/revision/latest?cb=20261002013556",
+   "size": 651284,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Disliked_Food.ogg",
+   "bytes": 651284,
+   "sha256": "f50e0233f1f698488927eba78b3a77430c89858cfdade46778fe082458099f23",
+   "md5": "58073b361467ca4e6424ff09bfe92d48"
+  },
+  {
+   "orig": "Hsin_JA_Dodge_01.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/a/a3/Hsin_JA_Dodge_01.ogg/revision/latest?cb=20261002014305",
+   "size": 26249,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Dodge_01.ogg",
+   "bytes": 26249,
+   "sha256": "2e09a0aecb6cb267b465a25f823f27c5c61981302e843f0fe5e8bd31021bf0b7",
+   "md5": "6f8f5d4f34c8a4aa7cd1d7ad6860f2a4"
+  },
+  {
+   "orig": "Hsin_JA_Dodge_Counter_01.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/4/42/Hsin_JA_Dodge_Counter_01.ogg/revision/latest?cb=20261002014312",
+   "size": 22591,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Dodge_Counter_01.ogg",
+   "bytes": 22591,
+   "sha256": "16d591e01023b5a42114f8efbd7222db4694b8082cdc3d9b9b1b9f824b06ec26",
+   "md5": "a8c9e60b2662f3825b3c72bb248fd64b"
+  },
+  {
+   "orig": "Hsin_JA_Echo_Summon_01.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/0/07/Hsin_JA_Echo_Summon_01.ogg/revision/latest?cb=20261002014410",
+   "size": 34434,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Echo_Summon_01.ogg",
+   "bytes": 34434,
+   "sha256": "cf6924af940506a34a38b6c42e287c1b7d51c7600088bc1bcb99e513e6660d5f",
+   "md5": "fc66ac19818c9392e97cfe6acfa555c6"
+  },
+  {
+   "orig": "Hsin_JA_Echo_Transform_01.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/c/c8/Hsin_JA_Echo_Transform_01.ogg/revision/latest?cb=20261002014417",
+   "size": 38286,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Echo_Transform_01.ogg",
+   "bytes": 38286,
+   "sha256": "d58a000e9484b6b08a179ffc47f67d6530205b576aee4686927cc53b3352131e",
+   "md5": "3a59645411aa66527b96eb70593b2055"
+  },
+  {
+   "orig": "Hsin_JA_Enemies_Near_01.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/7/72/Hsin_JA_Enemies_Near_01.ogg/revision/latest?cb=20261002014424",
+   "size": 39852,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Enemies_Near_01.ogg",
+   "bytes": 39852,
+   "sha256": "a89ed455a548b3a30672f13e2be92f07955bf6ef913faecee92b5889f90d768b",
+   "md5": "a3d917888a949eddfbf0567806402602"
+  },
+  {
+   "orig": "Hsin_JA_Fallen_01.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/7/77/Hsin_JA_Fallen_01.ogg/revision/latest?cb=20261002014348",
+   "size": 68728,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Fallen_01.ogg",
+   "bytes": 68728,
+   "sha256": "9afa7a37e3f553c8318c9a1f543cf4d4422160dd5bfba8c8b68f287c3aa8db74",
+   "md5": "058a77bdf7b538e28098a0be43b2cf98"
+  },
+  {
+   "orig": "Hsin_JA_Fallen_02.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/c/c6/Hsin_JA_Fallen_02.ogg/revision/latest?cb=20261002014356",
+   "size": 71083,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Fallen_02.ogg",
+   "bytes": 71083,
+   "sha256": "c8b81d7fb83823def313a35c69a9da4e02e07142c1df1b0b6d4f295043ebfb50",
+   "md5": "a35ed44ab68405b33027ac823a7e4a69"
+  },
+  {
+   "orig": "Hsin_JA_Fallen_03.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/1/12/Hsin_JA_Fallen_03.ogg/revision/latest?cb=20261002014403",
+   "size": 77157,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Fallen_03.ogg",
+   "bytes": 77157,
+   "sha256": "2edbf3365dc56b9631904efffce037347a396ab823a0d6d364649340ee0cb359",
+   "md5": "0163b3dc4002cb15105a7fb334516e40"
+  },
+  {
+   "orig": "Hsin_JA_Favorite_Food.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/0/04/Hsin_JA_Favorite_Food.ogg/revision/latest?cb=20261002013546",
+   "size": 293238,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Favorite_Food.ogg",
+   "bytes": 293238,
+   "sha256": "df32376e66798bb1af86cc95016f95a3fbe234df63eff2ee66f67a3aad9eef30",
+   "md5": "50c94fd5146a5ab93db63c7bed9a2cd1"
+  },
+  {
+   "orig": "Hsin_JA_Glider_01.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/9/9d/Hsin_JA_Glider_01.ogg/revision/latest?cb=20261002014431",
+   "size": 39185,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Glider_01.ogg",
+   "bytes": 39185,
+   "sha256": "0db84bc5d9a2027f4dbf4acb60928b092e3c18d00507ba59322a3fd3eead2c6d",
+   "md5": "10e719b3980f77758da47a3119ee75c6"
+  },
+  {
+   "orig": "Hsin_JA_Greeting.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/0/05/Hsin_JA_Greeting.ogg/revision/latest?cb=20261002013901",
+   "size": 250000,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Greeting.ogg",
+   "bytes": 250000,
+   "sha256": "a6360b0cd5881784078e0600985f55fa7c079e11c18132e7b2e646de897cd440",
+   "md5": "74a9ee78e1fed4bbe91f3a347bf31fe0"
+  },
+  {
+   "orig": "Hsin_JA_Heavy_Attack_01.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/0/06/Hsin_JA_Heavy_Attack_01.ogg/revision/latest?cb=20261002014104",
+   "size": 36211,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Heavy_Attack_01.ogg",
+   "bytes": 36211,
+   "sha256": "5aa8fbb8d39fb531a7df7f6e09e0b58758e37430267d1b1b79592868b79ec397",
+   "md5": "2454c94be3b02a1a62014b76dec97180"
+  },
+  {
+   "orig": "Hsin_JA_Heavy_Attack_02.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/e/ea/Hsin_JA_Heavy_Attack_02.ogg/revision/latest?cb=20261002014113",
+   "size": 35649,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Heavy_Attack_02.ogg",
+   "bytes": 35649,
+   "sha256": "42e473f6aa785115e4754783e43f49672c09701cfe284cfb7ca8616fb2022daa",
+   "md5": "6b69f2e7aef5269a956dfe94dca23293"
+  },
+  {
+   "orig": "Hsin_JA_Hit_01.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/3/32/Hsin_JA_Hit_01.ogg/revision/latest?cb=20261002014319",
+   "size": 30409,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Hit_01.ogg",
+   "bytes": 30409,
+   "sha256": "5ef2f2fd74f59aee035b67149fbefbe0d648c19608136259073137244b636965",
+   "md5": "41e43a9b719601af10bbb4b0c389f377"
+  },
+  {
+   "orig": "Hsin_JA_Hit_02.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/e/e4/Hsin_JA_Hit_02.ogg/revision/latest?cb=20261002014327",
+   "size": 42071,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Hit_02.ogg",
+   "bytes": 42071,
+   "sha256": "aa433577fc992c07525252ea7609dd9f878421308fb550bcd4b3c7c9931547e6",
+   "md5": "5b0d2ecc59e79e4ea075d13bd2ecd906"
+  },
+  {
+   "orig": "Hsin_JA_Hobby.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/3/32/Hsin_JA_Hobby.ogg/revision/latest?cb=20261002013530",
+   "size": 1145114,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Hobby.ogg",
+   "bytes": 1145114,
+   "sha256": "0bba82a8823ec8d7a1dbc42b6e80c1653db3198326af768c113619d77a51c3f8",
+   "md5": "05957a989b95a77b46dd7c885899ead5"
+  },
+  {
+   "orig": "Hsin_JA_Ideals.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/a/a4/Hsin_JA_Ideals.ogg/revision/latest?cb=20261002013605",
+   "size": 210856,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Ideals.ogg",
+   "bytes": 210856,
+   "sha256": "991f153c21a140ab0ba1073c81ea626af23e2b56e3186b15314aa9e5ba1b61fe",
+   "md5": "675a1cfd72b7424ecc2615ae8b068888"
+  },
+  {
+   "orig": "Hsin_JA_Idle_I.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/2/21/Hsin_JA_Idle_I.ogg/revision/latest?cb=20261002013813",
+   "size": 358896,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Idle_I.ogg",
+   "bytes": 358896,
+   "sha256": "43918ff88ea5012a345f382ab694ed6f3f33d934ca838346715b189e4e783213",
+   "md5": "b0ef14853ea69019636a0a41a455dfa7"
+  },
+  {
+   "orig": "Hsin_JA_Idle_II.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/4/4e/Hsin_JA_Idle_II.ogg/revision/latest?cb=20261002013822",
+   "size": 333555,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Idle_II.ogg",
+   "bytes": 333555,
+   "sha256": "9f488ed684c4851321f4ae0705e4dc50129a5d6d3aaf09820e99580c4d02982e",
+   "md5": "8c445e55026d082adef2632c0f7941ba"
+  },
+  {
+   "orig": "Hsin_JA_Idle_III.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/9/91/Hsin_JA_Idle_III.ogg/revision/latest?cb=20261002013832",
+   "size": 351519,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Idle_III.ogg",
+   "bytes": 351519,
+   "sha256": "6edb62993321b1c4ca70e283174b916185533c5cb8b290ab1275f6b198f59bdc",
+   "md5": "ce2daae68f0773073a6f518c682ecc7e"
+  },
+  {
+   "orig": "Hsin_JA_Idle_IV.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/3/3a/Hsin_JA_Idle_IV.ogg/revision/latest?cb=20261002013842",
+   "size": 622596,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Idle_IV.ogg",
+   "bytes": 622596,
+   "sha256": "8a6db42d41e51d73ea391d8673c190aeecf6a5d298247bc6d2f657a8d0b8f970",
+   "md5": "5b2cbd8f00017002f97ec32ddf8faaea"
+  },
+  {
+   "orig": "Hsin_JA_Injured_01.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/9/97/Hsin_JA_Injured_01.ogg/revision/latest?cb=20261002014334",
+   "size": 54516,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Injured_01.ogg",
+   "bytes": 54516,
+   "sha256": "887367f2ae830f53de2c6f6ef4b99a5e7b0bfcbe80e209cbd09d825436a65a1c",
+   "md5": "7b67d446b3f1c5fce5f3a7ba14614f7b"
+  },
+  {
+   "orig": "Hsin_JA_Injured_02.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/b/b7/Hsin_JA_Injured_02.ogg/revision/latest?cb=20261002014341",
+   "size": 66125,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Injured_02.ogg",
+   "bytes": 66125,
+   "sha256": "6a98c3cd7129b252c89800561fbee0ea8866f36a75044e415867c8d633cb0904",
+   "md5": "6a5f946f6ca783088f7d70599cd80365"
+  },
+  {
+   "orig": "Hsin_JA_Intro_&_Outro_Skills_01.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/5/52/Hsin_JA_Intro_%26_Outro_Skills_01.ogg/revision/latest?cb=20261002014252",
+   "size": 49133,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Intro_Outro_Skills_01.ogg",
+   "bytes": 49133,
+   "sha256": "dc19ec5e4e7f2ac69dcb4d924cc54ffce20df303cc01e923f63e3de9d0f54408",
+   "md5": "bb72f2f040478e633743ade45a8d529f"
+  },
+  {
+   "orig": "Hsin_JA_Intro_&_Outro_Skills_02.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/b/bd/Hsin_JA_Intro_%26_Outro_Skills_02.ogg/revision/latest?cb=20261002014258",
+   "size": 40461,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Intro_Outro_Skills_02.ogg",
+   "bytes": 40461,
+   "sha256": "6d54ebc751c6b47daadf970aa1cad3b816d2f842ff73813a2534a6318fb41282",
+   "md5": "a72c828e841760fa95037734d73423c6"
+  },
+  {
+   "orig": "Hsin_JA_Join_Team_I.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/c/c0/Hsin_JA_Join_Team_I.ogg/revision/latest?cb=20261002013909",
+   "size": 94068,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Join_Team_I.ogg",
+   "bytes": 94068,
+   "sha256": "93b7666f6e7d9f1335ffce0da2de059e08552c13153ffbc5991cf85327c505af",
+   "md5": "ff4167b210e67386e49cefe479729166"
+  },
+  {
+   "orig": "Hsin_JA_Join_Team_II.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/f/f9/Hsin_JA_Join_Team_II.ogg/revision/latest?cb=20261002013916",
+   "size": 81311,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Join_Team_II.ogg",
+   "bytes": 81311,
+   "sha256": "3d38f1b2e9255df23ab0621822a60abe1b8bc602921a37cf27796daa21153bf8",
+   "md5": "fe92f0c536f876398b515fba74229570"
+  },
+  {
+   "orig": "Hsin_JA_Join_Team_III.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/1/1d/Hsin_JA_Join_Team_III.ogg/revision/latest?cb=20261002013923",
+   "size": 38431,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Join_Team_III.ogg",
+   "bytes": 38431,
+   "sha256": "d5678c90f616be60144a4f8138b52cddc219f810e0cf53dda4b85709bc1cbcb5",
+   "md5": "e7146f68afc1dcbd86e7b295b39e3732"
+  },
+  {
+   "orig": "Hsin_JA_Resonance_Liberation_01.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/5/55/Hsin_JA_Resonance_Liberation_01.ogg/revision/latest?cb=20261002014209",
+   "size": 71846,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Resonance_Liberation_01.ogg",
+   "bytes": 71846,
+   "sha256": "5292bffb3f291e7af0a4ac989d11e8f4e0ba9e5caa16e396300de9804aa04166",
+   "md5": "0c5010c109d30b5bfdf932d9ef1c22ca"
+  },
+  {
+   "orig": "Hsin_JA_Resonance_Liberation_02.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/0/07/Hsin_JA_Resonance_Liberation_02.ogg/revision/latest?cb=20261002014216",
+   "size": 36249,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Resonance_Liberation_02.ogg",
+   "bytes": 36249,
+   "sha256": "f39f410a3bf1c91a0a9f4acd1982fa70654bfb1781874ffa5d3c95c42a118bee",
+   "md5": "01da6f2ca64a868f608a244c405acdc6"
+  },
+  {
+   "orig": "Hsin_JA_Resonance_Liberation_03.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/5/52/Hsin_JA_Resonance_Liberation_03.ogg/revision/latest?cb=20261002014223",
+   "size": 56392,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Resonance_Liberation_03.ogg",
+   "bytes": 56392,
+   "sha256": "46b6a1e51ff62fff974c1d874f3fb30a2825da873ecbae63433f3b57c1ceac7f",
+   "md5": "79545a63d1ca03f9f38314ad1c0d08c6"
+  },
+  {
+   "orig": "Hsin_JA_Resonance_Liberation_04.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/8/88/Hsin_JA_Resonance_Liberation_04.ogg/revision/latest?cb=20261002014230",
+   "size": 66160,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Resonance_Liberation_04.ogg",
+   "bytes": 66160,
+   "sha256": "d76b2e9d720bf561e2755f28a2b28f8c523b2e0d687160c3453b0ef5e2b8fe8a",
+   "md5": "eb776cc8f552cece0c9a7fb0b2c587b0"
+  },
+  {
+   "orig": "Hsin_JA_Resonance_Liberation_05.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/b/bb/Hsin_JA_Resonance_Liberation_05.ogg/revision/latest?cb=20261002014238",
+   "size": 76551,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Resonance_Liberation_05.ogg",
+   "bytes": 76551,
+   "sha256": "bed479e5bca7658a48ba0c9e8684d40e82d3a5a4cb02edfb38b5401c8ca68d23",
+   "md5": "80eda33003a08015ade4805a733b564a"
+  },
+  {
+   "orig": "Hsin_JA_Resonance_Liberation_06.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/2/24/Hsin_JA_Resonance_Liberation_06.ogg/revision/latest?cb=20261002014245",
+   "size": 50720,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Resonance_Liberation_06.ogg",
+   "bytes": 50720,
+   "sha256": "02cf00b83023dfc0abab00db7bc933cfdc565342aa4afa3eb7a55fddc92cc1e4",
+   "md5": "9464ecf770d01bda55bbdb2d961ac999"
+  },
+  {
+   "orig": "Hsin_JA_Resonance_Skill_01.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/4/4a/Hsin_JA_Resonance_Skill_01.ogg/revision/latest?cb=20261002014120",
+   "size": 28708,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Resonance_Skill_01.ogg",
+   "bytes": 28708,
+   "sha256": "ff2f2bed9f1150a119cf94b49ac663f6e7f0dc41ba0083d1e1f9b37194e2991c",
+   "md5": "06c7f966712aaf837e5ff121064355d2"
+  },
+  {
+   "orig": "Hsin_JA_Resonance_Skill_02.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/5/52/Hsin_JA_Resonance_Skill_02.ogg/revision/latest?cb=20261002014126",
+   "size": 23078,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Resonance_Skill_02.ogg",
+   "bytes": 23078,
+   "sha256": "a79fbe0e2fc9879ee2f4abc38b7b5f1de312cc0dd73465c3328f766f4f7c70ae",
+   "md5": "7532e0c09ab91c8f7e6b347c9ef21996"
+  },
+  {
+   "orig": "Hsin_JA_Resonance_Skill_03.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/9/99/Hsin_JA_Resonance_Skill_03.ogg/revision/latest?cb=20261002014133",
+   "size": 34317,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Resonance_Skill_03.ogg",
+   "bytes": 34317,
+   "sha256": "e0088187df42359b2edf285be8b0864eb9317ab56bdbc1195c5360a70e07a312",
+   "md5": "78aed037c4330a7b437541ae75a3e198"
+  },
+  {
+   "orig": "Hsin_JA_Resonance_Skill_04.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/6/64/Hsin_JA_Resonance_Skill_04.ogg/revision/latest?cb=20261002014140",
+   "size": 36439,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Resonance_Skill_04.ogg",
+   "bytes": 36439,
+   "sha256": "a36156c2dddf93bbccf48ed4074426979b32a383257b1ad516e7687210c3c218",
+   "md5": "3cbb1047c451a8a2bd527a40587447b2"
+  },
+  {
+   "orig": "Hsin_JA_Resonance_Skill_05.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/0/03/Hsin_JA_Resonance_Skill_05.ogg/revision/latest?cb=20261002014147",
+   "size": 14819,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Resonance_Skill_05.ogg",
+   "bytes": 14819,
+   "sha256": "07e93e1362ac7cb1a642b9f88b6c34c0140f45319a5ac5a94943bc9399c592aa",
+   "md5": "11df73d1aa2fac08bfcf5916c4801e03"
+  },
+  {
+   "orig": "Hsin_JA_Resonance_Skill_06.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/a/a8/Hsin_JA_Resonance_Skill_06.ogg/revision/latest?cb=20261002014155",
+   "size": 38499,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Resonance_Skill_06.ogg",
+   "bytes": 38499,
+   "sha256": "a23715c57c1079482d9d6defc3365d3661ffcc254fc7f0e1b35a17256d9e6d66",
+   "md5": "90d2631677f8cd0f21183174f3b77280"
+  },
+  {
+   "orig": "Hsin_JA_Resonance_Skill_07.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/2/25/Hsin_JA_Resonance_Skill_07.ogg/revision/latest?cb=20261002014202",
+   "size": 35958,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Resonance_Skill_07.ogg",
+   "bytes": 35958,
+   "sha256": "13150342ec9f56437818f2d5b915f6efb7c1b010642e64ad900629d4478e5f16",
+   "md5": "85de5a211aa330eb0c169a1fc88ad8a8"
+  },
+  {
+   "orig": "Hsin_JA_Self-Introduction.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/4/47/Hsin_JA_Self-Introduction.ogg/revision/latest?cb=20261002013851",
+   "size": 433590,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Self-Introduction.ogg",
+   "bytes": 433590,
+   "sha256": "60243e123c26a42f525287bff56a57215a92cf0bc271d13ba7eed75c78d7b7da",
+   "md5": "a5c41a2b1ef8f55e9c76af864ab988d8"
+  },
+  {
+   "orig": "Hsin_JA_Sensor_01.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/3/37/Hsin_JA_Sensor_01.ogg/revision/latest?cb=20261002014438",
+   "size": 51786,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Sensor_01.ogg",
+   "bytes": 51786,
+   "sha256": "5c74db3ce7a6ea23e2dcae7ebf072543f3eca350444d185260fdce743116b448",
+   "md5": "d3e91ca09ed390d937affbd357eb7a0c"
+  },
+  {
+   "orig": "Hsin_JA_Supply_Chest_01.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/4/4e/Hsin_JA_Supply_Chest_01.ogg/revision/latest?cb=20261002014451",
+   "size": 39284,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Supply_Chest_01.ogg",
+   "bytes": 39284,
+   "sha256": "cdda227a5e5f0139cf2453aab4ccb4403ed51724116c9d4929f740ca5b152504",
+   "md5": "e31d35c85886dc316c9cd7d546d5c44d"
+  },
+  {
+   "orig": "Hsin_JA_Supply_Chest_02.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/0/0e/Hsin_JA_Supply_Chest_02.ogg/revision/latest?cb=20261002014459",
+   "size": 63686,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Supply_Chest_02.ogg",
+   "bytes": 63686,
+   "sha256": "6eac6a7f8a4bbda39b8caae11ab2db035361f3fe99b5fa2c6b70fd4f8b820757",
+   "md5": "8d0347d8786f6165b0f1f90179660a0d"
+  },
+  {
+   "orig": "Hsin_JA_Supply_Chest_03.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/7/70/Hsin_JA_Supply_Chest_03.ogg/revision/latest?cb=20261002014506",
+   "size": 20444,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Supply_Chest_03.ogg",
+   "bytes": 20444,
+   "sha256": "dfa97ebb73f131a1ca554d6c8e069da290d303944d6780d0f5841e90fa82a13b",
+   "md5": "c6c5f4f3c0e8a23d8a99bb66820c8663"
+  },
+  {
+   "orig": "Hsin_JA_Thoughts_I.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/7/79/Hsin_JA_Thoughts_I.ogg/revision/latest?cb=20261002013430",
+   "size": 842838,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Thoughts_I.ogg",
+   "bytes": 842838,
+   "sha256": "c5ca44c6b5e5c7898cc745e57bde183ec5350e07c682cc55267aeeb2efd827a6",
+   "md5": "15b39ec5aa37c235fbef82ab22420a3b"
+  },
+  {
+   "orig": "Hsin_JA_Thoughts_II.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/2/26/Hsin_JA_Thoughts_II.ogg/revision/latest?cb=20261002013442",
+   "size": 1122211,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Thoughts_II.ogg",
+   "bytes": 1122211,
+   "sha256": "d59b9fee4b8f259485c77ca04096aec07c15b1add1b1c459fa209d9c7da29f79",
+   "md5": "d7fd9d7430032eaed555255304017233"
+  },
+  {
+   "orig": "Hsin_JA_Thoughts_III.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/d/d6/Hsin_JA_Thoughts_III.ogg/revision/latest?cb=20261002013456",
+   "size": 1508933,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Thoughts_III.ogg",
+   "bytes": 1508933,
+   "sha256": "c7882bcf1a7235c5382261188f979e4ed00c21f57629490a4f58e459a6d87de8",
+   "md5": "f624f48157abd22fca537bd1666079af"
+  },
+  {
+   "orig": "Hsin_JA_Thoughts_IV.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/0/07/Hsin_JA_Thoughts_IV.ogg/revision/latest?cb=20261002013508",
+   "size": 1080640,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Thoughts_IV.ogg",
+   "bytes": 1080640,
+   "sha256": "efb4bdd0ebe9c72e46b63843a6e6616e945e6fbd410a51b5357afc75fc535194",
+   "md5": "5e2d774ac59018d67ea4061894e41cce"
+  },
+  {
+   "orig": "Hsin_JA_Thoughts_V.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/e/e8/Hsin_JA_Thoughts_V.ogg/revision/latest?cb=20261002013518",
+   "size": 318124,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Thoughts_V.ogg",
+   "bytes": 318124,
+   "sha256": "52c3acd69104b6139452008dd7bb8dbce8dd0f5798c2feeb49454685d7e25869",
+   "md5": "ec9c6ff3b5a6e4ce558b57af54abb2e1"
+  },
+  {
+   "orig": "Hsin_JA_Trouble.ogg",
+   "url": "https://static.wikia.nocookie.net/wutheringwaves/images/0/06/Hsin_JA_Trouble.ogg/revision/latest?cb=20261002013538",
+   "size": 142650,
+   "mime": "application/ogg",
+   "local": "Hsin_JA_Trouble.ogg",
+   "bytes": 142650,
+   "sha256": "870c6e94d7211787dd9e1c1d2ca1ab90cafb28d219dc2be8a99c049604773a36",
+   "md5": "55c829b6ca7413fb97bae869867a963c"
+  }
+ ]
+}
