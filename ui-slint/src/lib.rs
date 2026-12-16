@@ -13,6 +13,31 @@ slint::include_modules!();
 
 /// Tab terakhir yang dibuka. Hidup sepanjang proses, jadi Activity yang dibuat ulang kembali ke halaman yang sama.
 static LAST_TAB: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+/// Jam animasi (ms). Di Android dari Instant; uji host menyetelnya sendiri (jam palsu).
+static FAKE_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX);
+pub fn set_test_clock(ms: u64) { FAKE_MS.store(ms, std::sync::atomic::Ordering::Relaxed); }
+fn now_ms() -> u64 {
+    let f = FAKE_MS.load(std::sync::atomic::Ordering::Relaxed);
+    if f != u64::MAX { return f; }
+    static T0: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    T0.get_or_init(std::time::Instant::now).elapsed().as_millis() as u64
+}
+
+/// Jalankan animasi selama `dur_ms`: tiap 16 ms panggil `tick(detik)`; `tick` mengembalikan false untuk berhenti.
+/// Timer disimpan di `St` supaya hidup selama animasi.
+fn run_anim(st: &Rc<RefCell<St>>, mut tick: impl FnMut(f32) -> bool + 'static) {
+    let t0 = now_ms();
+    let timer = Rc::new(slint::Timer::default());
+    let t2 = timer.clone();
+    timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(16), move || {
+        let e = (now_ms().saturating_sub(t0)) as f32 / 1000.0;
+        if !tick(e) { t2.stop(); }
+    });
+    let mut s = st.borrow_mut();
+    s.anims.retain(|t| t.running());
+    s.anims.push(timer);
+}
+
 /// Intro hanya sekali per proses (Activity yang dibuat ulang tidak memutarnya lagi).
 static INTRO_DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Uji host: matikan intro supaya screenshot tidak tertutup.
@@ -43,6 +68,7 @@ struct St {
     sheet_rows: Rc<VecModel<SRow>>,
     icons: HashMap<String, slint::Image>,
     launching: bool,
+    anims: Vec<Rc<slint::Timer>>,
 }
 
 /// Ikon game (RGBA) yang datang dari Kotlin. Hidup sepanjang proses supaya Activity baru tidak kehilangan ikon.
@@ -280,24 +306,31 @@ fn start_launch(m: &Rc<RefCell<Model>>, ui: &slint::Weak<AppWindow>, st: &Rc<Ref
     ui_.set_launch_text(m.borrow().l("MENYIAPKAN", "PREPARING").into());
     ui_.set_launch_x(x);
     ui_.set_launch_y(y);
+    ui_.set_launch_e(0.0);
     ui_.set_launch_on(true);
-    // Animasi Slint hanya jalan bila nilai awal sudah pernah dibaca: baca dulu, baru mulai.
-    let _ = ui_.get_launch_e();
-    ui_.set_launch_run(true);
     let pkg = pkg.to_string();
-    {
-        let m = m.clone();
-        slint::Timer::single_shot(std::time::Duration::from_millis(300), move || {
+    let (m2, w, st2) = (m.clone(), ui.clone(), st.clone());
+    let mut sent = false;
+    let mut last_log = 0.0f32;
+    run_anim(st, move |e| {
+        let Some(ui) = w.upgrade() else { return false };
+        if e >= 2.7 {
+            st2.borrow_mut().launching = false;
+            ui.set_launch_on(false);
+            ui.set_launch_e(0.0);
+            return false;
+        }
+        if !sent && e >= 0.3 {
+            sent = true;
             log::info!("ritual: kirim game.launch {}", pkg);
-            m.borrow_mut().cmd(&["game.launch", &pkg]);
-        });
-    }
-    let (w, st) = (ui.clone(), st.clone());
-    slint::Timer::single_shot(std::time::Duration::from_millis(2700), move || {
-        st.borrow_mut().launching = false;
-        if let Some(ui) = w.upgrade() { ui.set_launch_run(false); ui.set_launch_on(false); }
+            m2.borrow_mut().cmd(&["game.launch", &pkg]);
+        }
+        if e - last_log >= 0.5 { last_log = e; log::info!("ritual e={:.2}", e); }
+        ui.set_launch_e(e);
+        true
     });
 }
+
 
 /// Ikon asli game dari Kotlin (RGBA 8 bit). Disimpan untuk Activity berikutnya dan langsung ditampilkan.
 fn icon_in(m: &Rc<RefCell<Model>>, ui: &slint::Weak<AppWindow>, st: &Rc<RefCell<St>>, pkg: &str, w: u32, h: u32, rgba: &[u8]) {
@@ -322,7 +355,7 @@ impl Shell {
         let sheet_rows = Rc::new(VecModel::<SRow>::default());
         ui.set_sheet_rows(ModelRc::from(sheet_rows.clone()));
         let icons: HashMap<String, slint::Image> = ICONS.lock().map(|v| v.iter().filter_map(|(p, w, h, d)| make_image(*w, *h, d).map(|i| (p.clone(), i))).collect()).unwrap_or_default();
-        let st = Rc::new(RefCell::new(St { sub: LAST_SUB.load(std::sync::atomic::Ordering::Relaxed) as usize, open: HashMap::new(), hist_open: HashSet::new(), last: vec![], rows, toast_seen: None, toast_age_ms: 0, games: games_model, sheet_id: String::new(), sheet: Sheet::None, sheet_last: vec![], sheet_rows, icons, launching: false }));
+        let st = Rc::new(RefCell::new(St { sub: LAST_SUB.load(std::sync::atomic::Ordering::Relaxed) as usize, open: HashMap::new(), hist_open: HashSet::new(), last: vec![], rows, toast_seen: None, toast_age_ms: 0, games: games_model, sheet_id: String::new(), sheet: Sheet::None, sheet_last: vec![], sheet_rows, icons, launching: false, anims: vec![] }));
         {
             let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
             ui.on_mode_picked(move |mode| {
@@ -478,15 +511,14 @@ impl Shell {
             });
         }
         if !INTRO_DONE.swap(true, std::sync::atomic::Ordering::Relaxed) && !HIDE_INTRO.load(std::sync::atomic::Ordering::Relaxed) {
+            ui.set_intro_e(0.0);
             ui.set_intro_on(true);
-            let _ = ui.get_intro_e();
-            ui.set_intro_run(true);
             let w = ui.as_weak();
-            // waktu mulai dari frame pertama (jendela Android bisa telat siap): timer baru dipasang dari event loop
-            let _ = slint::invoke_from_event_loop(move || {
-                slint::Timer::single_shot(std::time::Duration::from_millis(1600), move || {
-                    if let Some(ui) = w.upgrade() { ui.set_intro_run(false); ui.set_intro_on(false); }
-                });
+            run_anim(&st, move |e| {
+                let Some(ui) = w.upgrade() else { return false };
+                if e >= 1.6 { ui.set_intro_on(false); return false; }
+                ui.set_intro_e(e);
+                true
             });
         }
         ui.set_tab(LAST_TAB.load(std::sync::atomic::Ordering::Relaxed));

@@ -334,13 +334,11 @@ export component AppWindow inherits Window {
     in property <string> launch-name;
     in property <string> launch-text: "MENYIAPKAN";
     in property <length> launch-x; in property <length> launch-y;
-    in property <bool> launch-run: false;
-    out property <float> launch-e: root.launch-run ? 3.0 : 0.0;
-    animate launch-e { duration: root.launch-run ? 3000ms : 0ms; easing: linear; }
+    // waktu (detik) digerakkan Rust dari jam nyata: animasi properti Slint di Android tidak bisa diandalkan
+    // (jam animasi basah saat UI diam, nilai langsung loncat ke akhir)
+    in property <float> launch-e: 0;
     in property <bool> intro-on: false;
-    in property <bool> intro-run: false;
-    out property <float> intro-e: root.intro-run ? 1.6 : 0.0;
-    animate intro-e { duration: root.intro-run ? 1600ms : 0ms; easing: linear; }
+    in property <float> intro-e: 0;
     in property <[SRow]> srows;
     in property <[string]> sub-names;
     in property <int> sub: 0;

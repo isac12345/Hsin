@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 thread_local! { static NOW: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
-fn advance(ms: u64) { NOW.with(|n| n.set(n.get() + ms)); }
+fn advance(ms: u64) { NOW.with(|n| n.set(n.get() + ms)); hsin_ui::set_test_clock(NOW.with(|n| n.get())); }
 struct P(Rc<MinimalSoftwareWindow>);
 impl Platform for P {
     fn duration_since_start(&self) -> std::time::Duration { std::time::Duration::from_millis(NOW.with(|n| n.get())) }
@@ -107,13 +107,17 @@ fn layar_dan_perilaku() {
     assert_eq!(sh.ui.get_header_title().as_str(), "Game");
     let b = shot(&win, w, h, "game");
     assert!(nonblank(&b) > 5000);
+    // UI diam lama dulu (jam animasi Slint basi) lalu ketuk: ritual harus tetap mulai dari nol
+    advance(10_000);
     sh.ui.invoke_game_launch("com.c.d".into(), 300.0, 200.0);
     assert!(sh.ui.get_launch_on());
     advance(150); slint::platform::update_timers_and_animations();
-    eprintln!("e awal = {}", sh.ui.get_launch_e());
+    let e0 = sh.ui.get_launch_e();
+    assert!((0.1..0.25).contains(&e0), "e awal {}", e0);
     shot_now(&win, w, h, "ritual_awal");
     advance(900); slint::platform::update_timers_and_animations();
-    eprintln!("e tengah = {}", sh.ui.get_launch_e());
+    let e1 = sh.ui.get_launch_e();
+    assert!((0.9..1.2).contains(&e1), "e tengah {}", e1);
     shot_now(&win, w, h, "ritual_tengah");
     assert_eq!(sh.take_cmds(), vec!["game.launch\tcom.c.d".to_string()]);
     // ketuk Main lagi saat ritual berjalan diabaikan

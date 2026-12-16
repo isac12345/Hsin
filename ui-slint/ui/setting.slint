@@ -32,6 +32,8 @@ export component Btn inherits Rectangle {
         text: root.busy ? "..." : root.label; font-size: 12.5px; font-weight: 800; font-family: Th.bold;
         color: root.filled && !root.busy ? Th.paper : Th.ink;
         horizontal-alignment: center; vertical-alignment: center;
+        overflow: elide;
+        x: 4px; width: parent.width - 8px;
     }
 }
 
@@ -182,7 +184,10 @@ component CtlRow inherits Frame {
 component ActionRow inherits Frame {
     in property <SRow> r;
     callback clicked(int);
-    property <length> bw: 112px;
+    // lebar tombol mengikuti label terpanjang (dua bahasa), minimal 112px
+    property <length> bw: max(112px, max(p1.preferred-width, p2.preferred-width) + 28px);
+    p1 := Text { visible: false; text: root.r.btn; font-size: 12.5px; font-weight: 800; font-family: Th.bold; }
+    p2 := Text { visible: false; text: root.r.btn2; font-size: 12.5px; font-weight: 800; font-family: Th.bold; }
     property <length> tw: root.width - 28px - root.bw - 12px;
     inner: max(32px + ad.preferred-height, root.r.btn2 != "" ? 72px : 40px);
     first: root.r.first; last: root.r.last;
@@ -412,7 +417,8 @@ export component SheetPanel inherits Rectangle {
             Btn { x: 14px; y: 10px; width: 120px; height: 34px; label: root.foot-a; clicked => { root.foot("foot:a"); } }
             if root.foot-b != "": Btn { x: 142px; y: 10px; width: 140px; height: 34px; label: root.foot-b; clicked => { root.foot("foot:b"); } }
             Rectangle {
-                x: parent.width - 14px - 200px; y: 10px; width: 200px; height: 34px;
+                // tombol utama mengisi sisa lebar supaya label panjang (dua bahasa) tidak meluber
+                x: (root.foot-b != "" ? 290px : 142px); y: 10px; width: parent.width - self.x - 14px; height: 34px;
                 opacity: root.go-dim ? 0.45 : 1.0;
                 Btn { width: parent.width; height: parent.height; label: root.foot-go; filled: true; enabled: !root.go-dim; clicked => { root.foot("foot:go"); } }
             }

@@ -224,12 +224,12 @@ class UiBackend(appCtx: Context, private val scope: CoroutineScope, private val 
         sb.block("vid", vids.map { "${it.first}|${it.second}|${it.third}" })
         sb.block("log", vm.logs.takeLast(12).map { it.raw })
         val bz = vm.busy
-        if (bz != null && bz != shownBusy) { shownBusy = bz; sb.append("toast ").append(bz.replace('\n', ' ')).append('\n') } else if (bz == null) shownBusy = null
+        if (bz != null && bz != shownBusy) { shownBusy = bz; sb.append("toast ").append(trn(bz).replace('\n', ' ')).append('\n') } else if (bz == null) shownBusy = null
         val m = vm.msg
         if (m != null && m != shownMsg) {
             shownMsg = m
             val bad = Regex("(?i)gagal|tidak |error|could not|not ").containsMatchIn(m)
-            sb.append(if (bad) "toastbad " else "toast ").append(m.replace('\n', ' ')).append('\n')
+            sb.append(if (bad) "toastbad " else "toast ").append(trn(m).replace('\n', ' ')).append('\n')
         } else if (m == null) shownMsg = null
         if (sb.isNotEmpty()) view.pushText(sb.toString())
     }
