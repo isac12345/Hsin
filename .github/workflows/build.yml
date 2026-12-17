@@ -90,7 +90,7 @@ jobs:
       - name: Periksa isi APK (mesin C++, font, gambar)
         run: |
           APK=app/build/outputs/apk/release/app-release.apk
-          unzip -l "$APK" | grep -E "lib/.*/libhsinui\.so|assets/fonts/|assets/img/" | awk '{print $1, $4}'
+          unzip -l "$APK" | grep -E "lib/.*/libhsinui\.so|assets/fonts/|assets/img/|assets/voice/" | awk '{print $1, $4}'
           for abi in arm64-v8a armeabi-v7a; do
             unzip -l "$APK" | grep -q "lib/$abi/libhsinui.so" || { echo "::error::libhsinui.so $abi tidak ada di APK"; exit 1; }
           done

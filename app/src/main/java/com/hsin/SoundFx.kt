@@ -357,11 +357,34 @@ object SoundFx {
         } catch (_: Throwable) { null }
     }
 
+    // Suara karakter: Hsin (Wuthering Waves) JP, Mamiko Noto, audio (c) Kuro Games. Klip pendek untuk peristiwa besar saja.
+    private val voiceMap = mapOf(
+        "i_launch" to "Resonance_Skill_01", "i_hsin" to "Echo_Summon_01", "i_suhsin" to "Resonance_Skill_03",
+        "i_on" to "Supply_Chest_03", "i_off" to "Dodge_01", "i_splash" to "Join_Team_III", "i_rec_on" to "Resonance_Skill_05",
+    )
+    private var pool: android.media.SoundPool? = null
+    private val voiceIds = HashMap<String, Int>()
+    private val voiceReady = HashSet<Int>()
+
+    private fun voice(p: Prefs, k: String, vol: Float): Boolean {
+        val name = voiceMap[k] ?: return false
+        return try {
+            val sp = pool ?: android.media.SoundPool.Builder().setMaxStreams(2)
+                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                .build().also { s -> pool = s; s.setOnLoadCompleteListener { _, id, st -> if (st == 0) synchronized(voiceReady) { voiceReady.add(id) } } }
+            val id = voiceIds.getOrPut(name) { p.appCtx.assets.openFd("voice/$name.ogg").use { sp.load(it, 1) } }
+            val ready = synchronized(voiceReady) { id in voiceReady }
+            if (ready) { sp.stop(id); sp.play(id, vol, vol, 1, 0, 1f) }
+            ready
+        } catch (_: Throwable) { false }
+    }
+
     /** Satu pemutar bersama, satu thread; PCM dibuat sekali lalu disimpan di memori. */
     fun play(p: Prefs, kind: String) {
         if (!p.soundOn) return
         val k = alias(kind)
         val vol = (p.soundVol / 100f).coerceIn(0.1f, 1f)
+        if (voice(p, k, vol)) return
         try { track?.let { it.pause(); it.flush() } } catch (_: Throwable) { }
         exec.execute {
             try {

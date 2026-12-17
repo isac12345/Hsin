@@ -466,6 +466,9 @@ fn page_info(m: &Model, v: &View) -> Vec<Row> {
     a.desc = m.l("HSIN v6 beta. Hsin menyesuaikan beban sendiri; Suhsin memberi kendali penuh. Cerita singkat keduanya menyusul di versi berikutnya.",
                  "HSIN v6 beta. Hsin adjusts the load by itself; Suhsin gives full control. Their short story follows in a later version.").into();
     out.push(a);
+    let mut c = row(kind::NOTE);
+    c.title = "Voice: Hsin (Wuthering Waves) - JP voice by Mamiko Noto; audio (c) Kuro Games.".into();
+    out.push(c);
     out
 }
 

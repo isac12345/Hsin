@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 
 /** Pengaturan tampilan/bubble milik aplikasi (bukan milik modul). */
 class Prefs(ctx: Context) {
+    val appCtx: Context = ctx.applicationContext
     val sp: SharedPreferences = ctx.applicationContext.getSharedPreferences("alpha_ui", Context.MODE_PRIVATE)
 
     var bubbleOn: Boolean
