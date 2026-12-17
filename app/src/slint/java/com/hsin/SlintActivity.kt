@@ -42,6 +42,17 @@ class SlintActivity : NativeActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // sama seperti UI C++ (Host.kt): layar penuh sampai ke bawah poni. Tanpa ini ada pita hitam ±40 dp di sisi poni
+        // dan inset dihitung dua kali (jendela menyusut + safe-area), sehingga isi jadi sempit dan tumpang-tindih.
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            window.attributes = window.attributes.also { it.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
+        }
+        androidx.core.view.WindowInsetsControllerCompat(window, window.decorView).also {
+            it.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            it.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
         Log.i(TAG, "onCreate pid=" + android.os.Process.myPid() + " ulang=" + (savedInstanceState != null))
         vm = VmHolder.get(application)
         UiState.init(vm.prefs)

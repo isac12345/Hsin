@@ -130,3 +130,22 @@ fn aksi_dan_pemilih() {
     settings::event(&mut m, "a:ram", Ev::Click(1));
     assert_eq!(m.take_cmds(), vec!["apps.request", "act\tlogexport", "act\tram"]);
 }
+
+#[test]
+fn hist_list_is_short_until_show_all() {
+    use hsin_core::settings::*;
+    let mut m = hsin_core::uibus::Model::default();
+    let mut txt = String::from("hist.clear\n");
+    for i in 0..9 { txt.push_str(&format!("hist Game {}|55|30|30:00|1|40|1800|17971308{:02}|55,55,55\n", i, i)); }
+    m.push(&txt);
+    let mut open = std::collections::HashMap::new();
+    let ho = std::collections::HashSet::new();
+    open.insert("rk_hist".to_string(), true);
+    let count = |open: &std::collections::HashMap<String, bool>| {
+        let r = rows(&m, &View { sub: 2, open, hist_open: &ho });
+        (r.iter().filter(|r| r.key.starts_with("h:")).count(), r.iter().any(|r| r.key == "g:rk_all"))
+    };
+    assert_eq!(count(&open), (5, true));
+    open.insert("rk_all".to_string(), true);
+    assert_eq!(count(&open), (9, true));
+}

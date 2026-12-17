@@ -331,7 +331,10 @@ fn page_rekam(m: &Model, v: &View) -> Vec<Row> {
             return rows;
         }
         let tz = m.num("tz.min", 0);
-        for (i, s) in m.hist.iter().enumerate() {
+        // daftar pendek: 5 sesi terbaru, sisanya lewat tombol (20 baris membuat halaman sangat panjang)
+        let all = is_open(v, "rk_all", false);
+        let shown = if all { m.hist.len() } else { m.hist.len().min(5) };
+        for (i, s) in m.hist.iter().enumerate().take(shown) {
             let open = v.hist_open.contains(&i);
             let mut r = row(kind::HIST);
             r.key = format!("h:{}", i);
@@ -342,6 +345,14 @@ fn page_rekam(m: &Model, v: &View) -> Vec<Row> {
             r.btn2 = m.l("Hapus", "Delete").into();
             rows.push(r);
             if open { let mut g = row(kind::GRAPH); g.graph = Some(graph(m, s)); rows.push(g); }
+        }
+        if m.hist.len() > 5 {
+            let mut r = row(kind::ACTION);
+            r.key = "g:rk_all".into();
+            r.on = all;
+            r.title = if all { m.l("Hanya 5 terbaru", "Latest 5 only").to_string() } else { format!("{} {}", m.l("Sesi lebih lama:", "Older sessions:"), m.hist.len() - 5) };
+            r.btn = if all { m.l("Ringkas", "Collapse") } else { m.l("Lihat semua", "Show all") }.into();
+            rows.push(r);
         }
         rows
     });

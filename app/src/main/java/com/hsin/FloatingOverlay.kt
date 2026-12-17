@@ -2408,6 +2408,14 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         }
         fun tick(@Suppress("UNUSED_PARAMETER") now: Long) { }
 
+        /** appear() dan ripple() bisa dipanggil sebelum view attach (isAttachedToWindow baru true di frame berikutnya):
+         *  loop tidak pernah jalan dan orb beku di frame pertama. Lanjutkan animasi yang masih berjalan begitu attach. */
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            val n = SystemClock.uptimeMillis()
+            if (n - rip0 < 540L || n - intro0 < 1000L) postOnAnimation(loop)
+        }
+
         private fun ripple() {
             rip0 = SystemClock.uptimeMillis()
             if (isAttachedToWindow) postOnAnimation(loop)
@@ -2432,6 +2440,7 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
             val now = SystemClock.uptimeMillis()
             val dt = (now - intro0).toFloat()
             val intro = dt < 1000f
+            if (intro) postInvalidateOnAnimation()   // jaring pengaman: intro tidak boleh berhenti di tengah
             val ringP = if (intro) ease(dt / 560f) else 1f
             val avP = if (intro) ease((dt - 160f) / 360f) else 1f
             if (intro) badge?.alpha = ease((dt - 720f) / 260f) else if (badge?.alpha != 1f) badge?.alpha = 1f
