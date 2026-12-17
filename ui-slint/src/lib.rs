@@ -255,6 +255,7 @@ pub fn apply(m: &Model, ui: &AppWindow, icons: &HashMap<String, slint::Image>, g
     ui.set_add_text(m.l("Tambah game", "Add game").into());
     ui.set_opt_text(m.l("Optimasi app", "Optimize apps").into());
     ui.set_anim(m.flag("pref.anim", true));
+    ui.set_bg_move(m.flag("pref.anim", true));
     let rows: Vec<GameRow> = m
         .games
         .iter()
@@ -601,6 +602,7 @@ mod android {
             let (mut n, mut worst, mut stalls) = (0u32, 0u128, 0u32);
             timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(50), move || {
                 let now = std::time::Instant::now();
+                if let Some(ui) = w.upgrade() { if ui.get_bg_move() { ui.set_bg_t((now_ms() % 3_600_000) as f32 / 1000.0); } }
                 let dt = now.duration_since(last).as_millis();
                 last = now;
                 n += 1; worst = worst.max(dt); if dt > 100 { stalls += 1; }

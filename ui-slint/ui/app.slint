@@ -2,6 +2,7 @@ import "../../app/src/main/assets/fonts/body.ttf";
 import "../../app/src/main/assets/fonts/bold.ttf";
 import "../../app/src/main/assets/fonts/disp.ttf";
 import { Th } from "theme.slint";
+import { Icon } from "icons.slint";
 import { SettingScreen, SRow, SGraph, SheetPanel, Btn } from "setting.slint";
 export { Th, SRow, SGraph }
 
@@ -16,6 +17,7 @@ export struct GameRow {
 }
 
 component Tab inherits Rectangle {
+    in property <int> icon;
     in property <string> name;
     in property <bool> on;
     callback clicked();
@@ -27,13 +29,7 @@ component Tab inherits Rectangle {
         background: Th.ink;
         animate height { duration: 220ms; easing: ease-out; }
     }
-    // ikon: lingkaran terbuka (Mode), kotak (Game), tiga garis (Setting) dibuat dari bentuk dasar
-    Rectangle {
-        x: (parent.width - 26px) / 2; y: 10px + (ta.pressed ? 1px : 0px);
-        width: 26px; height: 26px;
-        border-width: 2px; border-color: root.on ? Th.ink : Th.ink2;
-        border-radius: root.name == "Mode" ? 13px : 4px;
-    }
+    Icon { x: (parent.width - 27px) / 2; y: 8px + (ta.pressed ? 1px : 0px); id: root.icon; size: 27px; ink: root.on ? Th.ink : Th.ink2; sw: 1.9px; }
     Text {
         y: 42px; width: parent.width; horizontal-alignment: center;
         text: root.name; font-size: 11.5px; font-weight: 800;
@@ -55,6 +51,7 @@ component Rail inherits Rectangle {
         Rectangle { width: 9px; height: 9px; border-radius: 4.5px; background: Th.ink; }
     }
     for n[i] in root.names: Tab {
+        icon: i;
         x: root.inset-left; y: 68px + i * 74px; width: 76px;
         name: n; on: root.tab == i;
         clicked => { root.tab-clicked(i); }
@@ -131,12 +128,13 @@ component ModeCard inherits Rectangle {
 component Tile inherits Rectangle {
     in property <string> name;
     in property <string> sub;
+    in property <int> icon;
     callback clicked();
     ta := TouchArea { clicked => { root.clicked(); } }
     background: ta.pressed ? Th.ink : Th.card;
     border-width: 1.6px; border-color: Th.ink; border-radius: 2px;
     property <color> fg: ta.pressed ? Th.paper : Th.ink;
-    Rectangle { x: 11px; y: 9px; width: 22px; height: 22px; border-width: 1.8px; border-color: root.fg; border-radius: 11px; }
+    Icon { x: 10px; y: 7px; id: root.icon; size: 25px; ink: root.fg; sw: 1.8px; }
     Text { x: 11px; y: 34px; width: parent.width - 20px; overflow: elide; text: root.name; font-size: 13.5px; font-weight: 800; font-family: Th.bold; color: root.fg; }
     Text { x: 11px; y: 54px; width: parent.width - 20px; overflow: elide; text: root.sub; font-size: 11.5px; font-family: Th.body; color: root.fg; opacity: 0.78; }
 }
@@ -194,10 +192,10 @@ component ModeScreen inherits Rectangle {
     }
     HorizontalLayout {
         y: 160px; height: 76px; spacing: 10px;
-        Tile { name: root.t-resume; sub: root.s-resume; clicked => { root.tile-clicked(0); } }
-        Tile { name: root.t-rec; sub: root.s-rec; clicked => { root.tile-clicked(1); } }
-        Tile { name: root.t-ram; sub: root.s-ram; clicked => { root.tile-clicked(2); } }
-        Tile { name: root.t-temp; sub: root.s-temp; clicked => { root.tile-clicked(3); } }
+        Tile { icon: 3; name: root.t-resume; sub: root.s-resume; clicked => { root.tile-clicked(0); } }
+        Tile { icon: 6; name: root.t-rec; sub: root.s-rec; clicked => { root.tile-clicked(1); } }
+        Tile { icon: 7; name: root.t-ram; sub: root.s-ram; clicked => { root.tile-clicked(2); } }
+        Tile { icon: 8; name: root.t-temp; sub: root.s-temp; clicked => { root.tile-clicked(3); } }
     }
     Text { y: 250px; width: parent.width; overflow: elide; text: root.note; font-size: 12px; font-family: Th.body; color: Th.ink; }
 }
@@ -235,15 +233,16 @@ component GameCard inherits Rectangle {
     play := Rectangle {
         x: 10px; y: parent.height - 50px; width: parent.width - 20px - 46px; height: 40px;
         background: pta.pressed ? Th.line : Th.ink; border-width: 1.6px; border-color: Th.ink; border-radius: 2px;
-        Text { text: "\u{25B6}  " + root.play-text; font-size: 14px; font-weight: 800; font-family: Th.bold; color: Th.paper;
-               horizontal-alignment: center; vertical-alignment: center; }
+        HorizontalLayout { alignment: center; spacing: 6px;
+            Icon { id: 3; size: 20px; ink: Th.paper; y: 10px; }
+            Text { text: root.play-text; font-size: 14px; font-weight: 800; font-family: Th.bold; color: Th.paper; vertical-alignment: center; }
+        }
         pta := TouchArea { clicked => { root.launch(root.g.pkg, play.absolute-position.x + pta.mouse-x, play.absolute-position.y + pta.mouse-y); } }
     }
     gear := Rectangle {
         x: parent.width - 50px; y: parent.height - 50px; width: 40px; height: 40px;
         background: gta.pressed ? Th.line : transparent; border-width: 1.6px; border-color: Th.ink; border-radius: 2px;
-        Rectangle { width: 18px; height: 18px; border-width: 2.2px; border-color: Th.ink; border-radius: 9px;
-                    Rectangle { width: 6px; height: 6px; border-radius: 3px; background: Th.ink; } }
+        Icon { id: 4; size: 24px; ink: Th.ink; sw: 1.8px; }
         gta := TouchArea { clicked => { root.open(root.g.pkg); } }
     }
 }
@@ -253,8 +252,7 @@ component AddCard inherits Rectangle {
     callback clicked();
     background: ta.pressed ? Th.paper2 : Th.card;
     border-width: 1.6px; border-color: Th.ink; border-radius: 2px;
-    Rectangle { x: (parent.width - 3px) / 2; y: parent.height / 2 - 34px; width: 3px; height: 34px; background: Th.ink2; }
-    Rectangle { x: parent.width / 2 - 17px; y: parent.height / 2 - 18px; width: 34px; height: 3px; background: Th.ink2; }
+    Icon { x: (parent.width - 40px) / 2; y: parent.height / 2 - 40px; id: 5; size: 40px; ink: Th.ink2; sw: 2.2px; }
     Text { y: parent.height / 2 + 14px; width: parent.width; horizontal-alignment: center; text: root.text; font-size: 13.5px; font-weight: 800; font-family: Th.bold; color: Th.ink2; }
     ta := TouchArea { clicked => { root.clicked(); } }
 }
@@ -351,11 +349,30 @@ export component AppWindow inherits Window {
 
     property <image> av-hsin: @image-url("../assets/av1.png");
     property <image> av-suhsin: @image-url("../assets/avS.png");
+    // latar tinta per tab (sama dengan C++ drawBg): cover-fit, margin 12px, parallax pelan, redup saat gelap
+    in property <float> bg-t: 0;
+    in property <bool> bg-move: false;
+    property <image> bg-mode: @image-url("../assets/bgMode.jpg");
+    property <image> bg-game: @image-url("../assets/bgGame.jpg");
+    property <image> bg-set: @image-url("../assets/bgSet.jpg");
     property <length> il: self.safe-area-insets.left;
     property <length> it: self.safe-area-insets.top;
     property <length> ir: self.safe-area-insets.right;
     property <length> ib: self.safe-area-insets.bottom;
 
+    Rectangle {
+        x: 76px + root.il; y: 0px; width: root.width - (76px + root.il); height: root.height;
+        clip: true;
+        Image {
+            x: -12px + (root.bg-move ? Math.sin(root.bg-t / 9 * 360deg) * 9px : 0px);
+            y: -12px + (root.bg-move ? Math.cos(root.bg-t / 11 * 360deg) * 5px : 0px);
+            width: parent.width + 24px; height: parent.height + 24px;
+            source: root.tab == 0 ? root.bg-mode : (root.tab == 1 ? root.bg-game : root.bg-set);
+            image-fit: cover;
+            opacity: Th.dark ? 0.72 : 1.0;
+        }
+        Rectangle { background: Th.dark ? rgba(10, 10, 13, 102) : rgba(236, 232, 221, 51); }
+    }
     Rail {
         x: 0px; y: 0px; width: 76px + root.il; height: root.height;
         tab: root.tab; names: root.tab-names; inset-left: root.il;
