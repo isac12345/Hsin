@@ -66,7 +66,7 @@ fn quiet(sh: &Shell) -> Vec<String> { sh.take_cmds().into_iter().filter(|c| !c.s
 fn layar_dan_perilaku() {
     let win = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(P(win.clone()))).unwrap();
-    let (w, h) = (686u32, 309u32);
+    let (w, h) = (800u32, 360u32);
     win.set_size(PhysicalSize::new(w, h));
     // intro dites terpisah (scenario 10); screenshot lain tanpa intro
     HIDE_INTRO.store(true, std::sync::atomic::Ordering::Relaxed);
