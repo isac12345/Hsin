@@ -59,11 +59,14 @@ const STATE: &str = "set lang ID\nset mode hsin\nset beban 2\nset fps 58\nset te
 games.clear\ngame com.a.b|Monster Hunter Generations Ultimate|suhsin|60|70|90|default|0|30,60\ngame com.c.d|Honkai Star Rail|hsin|45|100|100|default|0|\ngame com.e.f|Genshin Impact|hsin|240|85|100|default|0|\n\
 hist.clear\nhist Game A|58|41|12 mnt|3|44|720|1765600000||0|91|88|1\n";
 
+/// Perintah tanpa bunyi (`snd`), supaya pemeriksaan perilaku tidak bergantung pada efek suara.
+fn quiet(sh: &Shell) -> Vec<String> { sh.take_cmds().into_iter().filter(|c| !c.starts_with("snd\t")).collect() }
+
 #[test]
 fn layar_dan_perilaku() {
     let win = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(P(win.clone()))).unwrap();
-    let (w, h) = (800u32, 360u32);
+    let (w, h) = (686u32, 309u32);
     win.set_size(PhysicalSize::new(w, h));
     // intro dites terpisah (scenario 10); screenshot lain tanpa intro
     HIDE_INTRO.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -82,23 +85,23 @@ fn layar_dan_perilaku() {
     // 2. pilih Suhsin: perintah keluar + status berubah
     sh.ui.invoke_mode_picked("suhsin".into());
     assert!(sh.ui.get_suhsin());
-    assert_eq!(sh.take_cmds(), vec!["mode\tsuhsin".to_string()]);
+    assert_eq!(quiet(&sh), vec!["mode\tsuhsin".to_string()]);
     shot(&win, w, h, "mode_suhsin");
 
     // 3. saklar thermal (didukung) -> perintah feat
     sh.ui.invoke_thermal_toggled(true);
-    assert_eq!(sh.take_cmds(), vec!["feat\tthermaloff\t1".to_string()]);
+    assert_eq!(quiet(&sh), vec!["feat\tthermaloff\t1".to_string()]);
     assert!(sh.ui.get_thermal_on());
     shot(&win, w, h, "mode_suhsin_thermal");
 
     // 4. tile Lanjut -> game.launch untuk game terakhir; tile RAM -> act ram
     sh.ui.invoke_tile_clicked(0);
     sh.ui.invoke_tile_clicked(2);
-    assert_eq!(sh.take_cmds(), vec!["act\tram".to_string()]); // game.launch menunggu ritual (0,3 dtk)
+    assert_eq!(quiet(&sh), vec!["act\tram".to_string()]); // game.launch menunggu ritual (0,3 dtk)
     advance(250); slint::platform::update_timers_and_animations();
-    assert!(sh.take_cmds().is_empty());
+    assert!(quiet(&sh).is_empty());
     advance(100); slint::platform::update_timers_and_animations();
-    assert_eq!(sh.take_cmds(), vec!["game.launch\tcom.a.b".to_string()]);
+    assert_eq!(quiet(&sh), vec!["game.launch\tcom.a.b".to_string()]);
     advance(2500); slint::platform::update_timers_and_animations();
     assert!(!sh.ui.get_launch_on());
 
@@ -119,10 +122,10 @@ fn layar_dan_perilaku() {
     let e1 = sh.ui.get_launch_e();
     assert!((0.9..1.2).contains(&e1), "e tengah {}", e1);
     shot_now(&win, w, h, "ritual_tengah");
-    assert_eq!(sh.take_cmds(), vec!["game.launch\tcom.c.d".to_string()]);
+    assert_eq!(quiet(&sh), vec!["game.launch\tcom.c.d".to_string()]);
     // ketuk Main lagi saat ritual berjalan diabaikan
     sh.ui.invoke_game_launch("com.e.f".into(), 300.0, 200.0);
-    assert!(sh.take_cmds().is_empty());
+    assert!(quiet(&sh).is_empty());
     advance(2000); slint::platform::update_timers_and_animations();
     assert!(!sh.ui.get_launch_on());
     // ikon asli: kotak 8x8 biru
@@ -145,7 +148,7 @@ fn layar_dan_perilaku() {
     sh.ui.invoke_sheet_chip("s:res".into(), 2);
     sh.ui.invoke_sheet_slide("s:cpu".into(), 80);
     sh.ui.invoke_sheet_chip("s:render".into(), 1);
-    assert_eq!(sh.take_cmds(), vec!["game.set\tcom.a.b\tres\t70".to_string(), "game.set\tcom.a.b\tcpu\t80".to_string(), "game.set\tcom.a.b\trender\tskiagl".to_string()]);
+    assert_eq!(quiet(&sh), vec!["game.set\tcom.a.b\tres\t70".to_string(), "game.set\tcom.a.b\tcpu\t80".to_string(), "game.set\tcom.a.b\trender\tskiagl".to_string()]);
     shot(&win, w, h, "lembar_suhsin_set");
     sh.ui.invoke_sheet_close();
     assert!(!sh.ui.get_sheet_on());
@@ -153,9 +156,9 @@ fn layar_dan_perilaku() {
     sh.ui.invoke_game_open("com.a.b".into());
     sh.push("back\n");
     assert!(!sh.ui.get_sheet_on());
-    assert!(sh.take_cmds().is_empty());
+    assert!(quiet(&sh).is_empty());
     sh.push("back\n");
-    assert_eq!(sh.take_cmds(), vec!["back".to_string()]);
+    assert_eq!(quiet(&sh), vec!["back".to_string()]);
     sh.ui.invoke_game_open("com.a.b".into());
     sh.ui.invoke_tab_clicked(0);
     assert!(!sh.ui.get_sheet_on());
@@ -169,19 +172,19 @@ fn layar_dan_perilaku() {
     sh.ui.invoke_game_open("com.c.d".into());
     shot(&win, w, h, "lembar_hsin");
     sh.ui.invoke_sheet_click("s:del".into(), 1);
-    assert!(sh.take_cmds().is_empty());
+    assert!(quiet(&sh).is_empty());
     sh.ui.invoke_sheet_click("s:del".into(), 1);
-    assert_eq!(sh.take_cmds(), vec!["game.remove\tcom.c.d".to_string()]);
+    assert_eq!(quiet(&sh), vec!["game.remove\tcom.c.d".to_string()]);
     assert!(!sh.ui.get_sheet_on());
 
     // 5c. pemilih: tambah game
     sh.push("apps.clear\napp com.x.1|Zeta Game\napp com.x.2|Omega Racer\napp com.a.b|Monster Hunter Generations Ultimate\n");
     sh.ui.invoke_game_add();
-    assert_eq!(sh.take_cmds(), vec!["apps.request".to_string()]);
+    assert_eq!(quiet(&sh), vec!["apps.request".to_string()]);
     shot(&win, w, h, "picker_tambah");
     sh.ui.invoke_sheet_switch("k:1".into(), true);
     sh.ui.invoke_sheet_foot("foot:go".into());
-    assert_eq!(sh.take_cmds(), vec!["game.add\tcom.x.2".to_string()]);
+    assert_eq!(quiet(&sh), vec!["game.add\tcom.x.2".to_string()]);
     assert!(!sh.ui.get_sheet_on());
     // pemilih dexopt dari tombol "Optimasi app"
     sh.ui.invoke_game_opt();
@@ -189,7 +192,7 @@ fn layar_dan_perilaku() {
     sh.ui.invoke_sheet_foot("foot:a".into());
     shot(&win, w, h, "picker_dex");
     sh.ui.invoke_sheet_foot("foot:go".into());
-    let c = sh.take_cmds();
+    let c = quiet(&sh);
     assert!(c[0].starts_with("dex\tspeed\t"), "{:?}", c);
     shot(&win, w, h, "picker_dex_jalan");
     sh.ui.invoke_sheet_close();
@@ -205,7 +208,7 @@ fn layar_dan_perilaku() {
     // 7. toast gagal dan belum ada game terakhir
     sh.push("games.clear\nset lastgame.pkg \nset lastgame.label \ntoastbad Failed\n");
     sh.ui.invoke_tile_clicked(0);
-    assert!(sh.take_cmds().is_empty());
+    assert!(quiet(&sh).is_empty());
     assert!(sh.ui.get_toast_bad());
 
     // 8. potret kecil / layar sempit tidak meledak
@@ -226,7 +229,7 @@ fn layar_dan_perilaku() {
     sh.ui.invoke_ev_chip("f:refresh".into(), 2);
     sh.ui.invoke_ev_switch("f:night".into(), true);
     sh.ui.invoke_ev_click("b:0".into(), 1);
-    let cmds = sh.take_cmds();
+    let cmds = quiet(&sh);
     assert_eq!(cmds[0], "feat\trefresh\t90");
     assert_eq!(cmds[1], "feat\tnight\t1");
     shot(&win, w, h, "setting_fitur_dipakai");
@@ -258,15 +261,15 @@ fn layar_dan_perilaku() {
     // sub-halaman Umum: ganti bahasa mengubah semua teks
     sh.ui.invoke_sub_picked(4);
     sh.ui.invoke_ev_chip("p:lang".into(), 1);
-    assert_eq!(sh.take_cmds(), vec!["pref\tlang\tEN".to_string()]);
+    assert_eq!(quiet(&sh), vec!["pref\tlang\tEN".to_string()]);
     assert_eq!(sh.ui.get_sub_names().row_data(2).unwrap().as_str(), "Recording");
     shot(&win, w, h, "setting_umum_en");
     sh.ui.invoke_ev_chip("p:lang".into(), 0);
-    sh.take_cmds();
+    quiet(&sh);
     // Suhsin terbuka di mode Suhsin
     sh.ui.invoke_sub_picked(1);
     sh.ui.invoke_ev_click("l:suhsin".into(), 1);
-    assert_eq!(sh.take_cmds(), vec!["mode\tsuhsin".to_string()]);
+    assert_eq!(quiet(&sh), vec!["mode\tsuhsin".to_string()]);
     shot(&win, w, h, "setting_suhsin");
     sh.ui.invoke_sub_picked(0);
     sh.ui.invoke_tab_clicked(0);

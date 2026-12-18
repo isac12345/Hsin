@@ -345,7 +345,8 @@ export component SettingScreen inherits Rectangle {
         y: 0px; height: 40px; spacing: 8px;
         for n[i] in root.sub-names: SubBtn { name: n; on: i == root.sub; clicked => { root.sub-picked(i); } }
     }
-    Flickable {
+    changed sub => { fl.content-y = 0px; }
+    fl := Flickable {
         y: 52px; height: parent.height - 52px; width: parent.width;
         content-width: self.width;
         interactive: true;

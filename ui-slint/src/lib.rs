@@ -153,7 +153,7 @@ fn handle_back(m: &mut Model, st: &Rc<RefCell<St>>) {
     if !m.back { return; }
     m.back = false;
     let mut s = st.borrow_mut();
-    if s.sheet != Sheet::None { s.sheet = Sheet::None; } else { m.cmd(&["back"]); }
+    if s.sheet != Sheet::None { s.sheet = Sheet::None; m.cmd(&["snd", "close"]); } else { m.cmd(&["back"]); }
 }
 
 fn sheet_event(m: &Rc<RefCell<Model>>, ui: &slint::Weak<AppWindow>, st: &Rc<RefCell<St>>, key: &str, ev: Ev) {
@@ -173,6 +173,7 @@ fn open_sheet(m: &Rc<RefCell<Model>>, ui: &slint::Weak<AppWindow>, st: &Rc<RefCe
     if let Some(sh) = f(&mut mm) {
         log::info!("buka lembar {:?}", match &sh { Sheet::Game { pkg, .. } => pkg.clone(), Sheet::Pick(p) => p.id.clone(), Sheet::None => String::new() });
         st.borrow_mut().sheet = sh;
+        mm.cmd(&["snd", "open"]);
     }
     if let Some(ui) = ui.upgrade() { sync(&mm, &ui, st); }
 }
@@ -303,6 +304,7 @@ fn start_launch(m: &Rc<RefCell<Model>>, ui: &slint::Weak<AppWindow>, st: &Rc<Ref
         return;
     }
     st.borrow_mut().launching = true;
+    m.borrow_mut().cmd(&["snd", "launch"]);
     ui_.set_launch_name(name.as_str().into());
     ui_.set_launch_text(m.borrow().l("MENYIAPKAN", "PREPARING").into());
     ui_.set_launch_x(x);
@@ -312,6 +314,7 @@ fn start_launch(m: &Rc<RefCell<Model>>, ui: &slint::Weak<AppWindow>, st: &Rc<Ref
     let pkg = pkg.to_string();
     let (m2, w, st2) = (m.clone(), ui.clone(), st.clone());
     let mut sent = false;
+    let mut splashed = false;
     let mut last_log = 0.0f32;
     run_anim(st, move |e| {
         let Some(ui) = w.upgrade() else { return false };
@@ -326,6 +329,7 @@ fn start_launch(m: &Rc<RefCell<Model>>, ui: &slint::Weak<AppWindow>, st: &Rc<Ref
             log::info!("ritual: kirim game.launch {}", pkg);
             m2.borrow_mut().cmd(&["game.launch", &pkg]);
         }
+        if !splashed && e >= 1.3 { splashed = true; m2.borrow_mut().cmd(&["snd", "splash"]); }
         if e - last_log >= 0.5 { last_log = e; log::info!("ritual e={:.2}", e); }
         ui.set_launch_e(e);
         true
@@ -383,6 +387,7 @@ impl Shell {
                 if let Some(ui) = w.upgrade() {
                     LAST_TAB.store(i, std::sync::atomic::Ordering::Relaxed);
                     log::info!("tab -> {}", i);
+                    if ui.get_tab() != i { m.borrow_mut().cmd(&["snd", "tab"]); }
                     st.borrow_mut().sheet = Sheet::None;
                     ui.set_tab(i);
                     sync(&m.borrow(), &ui, &st);
@@ -437,7 +442,7 @@ impl Shell {
         }
         {
             let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
-            ui.on_sheet_switch(move |k, v| sheet_event(&m, &w, &st, k.as_str(), Ev::Switch(v)));
+            ui.on_sheet_switch(move |k, v| { m.borrow_mut().cmd(&["snd", if v { "on" } else { "off" }]); sheet_event(&m, &w, &st, k.as_str(), Ev::Switch(v)) });
         }
         {
             let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
@@ -457,7 +462,7 @@ impl Shell {
         }
         {
             let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
-            ui.on_sheet_close(move || sheet_event(&m, &w, &st, "close", Ev::Click(1)));
+            ui.on_sheet_close(move || { m.borrow_mut().cmd(&["snd", "close"]); sheet_event(&m, &w, &st, "close", Ev::Click(1)) });
         }
         {
             let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
@@ -466,16 +471,17 @@ impl Shell {
                 st.borrow_mut().sub = i.max(0) as usize;
                 st.borrow_mut().hist_open.clear();
                 log::info!("sub-tab -> {}", i);
+                m.borrow_mut().cmd(&["snd", "tab"]);
                 if let Some(ui) = w.upgrade() { sync(&m.borrow(), &ui, &st); }
             });
         }
         {
             let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
-            ui.on_ev_switch(move |k, v| row_event(&m, &w, &st, k.as_str(), Ev::Switch(v)));
+            ui.on_ev_switch(move |k, v| { m.borrow_mut().cmd(&["snd", if v { "on" } else { "off" }]); row_event(&m, &w, &st, k.as_str(), Ev::Switch(v)) });
         }
         {
             let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
-            ui.on_ev_chip(move |k, i| row_event(&m, &w, &st, k.as_str(), Ev::Chip(i.max(0) as usize)));
+            ui.on_ev_chip(move |k, i| { m.borrow_mut().cmd(&["snd", "tap"]); row_event(&m, &w, &st, k.as_str(), Ev::Chip(i.max(0) as usize)) });
         }
         {
             let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
@@ -483,7 +489,7 @@ impl Shell {
         }
         {
             let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
-            ui.on_ev_click(move |k, which| row_event(&m, &w, &st, k.as_str(), Ev::Click(which.clamp(0, 2) as u8)));
+            ui.on_ev_click(move |k, which| { m.borrow_mut().cmd(&["snd", "tap"]); row_event(&m, &w, &st, k.as_str(), Ev::Click(which.clamp(0, 2) as u8)) });
         }
         {
             let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
