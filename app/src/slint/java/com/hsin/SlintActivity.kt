@@ -40,6 +40,15 @@ class SlintActivity : NativeActivity() {
     private lateinit var backend: UiBackend
     private var scope: CoroutineScope? = null
 
+    private fun hideBars() {
+        androidx.core.view.WindowInsetsControllerCompat(window, window.decorView).hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideBars()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // sama seperti UI C++ (Host.kt): layar penuh sampai ke bawah poni. Tanpa ini ada pita hitam ±40 dp di sisi poni
@@ -53,6 +62,8 @@ class SlintActivity : NativeActivity() {
             it.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             it.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
         }
+        // bar sistem sempat muncul saat menggulir (swipe dari tepi): sembunyikan lagi tiap fokus kembali
+        window.decorView.setOnSystemUiVisibilityChangeListener { hideBars() }
         Log.i(TAG, "onCreate pid=" + android.os.Process.myPid() + " ulang=" + (savedInstanceState != null))
         vm = VmHolder.get(application)
         UiState.init(vm.prefs)

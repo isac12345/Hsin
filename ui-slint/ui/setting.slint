@@ -372,6 +372,7 @@ export component SheetPanel inherits Rectangle {
     in property <string> foot-a; in property <string> foot-b; in property <string> foot-go;
     in property <bool> go-busy; in property <bool> go-dim;
     in property <bool> anim: true;
+    in property <bool> closing: false;
     callback ev-switch(string, bool);
     callback ev-chip(string, int);
     callback ev-slide(string, int);
@@ -380,11 +381,12 @@ export component SheetPanel inherits Rectangle {
     callback foot(string);
     callback close();
     property <float> p: 0.0;
+    changed closing => { if root.closing { root.p = 0.0; } }
     property <length> foot-h: root.foot-go != "" ? 50px : 0px;
     // mulai satu ketukan setelah muncul supaya animasi Slint berjalan dari nilai awal yang sudah tergambar
     property <bool> started: false;
     Timer { interval: 20ms; running: !root.started; triggered => { root.started = true; root.p = 1.0; } }
-    animate p { duration: root.anim ? 240ms : 0ms; easing: ease-out; }
+    animate p { duration: root.anim ? (root.closing ? 190ms : 240ms) : 0ms; easing: root.closing ? ease-in : ease-out; }
     // tirai gelap; ketuk di luar menutup
     Rectangle { background: Th.ink; opacity: 0.42 * root.p; TouchArea { clicked => { root.close(); } } }
     Rectangle {

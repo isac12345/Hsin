@@ -60,6 +60,11 @@ games.clear\ngame com.a.b|Monster Hunter Generations Ultimate|suhsin|60|70|90|de
 hist.clear\nhist Game A|58|41|12 mnt|3|44|720|1765600000||0|91|88|1\n";
 
 /// Perintah tanpa bunyi (`snd`), supaya pemeriksaan perilaku tidak bergantung pada efek suara.
+/// Lembar menutup dengan animasi 210 ms: tanda `closing` dulu, lalu dilepas setelah jam maju.
+fn gone(sh: &Shell) {
+    if sh.ui.get_sheet_on() { assert!(sh.ui.get_sheet_closing()); advance(300); slint::platform::update_timers_and_animations(); }
+    assert!(!sh.ui.get_sheet_on() && !sh.ui.get_sheet_closing());
+}
 fn quiet(sh: &Shell) -> Vec<String> { sh.take_cmds().into_iter().filter(|c| !c.starts_with("snd\t")).collect() }
 
 #[test]
@@ -151,17 +156,17 @@ fn layar_dan_perilaku() {
     assert_eq!(quiet(&sh), vec!["game.set\tcom.a.b\tres\t70".to_string(), "game.set\tcom.a.b\tcpu\t80".to_string(), "game.set\tcom.a.b\trender\tskiagl".to_string()]);
     shot(&win, w, h, "lembar_suhsin_set");
     sh.ui.invoke_sheet_close();
-    assert!(!sh.ui.get_sheet_on());
+    gone(&sh);
     // Back menutup lembar; tanpa lembar, minta Kotlin ke belakang; ganti tab menutup lembar
     sh.ui.invoke_game_open("com.a.b".into());
     sh.push("back\n");
-    assert!(!sh.ui.get_sheet_on());
+    gone(&sh);
     assert!(quiet(&sh).is_empty());
     sh.push("back\n");
     assert_eq!(quiet(&sh), vec!["back".to_string()]);
     sh.ui.invoke_game_open("com.a.b".into());
     sh.ui.invoke_tab_clicked(0);
-    assert!(!sh.ui.get_sheet_on());
+    gone(&sh);
     sh.ui.invoke_tab_clicked(1);
     // lembar game -> pemilih dexopt: panel baru (gulir kembali ke atas)
     sh.ui.invoke_game_open("com.a.b".into());
@@ -175,7 +180,7 @@ fn layar_dan_perilaku() {
     assert!(quiet(&sh).is_empty());
     sh.ui.invoke_sheet_click("s:del".into(), 1);
     assert_eq!(quiet(&sh), vec!["game.remove\tcom.c.d".to_string()]);
-    assert!(!sh.ui.get_sheet_on());
+    gone(&sh);
 
     // 5c. pemilih: tambah game
     sh.push("apps.clear\napp com.x.1|Zeta Game\napp com.x.2|Omega Racer\napp com.a.b|Monster Hunter Generations Ultimate\n");
@@ -185,7 +190,7 @@ fn layar_dan_perilaku() {
     sh.ui.invoke_sheet_switch("k:1".into(), true);
     sh.ui.invoke_sheet_foot("foot:go".into());
     assert_eq!(quiet(&sh), vec!["game.add\tcom.x.2".to_string()]);
-    assert!(!sh.ui.get_sheet_on());
+    gone(&sh);
     // pemilih dexopt dari tombol "Optimasi app"
     sh.ui.invoke_game_opt();
     sh.ui.invoke_sheet_chip("pm".into(), 1);

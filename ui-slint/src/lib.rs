@@ -123,8 +123,23 @@ fn sync(m: &Model, ui: &AppWindow, st: &Rc<RefCell<St>>) {
 fn sync_sheet(m: &Model, ui: &AppWindow, st: &mut St) {
     gamesheet::refresh(m, &mut st.sheet);
     let on = st.sheet != Sheet::None;
-    ui.set_sheet_on(on);
-    if !on { st.sheet_id.clear(); st.sheet_last.clear(); if st.sheet_rows.row_count() > 0 { st.sheet_rows.set_vec(vec![]); } return; }
+    if !on {
+        st.sheet_id.clear(); st.sheet_last.clear();
+        if ui.get_sheet_on() && ui.get_anim() && !ui.get_sheet_closing() {
+            // tutup dengan meluncur turun 200 ms; isi baris dibiarkan sampai panel dilepas
+            ui.set_sheet_closing(true);
+            let w = ui.as_weak();
+            slint::Timer::single_shot(std::time::Duration::from_millis(210), move || {
+                if let Some(ui) = w.upgrade() { if ui.get_sheet_closing() { ui.set_sheet_on(false); ui.set_sheet_closing(false); } }
+            });
+        } else if !ui.get_sheet_closing() {
+            ui.set_sheet_on(false);
+            if st.sheet_rows.row_count() > 0 { st.sheet_rows.set_vec(vec![]); }
+        }
+        return;
+    }
+    ui.set_sheet_closing(false);
+    ui.set_sheet_on(true);
     let v = gamesheet::view(m, &st.sheet);
     // jenis lembar berganti (mis. lembar game -> pemilih dexopt): panel dibuat baru supaya gulir dan animasi mulai dari awal
     let id = match &st.sheet { Sheet::Game { pkg, .. } => format!("g:{}", pkg), Sheet::Pick(p) => format!("p:{}", p.id), Sheet::None => String::new() };

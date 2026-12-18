@@ -291,6 +291,9 @@ export component AppWindow inherits Window {
     title: "HSIN";
     background: Th.paper;
     in-out property <int> tab: 0;
+    property <float> tfade: 1.0;
+    changed tab => { if root.anim { root.tfade = 0.25; tfade-t.running = true; } }
+    tfade-t := Timer { interval: 20ms; running: false; triggered => { self.running = false; root.tfade = 1.0; } }
     in property <bool> dark: false;
     in property <[string]> tab-names: ["Mode", "Game", "Setting"];
     in property <string> header-title: "Mode";
@@ -322,6 +325,7 @@ export component AppWindow inherits Window {
     in property <string> opt-text: "Optimasi app";
     // lembar (per-game / pemilih)
     in property <bool> sheet-on: false;
+    in property <bool> sheet-closing: false;
     in property <string> sheet-title;
     in property <[SRow]> sheet-rows;
     in property <string> foot-a; in property <string> foot-b; in property <string> foot-go;
@@ -392,6 +396,9 @@ export component AppWindow inherits Window {
     Rectangle {
         x: 76px + root.il + 22px; y: 66px + root.it;
         width: root.width - (76px + root.il + 22px) - 16px - root.ir; height: root.height - 66px - root.it - root.ib;
+        // peralihan tab: isi muncul pelan (180 ms), dimulai satu ketukan setelah tab berganti supaya animasi jalan
+        opacity: root.tfade;
+        animate opacity { duration: root.anim ? 180ms : 0ms; easing: ease-out; }
         if root.tab == 0: ModeScreen {
             suhsin: root.suhsin; beban: root.beban; thermal-supported: root.thermal-supported; thermal-on: root.thermal-on;
             t-resume: root.t-resume; s-resume: root.s-resume; t-rec: root.t-rec; s-rec: root.s-rec;
@@ -434,7 +441,7 @@ export component AppWindow inherits Window {
     if root.sheet-on: SheetPanel {
         x: 76px + root.il + 22px - 8px; y: 66px + root.it - 4px;
         width: root.width - (76px + root.il + 22px) - 8px - root.ir; height: root.height - 66px - root.it - root.ib + 4px;
-        title: root.sheet-title; rows: root.sheet-rows; anim: root.anim;
+        title: root.sheet-title; rows: root.sheet-rows; anim: root.anim; closing: root.sheet-closing;
         foot-a: root.foot-a; foot-b: root.foot-b; foot-go: root.foot-go; go-busy: root.go-busy; go-dim: root.go-dim;
         ev-switch(k, v) => { root.sheet-switch(k, v); }
         ev-chip(k, i) => { root.sheet-chip(k, i); }
