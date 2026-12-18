@@ -608,6 +608,20 @@ mod android {
             let (mut n, mut worst, mut stalls) = (0u32, 0u128, 0u32);
             timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(50), move || {
                 let now = std::time::Instant::now();
+                // Skala sama dengan UI C++ (app.cpp): tinggi logis 360, lebar minimal 640. Tanpa ini Slint memakai
+                // kepadatan layar (1,75) sehingga isi ~14% lebih besar dan terpotong di HP landscape.
+                if let Some(ui) = w.upgrade() {
+                    let sz = ui.window().size();
+                    if sz.width > 0 && sz.height > 0 {
+                        let (pw, ph) = (sz.width as f32, sz.height as f32);
+                        let mut sc = ph / 360.0;
+                        if pw / sc < 640.0 { sc = pw / 640.0; }
+                        if (ui.window().scale_factor() - sc).abs() > 0.005 {
+                            log::info!("skala {:.3} -> {:.3}", ui.window().scale_factor(), sc);
+                            ui.window().dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: sc });
+                        }
+                    }
+                }
                 if let Some(ui) = w.upgrade() { if ui.get_bg_move() { ui.set_bg_t((now_ms() % 3_600_000) as f32 / 1000.0); } }
                 let dt = now.duration_since(last).as_millis();
                 last = now;

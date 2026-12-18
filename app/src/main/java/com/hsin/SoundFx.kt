@@ -357,44 +357,45 @@ object SoundFx {
         } catch (_: Throwable) { null }
     }
 
-    // Suara karakter: Hsin (Wuthering Waves) JP, Mamiko Noto, audio (c) Kuro Games. Klip pendek untuk peristiwa besar saja.
+    // Semua bunyi UI = suara Hsin (Wuthering Waves) JP, Mamiko Noto, audio (c) Kuro Games. Tanpa suara sintesis.
     private val voiceMap = mapOf(
-        "i_launch" to "Resonance_Skill_01", "i_hsin" to "Echo_Summon_01", "i_suhsin" to "Resonance_Skill_03",
-        "i_on" to "Supply_Chest_03", "i_off" to "Dodge_01", "i_splash" to "Join_Team_III", "i_rec_on" to "Resonance_Skill_05",
+        "i_tap" to "Basic_Attack_01", "i_tab" to "Dodge_Counter_01", "i_open" to "Dash_01", "i_close" to "Resonance_Skill_02",
+        "i_on" to "Supply_Chest_03", "i_off" to "Dodge_01", "i_hsin" to "Echo_Summon_01", "i_suhsin" to "Resonance_Skill_03",
+        "i_launch" to "Resonance_Skill_01", "i_splash" to "Join_Team_III", "i_rec_on" to "Resonance_Skill_06",
+        "i_rec_off" to "Resonance_Skill_04", "i_warn" to "Hit_01", "i_notif" to "Sensor_01",
     )
     private var pool: android.media.SoundPool? = null
     private val voiceIds = HashMap<String, Int>()
     private val voiceReady = HashSet<Int>()
+    @Volatile private var lastStream = 0
 
-    private fun voice(p: Prefs, k: String, vol: Float): Boolean {
-        val name = voiceMap[k] ?: return false
-        return try {
-            val sp = pool ?: android.media.SoundPool.Builder().setMaxStreams(2)
+    /** Muat semua klip sekali (dipanggil saat Prefs dibuat) supaya bunyi pertama tidak hilang. */
+    @Synchronized fun warm(ctx: android.content.Context) {
+        if (pool != null) return
+        try {
+            val sp = android.media.SoundPool.Builder().setMaxStreams(2)
                 .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-                .build().also { s -> pool = s; s.setOnLoadCompleteListener { _, id, st -> if (st == 0) synchronized(voiceReady) { voiceReady.add(id) } } }
-            val id = voiceIds.getOrPut(name) { p.appCtx.assets.openFd("voice/$name.ogg").use { sp.load(it, 1) } }
-            val ready = synchronized(voiceReady) { id in voiceReady }
-            if (ready) { sp.stop(id); sp.play(id, vol, vol, 1, 0, 1f) }
-            ready
-        } catch (_: Throwable) { false }
+                .build()
+            sp.setOnLoadCompleteListener { _, id, st -> if (st == 0) synchronized(voiceReady) { voiceReady.add(id) } }
+            pool = sp
+            for (n in voiceMap.values.toSet()) {
+                try { voiceIds[n] = ctx.assets.openFd("voice/$n.ogg").use { sp.load(it, 1) } } catch (_: Throwable) { }
+            }
+        } catch (_: Throwable) { }
     }
 
-    /** Satu pemutar bersama, satu thread; PCM dibuat sekali lalu disimpan di memori. */
+    private fun voice(p: Prefs, k: String, vol: Float) {
+        val name = voiceMap[k] ?: return
+        warm(p.appCtx)
+        val sp = pool ?: return
+        val id = voiceIds[name] ?: return
+        if (synchronized(voiceReady) { id in voiceReady }) { if (lastStream != 0) sp.stop(lastStream); lastStream = sp.play(id, vol, vol, 1, 0, 1f) }
+    }
+
+    /** Satu bunyi sekaligus; klip dipotong bunyi berikutnya. Bunyi tanpa klip tidak diputar (tidak ada suara sintesis). */
     fun play(p: Prefs, kind: String) {
         if (!p.soundOn) return
-        val k = alias(kind)
         val vol = (p.soundVol / 100f).coerceIn(0.1f, 1f)
-        if (voice(p, k, vol)) return
-        try { track?.let { it.pause(); it.flush() } } catch (_: Throwable) { }
-        exec.execute {
-            try {
-                val pcm = synchronized(cache) { cache[k] } ?: (render(k) ?: return@execute).also { synchronized(cache) { cache[k] = it } }
-                val t = ensureTrack() ?: return@execute
-                t.pause(); t.flush()
-                t.setVolume(vol)
-                t.play()
-                t.write(pcm, 0, pcm.size)
-            } catch (_: Throwable) { }
-        }
+        voice(p, alias(kind), vol)
     }
 }
