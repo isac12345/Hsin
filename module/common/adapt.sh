@@ -361,11 +361,10 @@ ad_own_apply() {   # pasang lantai dari AD_BEBAN (dipanggil tiap perubahan beban
     _oap=$(ad_own_pct "$AD_BEBAN")
     [ "$_oap" = "$AD_LCP" ] && return 0
     _oan=$(date +%s 2>/dev/null); case "$_oan" in ''|*[!0-9]*) _oan=0 ;; esac
-    # Kenaikan: jeda >=20 dtk, maksimal 3 perubahan per sesi, dan batas suhu/baterai.
+    # Kenaikan: jeda >=20 dtk dan batas suhu/baterai (tanpa kuota per sesi: AD_OWN_N hanya untuk log).
     # Turun selalu boleh. Pasangan awal sesi (AD_OWN_LAST=0) sampai 50% tidak ditahan.
     if [ "$_oap" -gt "$AD_LCP" ] && ! { [ "$AD_OWN_LAST" = "0" ] && [ "$_oap" -le 50 ]; }; then
         if [ "$AD_OWN_LAST" != "0" ] && [ $((_oan - AD_OWN_LAST)) -lt 20 ]; then return 0; fi
-        if [ "$AD_OWN_N" -ge 3 ]; then return 0; fi
         if ad_own_block_raise; then
             [ "$AD_OWN_HOLD" != "$_oap" ] && ad_log "[OWN] lantai ${AD_LCP}%->${_oap}% ditahan ($AD_OWN_WHY)"
             AD_OWN_HOLD=$_oap
