@@ -123,6 +123,7 @@ fi
 if [ -f "$MODDIR/common/tweaks.sh" ]; then
     HSIN_STATE_DIR="$WORK_DIR"
     . "$MODDIR/common/tweaks.sh"
+    tw_boot_clean
     tw_caps_ensure
     echo "[BOOT] tahap tweaks.sh selesai" >> "$LOG_FILE"
 fi

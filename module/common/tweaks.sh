@@ -236,9 +236,59 @@ tw_ra_restore() {
     while IFS='|' read -r _n _o; do tw_num "$_o" && [ -w "$_n" ] && tw_wr "$_n" "$_o"; done < "$TW_RA_ORIG"
     rm -f "$TW_RA_ORIG" 2>/dev/null
 }
-# Thermal: zona kernel dimatikan (mode=disabled) dan penjaga HSIN ikut mati. Sengaja TIDAK permanen:
-# tidak disimpan di tweaks.conf, hilang saat reboot, dan dikembalikan saat Puncak berhenti.
+# Thermal: zona kernel dimatikan (mode=disabled) dan step-down HSIN ikut mati. Sengaja TIDAK permanen:
+# tidak disimpan di tweaks.conf. Zona yang punya trip critical tidak pernah disentuh, dan ada jalan keluar
+# berdasarkan suhu (tw_thermal_guard, dipanggil watchdog): baterai 48C atau SoC mendekati critical.
 TW_THERM_PREV="$TW_STATE/.tw_thermal_prev"
+TW_THERM_DIR="${SYSFS_THERMAL_PREFIX:-/sys/class/thermal}"
+TW_POWER_DIR="${SYSFS_POWER_PREFIX:-/sys/class/power_supply}"
+
+tw_zone_critical() {
+    for _tc in "$1"/trip_point_*_type; do [ "$(tw_rd "$_tc")" = critical ] && return 0; done
+    return 1
+}
+
+# 0 = terlalu panas ATAU suhu tidak terbaca sama sekali (tidak aman tanpa thermal)
+tw_therm_hot() {
+    _hr=0; _hm=0; _hc=0
+    _hb=$(tw_rd "$TW_POWER_DIR/battery/temp")          # 0,1 C
+    if tw_num "$_hb"; then _hr=1; [ "$_hb" -ge 480 ] && return 0; fi
+    for _hz in "$TW_THERM_DIR"/thermal_zone*; do
+        case "$(tw_rd "$_hz/type")" in *cpu*|*CPU*|*gpu*|*GPU*|*soc*|*SOC*|*core*|*ape*|*cluster*|*tsens*|*mtktsAP*) ;; *) continue ;; esac
+        for _tc in "$_hz"/trip_point_*_type; do
+            [ "$(tw_rd "$_tc")" = critical ] || continue
+            _hv=$(tw_rd "${_tc%_type}_temp"); tw_num "$_hv" || continue
+            [ "$_hv" -ge 60000 ] && { [ "$_hc" -eq 0 ] || [ "$_hv" -lt "$_hc" ]; } && _hc=$_hv
+        done
+        _hv=$(tw_rd "$_hz/temp"); tw_num "$_hv" || continue
+        [ "$_hv" -ge 1000 ] && [ "$_hv" -le 110000 ] || continue
+        [ "$_hv" -gt "$_hm" ] && _hm=$_hv
+    done
+    [ "$_hm" -gt 0 ] && _hr=1
+    # batas SoC: critical terendah - 10C, dijepit 80..95C; tanpa trip: 90C
+    _hl=90000
+    [ "$_hc" -gt 0 ] && _hl=$((_hc - 10000))
+    [ "$_hl" -gt 95000 ] && _hl=95000
+    [ "$_hl" -lt 80000 ] && _hl=80000
+    [ "$_hm" -ge "$_hl" ] && return 0
+    [ "$_hr" = 1 ] || return 0
+    return 1
+}
+
+tw_thermal_guard() {
+    [ -f "$TW_THERM_PREV" ] || return 0
+    tw_therm_hot || return 0
+    tw_log RESTORED "suhu melewati batas: thermal dinyalakan lagi"
+    tw_thermal_off 0
+}
+
+# Dipanggil saat boot: kernel sudah mulai dengan thermal aktif, buang penanda sesi sebelum reboot.
+tw_boot_clean() {
+    rm -f "$TW_THERM_PREV" "$TW_THERM_PREV.tmp" 2>/dev/null
+    [ -f "$TW_STATE/.tw_guard_set" ] && rm -f "$TW_STATE/THERMAL_GUARD_OFF" "$TW_STATE/.tw_guard_set"
+    return 0
+}
+
 # Status thermal yang dilihat app (PowerManager.getCurrentThermalStatus, Android 11+). Game sering menurunkan kualitas sendiri
 # begitu status naik ke THROTTLING; saat thermal dimatikan, status dilaporkan NONE supaya game tidak ikut menurun.
 # Murni override di system_server (hilang sendiri saat reboot); 0 = pasang NONE, 1 = lepas ke nilai asli. Gagal/ tidak ada = dilewati.
@@ -255,9 +305,12 @@ tw_thermal_off() { # $1=0|1
     case "$1" in
         1)
             [ -f "$TW_THERM_PREV" ] && return 0
+            if tw_therm_hot; then tw_log SKIPPED "thermal tetap aktif: suhu tinggi atau tidak terbaca"; return 1; fi
             : > "$TW_THERM_PREV.tmp" 2>/dev/null || return 1
-            for _z in /sys/class/thermal/thermal_zone*; do
+            _kr=0
+            for _z in "$TW_THERM_DIR"/thermal_zone*; do
                 [ -w "$_z/mode" ] || continue
+                if tw_zone_critical "$_z"; then _kr=$((_kr + 1)); continue; fi
                 _m=$(tw_rd "$_z/mode"); [ -n "$_m" ] || continue
                 printf '%s|%s\n' "$_z" "$_m" >> "$TW_THERM_PREV.tmp"
                 printf 'disabled\n' > "$_z/mode" 2>/dev/null
@@ -265,7 +318,7 @@ tw_thermal_off() { # $1=0|1
             mv -f "$TW_THERM_PREV.tmp" "$TW_THERM_PREV" 2>/dev/null
             [ -f "$TW_STATE/THERMAL_GUARD_OFF" ] || { : > "$TW_STATE/THERMAL_GUARD_OFF"; : > "$TW_STATE/.tw_guard_set"; }
             tw_therm_status 1
-            tw_log APPLIED "thermal dimatikan (zona kernel dan penjaga HSIN)" ;;
+            tw_log APPLIED "thermal dimatikan (zona kernel dan penjaga HSIN; $_kr zona ber-trip critical dibiarkan)" ;;
         0)
             [ -f "$TW_THERM_PREV" ] || return 0
             while IFS='|' read -r _z _m; do [ -w "$_z/mode" ] && printf '%s\n' "$_m" > "$_z/mode" 2>/dev/null; done < "$TW_THERM_PREV"
@@ -403,7 +456,8 @@ tw_set_global() { # $1=KEY $2=VALUE
         thermal_off)
             tw_has HAS_THERMALOFF || { echo "ERROR: HP ini tidak mendukung mematikan thermal"; return 1; }
             case "$_v" in 0|1) ;; *) echo "ERROR: thermal_off = 0|1"; return 1 ;; esac
-            tw_thermal_off "$_v"; echo "OK: $_k=$_v"; return 0 ;;
+            tw_thermal_off "$_v" || { echo "ERROR: suhu terlalu tinggi, thermal tetap aktif"; return 1; }
+            echo "OK: $_k=$_v"; return 0 ;;
         *) echo "ERROR: KEY tidak dikenal"; return 1 ;;
     esac
 
@@ -471,7 +525,7 @@ tw_default_of() {
 
 tw_trip_restore() {
     [ -s "$TW_ORIG" ] || return 0
-    _z=/sys/class/thermal/thermal_zone0
+    _z=$TW_THERM_DIR/thermal_zone0
     _b0=$(sed -n 's/^TRIP0=//p' "$TW_ORIG" 2>/dev/null)
     _b1=$(sed -n 's/^TRIP1=//p' "$TW_ORIG" 2>/dev/null)
     tw_num "$_b0" && tw_wr "$_z/trip_point_0_temp" "$_b0"
@@ -504,13 +558,14 @@ tw_reset() {
     rm -f "$TW_CONF" 2>/dev/null
     # kembalikan trip thermal ke nilai asli kalau pernah dinaikkan
     if [ -s "$TW_ORIG" ]; then
-        _z=/sys/class/thermal/thermal_zone0
+        _z=$TW_THERM_DIR/thermal_zone0
         _b0=$(sed -n 's/^TRIP0=//p' "$TW_ORIG" 2>/dev/null)
         _b1=$(sed -n 's/^TRIP1=//p' "$TW_ORIG" 2>/dev/null)
         tw_num "$_b0" && tw_wr "$_z/trip_point_0_temp" "$_b0"
         tw_num "$_b1" && tw_wr "$_z/trip_point_1_temp" "$_b1"
         rm -f "$TW_ORIG" 2>/dev/null
     fi
+    [ "${1:-}" = noapply ] && return 0       # uninstall: jangan tulis nilai profil lagi
     # terapkan lagi profil yang sedang aktif supaya nilai live ikut kembali
     _p=$(sed -n '1p' "$TW_STATE/active_profile" 2>/dev/null | tr -d '[:space:]')
     case "$_p" in battery|balanced|performance|peak) ;; puncak) _p=performance ;; *) _p=balanced ;; esac

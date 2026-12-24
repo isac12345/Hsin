@@ -70,6 +70,8 @@ while [ "$WD_STOP" -eq 0 ]; do
     sleep "$BUBBLE_TICK" 2>/dev/null || sleep 5
     [ "$WD_STOP" -eq 0 ] || break
     bubble_revive
+    # thermal dimatikan user: periksa suhu, nyalakan lagi bila melewati batas
+    [ -f "$STATE_DIR/.tw_thermal_prev" ] && HSIN_STATE_DIR="$STATE_DIR" sh -c '. "$1/tweaks.sh"; tw_thermal_guard' _ "$WATCHDIR" >/dev/null 2>&1
     wd_n=$((wd_n + 1))
     [ "$wd_n" -ge "$wd_per" ] || continue
     wd_n=0

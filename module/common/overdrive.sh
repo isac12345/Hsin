@@ -76,9 +76,12 @@ soc_temp_c() {                                         # zona terpanas, derajat 
     _sm=0
     for _z in "$THERMAL"/thermal_zone*; do
         [ -r "$_z/temp" ] || continue
+        # hanya zona CPU/GPU/SoC: zona lain sering melaporkan angka ngawur
+        _zn=""; [ -r "$_z/type" ] && read -r _zn < "$_z/type" 2>/dev/null
+        case "$_zn" in *cpu*|*CPU*|*gpu*|*GPU*|*soc*|*SOC*|*core*|*ape*|*cluster*|*tsens*|*mtktsAP*) ;; *) continue ;; esac
         _zt=""; read -r _zt < "$_z/temp" 2>/dev/null
         case "$_zt" in ''|*[!0-9]*) continue ;; esac
-        [ "$_zt" -ge 1000 ] 2>/dev/null && [ "$_zt" -lt 150000 ] 2>/dev/null || continue
+        [ "$_zt" -ge 1000 ] 2>/dev/null && [ "$_zt" -le 110000 ] 2>/dev/null || continue
         [ "$_zt" -gt "$_sm" ] && _sm=$_zt
     done
     printf '%s' $((_sm / 1000))

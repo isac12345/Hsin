@@ -43,7 +43,20 @@ fi
 [ -f "$_hsin_mod_u/common/shield.sh" ] && HSIN_STATE_DIR="$WORK_DIR" sh "$_hsin_mod_u/common/shield.sh" off >/dev/null 2>&1
 [ -f "$_hsin_mod_u/common/screenrec.sh" ] && HSIN_STATE_DIR="$WORK_DIR" sh "$_hsin_mod_u/common/screenrec.sh" stop >/dev/null 2>&1
 unset _hsin_mod_u
-rm -f "$WORK_DIR/monitor.pid" "$WORK_DIR/watchdog.pid" "$WORK_DIR/autoctl.pid" 2>/dev/null
+# daemon Rust: matikan lewat berkas pid, hanya bila cmdline cocok
+for _d in fpsd:hsin-fpsd hsind:hsind; do
+    _p=""; [ -r "$WORK_DIR/${_d%:*}.pid" ] && read -r _p _rest < "$WORK_DIR/${_d%:*}.pid"
+    [ -n "$_p" ] && [ -r "/proc/$_p/cmdline" ] || continue
+    case "$(tr '\000' ' ' < "/proc/$_p/cmdline" 2>/dev/null)" in *"${_d#*:}"*) kill "$_p" 2>/dev/null && echo "[UNINSTALL] ${_d#*:} killed pid=$_p" ;; esac
+done
+
+# Suhsin (termasuk mode bebas), frekuensi Adapt, thermal, dan override global: pulihkan SEBELUM catatan nilai asli dihapus.
+_hsin_mod_r="${0%/*}"
+[ -f "$_hsin_mod_r/common/overdrive.sh" ] && HSIN_STATE_DIR="$WORK_DIR" sh "$_hsin_mod_r/common/overdrive.sh" stop uninstall >/dev/null 2>&1
+[ -f "$_hsin_mod_r/common/adapt.sh" ] && ( AD_STATE="$WORK_DIR"; HSIN_CONF_DIR="$WORK_DIR"; HSIN_LOG_FILE=/dev/null; . "$_hsin_mod_r/common/adapt.sh" && ad_own_recover ) >/dev/null 2>&1
+[ -f "$_hsin_mod_r/common/tweaks.sh" ] && ( HSIN_STATE_DIR="$WORK_DIR"; HSIN_LOG_FILE=/dev/null; . "$_hsin_mod_r/common/tweaks.sh" && tw_reset noapply ) >/dev/null 2>&1
+unset _d _p _rest _hsin_mod_r
+rm -f "$WORK_DIR/monitor.pid" "$WORK_DIR/watchdog.pid" "$WORK_DIR/autoctl.pid" "$WORK_DIR/fpsd.pid" "$WORK_DIR/hsind.pid" 2>/dev/null
 rm -f "$WORK_DIR"/.gh_* "$WORK_DIR"/.rec_* "$WORK_DIR/.hud_layer" 2>/dev/null
 echo "[UNINSTALL] pid files removed"
 
