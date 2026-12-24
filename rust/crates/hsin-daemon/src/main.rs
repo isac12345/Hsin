@@ -115,6 +115,27 @@ fn serve_conn(mut s: UnixStream, state: PathBuf, common: PathBuf) {
     let _ = s.write_all(reply.as_bytes());
 }
 
+/// Satu slot koneksi; dilepas saat drop, termasuk bila thread panik.
+struct Slot(Arc<AtomicUsize>);
+impl Slot {
+    fn take(active: &Arc<AtomicUsize>) -> Slot {
+        active.fetch_add(1, Ordering::SeqCst);
+        Slot(active.clone())
+    }
+}
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Tidur sampai ada koneksi atau sinyal. Batas 5 dtk hanya jaring pengaman bila sinyal datang
+/// tepat di antara pemeriksaan STOP dan poll.
+fn wait_readable(fd: libc::c_int) {
+    let mut p = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+    unsafe { libc::poll(&mut p, 1, 5000) };
+}
+
 fn serve(state: &str, common: &str) -> i32 {
     unsafe {
         libc::signal(libc::SIGTERM, on_sig as *const () as usize);
@@ -157,14 +178,14 @@ fn serve(state: &str, common: &str) -> i32 {
                     let _ = (&s).write_all(b"HSIN1 0 ERR busy 5\nsibuk");
                     continue;
                 }
-                active.fetch_add(1, Ordering::SeqCst);
-                let (a, st, cm) = (active.clone(), PathBuf::from(state), PathBuf::from(common));
+                let slot = Slot::take(&active);
+                let (st, cm) = (PathBuf::from(state), PathBuf::from(common));
                 std::thread::spawn(move || {
+                    let _slot = slot;
                     serve_conn(s, st, cm);
-                    a.fetch_sub(1, Ordering::SeqCst);
                 });
             }
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(50)),
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => wait_readable(l.as_raw_fd()),
             Err(_) => std::thread::sleep(Duration::from_millis(200)),
         }
     }
