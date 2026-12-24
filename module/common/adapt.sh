@@ -533,22 +533,35 @@ ad_temp_v() {
 }
 ad_temp_mc() { ad_temp_v; echo -n "$AD_R"; }
 
-# Suhu terpanas dari semua thermal zone (mili-C). 0 bila tidak terbaca.
-ad_soc_temp_v() {
+# Zona CPU/GPU/SoC dipilih dari nama `type` (dihitung sekali per prefix).
+AD_ZONES=""; AD_ZONES_KEY=""
+ad_zones_v() {
     _zt="${SYSFS_THERMAL_PREFIX:-/sys/class/thermal}"
+    [ "$AD_ZONES_KEY" = "$_zt" ] && return 0
+    AD_ZONES=""; AD_ZONES_KEY=$_zt
+    for _z in "$_zt"/thermal_zone*; do
+        _ty=""; [ -r "$_z/type" ] && read -r _ty 2>/dev/null < "$_z/type"
+        case "$_ty" in
+            *cpu*|*CPU*|*gpu*|*GPU*|*soc*|*SOC*|*core*|*ape*|*cluster*|*tsens*|*mtktsAP*) AD_ZONES="$AD_ZONES $_z" ;;
+        esac
+    done
+}
+
+# Suhu terpanas zona CPU/GPU/SoC (mili-C). Tanpa zona cocok: suhu baterai.
+ad_soc_temp_v() {
+    ad_zones_v
     _mx=0
-    for _z in "$_zt"/thermal_zone*/temp; do
-        [ -r "$_z" ] || continue
-        _v=""; read -r _v 2>/dev/null < "$_z"
+    for _z in $AD_ZONES; do
+        [ -r "$_z/temp" ] || continue
+        _v=""; read -r _v 2>/dev/null < "$_z/temp"
         _v=${_v%%[[:space:]]*}
         case "$_v" in ''|*[!0-9]*) continue ;; esac
         [ "$_v" -lt 1000 ] 2>/dev/null && _v=$((_v * 1000))   # sebagian kernel pakai 0,1 C
-        # Sebagian zona di ROM tertentu melaporkan angka ngawur (930 C, 114 C).
-        # Tanpa saringan ini nilai itu terbaca sebagai kritis dan menurunkan
-        # beban tanpa sebab. Batas wajar SoC: di bawah 105 C.
+        # Sebagian zona melaporkan angka ngawur (930 C, 114 C). Batas wajar SoC: di bawah 105 C.
         [ "$_v" -gt 105000 ] 2>/dev/null && continue
         [ "$_v" -gt "$_mx" ] && _mx=$_v
     done
+    if [ "$_mx" -eq 0 ]; then ad_temp_v; return 0; fi
     AD_R=$_mx
 }
 ad_soc_temp_mc() { ad_soc_temp_v; echo -n "$AD_R"; }
