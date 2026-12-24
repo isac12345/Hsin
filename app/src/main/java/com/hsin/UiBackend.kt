@@ -41,6 +41,9 @@ class UiBackend(appCtx: Context, private val scope: CoroutineScope, private val 
             reloadSlow()
             var n = 0
             while (isActive) {
+                // C1: tidak ada push saat Activity tidak terlihat. C4: saat kembali, opsi per game dibaca ulang
+                // karena modul bisa mengubahnya selama game berjalan.
+                if (vm.gate.awaitOpen()) { reloadSlow(); reloadFx(true) }
                 pushState()
                 delay(500)
                 n++

@@ -302,7 +302,11 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     } catch (_: Exception) { pkg }
 
     // ---------- siklus hidup & polling ----------
-    @Volatile var visible = false
+    /** Diisi onStart/onStop Activity; loop layar menunggu di gerbang ini. */
+    val gate = Gate()
+    var visible: Boolean
+        get() = gate.open
+        set(v) { gate.open = v }
     private var autoEnsured = false
     private var tick = 0
 

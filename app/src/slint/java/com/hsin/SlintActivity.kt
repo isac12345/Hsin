@@ -75,14 +75,8 @@ class SlintActivity : NativeActivity() {
         // perintah dari layar Slint -> UiBackend (thread utama)
         sc.launch {
             while (isActive) {
-                val s = SlintBridge.pollCmds()
-                if (!s.isNullOrEmpty()) {
-                    Log.i(TAG, "perintah dari layar: " + s.replace('\t', ' ').replace("\n", " | "))
-                    val lines = s.split('\n')
-                    if (lines.any { it == "back" }) moveTaskToBack(true)
-                    val rest = lines.filter { it != "back" }.joinToString("\n")
-                    if (rest.isNotEmpty()) backend.onCommands(rest)
-                }
+                vm.gate.awaitOpen()   // C2: tidak polling di latar
+                runCommands()
                 delay(50)
             }
         }
@@ -156,13 +150,26 @@ class SlintActivity : NativeActivity() {
         }
     }
 
+    private fun runCommands() {
+        val s = SlintBridge.pollCmds()
+        if (s.isNullOrEmpty()) return
+        Log.i(TAG, "perintah dari layar: " + s.replace('\t', ' ').replace("\n", " | "))
+        val lines = s.split('\n')
+        if (lines.any { it == "back" }) moveTaskToBack(true)
+        val rest = lines.filter { it != "back" }.joinToString("\n")
+        if (rest.isNotEmpty()) backend.onCommands(rest)
+    }
+
     override fun onStart() {
         super.onStart()
         vm.visible = true
+        SlintBridge.setVisible(true)
     }
 
     override fun onStop() {
+        runCommands()   // perintah yang sudah menunggu (mis. luncurkan game) jangan tertahan sampai app dibuka lagi
         vm.visible = false
+        SlintBridge.setVisible(false)
         super.onStop()
     }
 

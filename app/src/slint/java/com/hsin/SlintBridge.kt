@@ -11,6 +11,8 @@ object SlintBridge {
 
     @JvmStatic external fun push(text: String)
     @JvmStatic external fun pollCmds(): String?
+    /** false = Activity tidak terlihat: timer layar dihentikan. */
+    @JvmStatic external fun setVisible(visible: Boolean)
     /** Ikon game: piksel RGBA 8 bit (w*h*4 byte). */
     @JvmStatic external fun pushIcon(pkg: String, w: Int, h: Int, rgba: ByteArray)
 }

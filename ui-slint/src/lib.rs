@@ -44,11 +44,34 @@ static INTRO_DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool
 pub static HIDE_INTRO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static LAST_SUB: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
 
+/// Timer berulang milik layar. Saat Activity tidak terlihat semuanya dihentikan supaya proses tidur (C3).
+static VISIBLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+thread_local! { static TICKS: RefCell<Vec<Rc<slint::Timer>>> = const { RefCell::new(Vec::new()) }; }
+
+/// Dipanggil di thread UI.
+pub fn set_visible(v: bool) {
+    VISIBLE.store(v, std::sync::atomic::Ordering::Relaxed);
+    TICKS.with(|t| {
+        for timer in t.borrow().iter() {
+            if v { timer.restart(); } else { timer.stop(); }
+        }
+    });
+}
+
+/// Jumlah timer berulang yang sedang hidup (untuk tes dan log).
+pub fn running_ticks() -> usize {
+    TICKS.with(|t| t.borrow().iter().filter(|x| x.running()).count())
+}
+
+/// Tab yang dipulihkan bila layar dibuat ulang.
+pub fn last_tab() -> i32 {
+    LAST_TAB.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 pub struct Shell {
     pub ui: AppWindow,
     pub model: Rc<RefCell<Model>>,
     st: Rc<RefCell<St>>,
-    _toast_timer: slint::Timer,
 }
 
 /// Keadaan layar yang tidak ada di bus teks: sub-tab Setting, grup terbuka, sesi FPS terbuka, dan model baris yang
@@ -344,7 +367,10 @@ fn start_launch(m: &Rc<RefCell<Model>>, ui: &slint::Weak<AppWindow>, st: &Rc<Ref
             log::info!("ritual: kirim game.launch {}", pkg);
             m2.borrow_mut().cmd(&["game.launch", &pkg]);
         }
-        if !splashed && e >= 1.3 { splashed = true; m2.borrow_mut().cmd(&["snd", "splash"]); }
+        if !splashed && e >= 1.3 {
+            splashed = true;
+            if VISIBLE.load(std::sync::atomic::Ordering::Relaxed) { m2.borrow_mut().cmd(&["snd", "splash"]); }
+        }
         if e - last_log >= 0.5 { last_log = e; log::info!("ritual e={:.2}", e); }
         ui.set_launch_e(e);
         true
@@ -430,6 +456,11 @@ impl Shell {
                     }
                     2 => m.cmd(&["act", "ram"]),
                     _ => {
+                        // Rekaman -> sub-tab Rekaman (2), Suhu -> Alat (3), sama seperti UI C++
+                        let sub = if i == 1 { 2 } else { 3 };
+                        LAST_TAB.store(2, std::sync::atomic::Ordering::Relaxed);
+                        LAST_SUB.store(sub, std::sync::atomic::Ordering::Relaxed);
+                        st.borrow_mut().sub = sub as usize;
                         if let Some(ui) = w.upgrade() { ui.set_tab(2); }
                     }
                 }
@@ -511,7 +542,7 @@ impl Shell {
             ui.on_ev_suggest(move |k| row_event(&m, &w, &st, k.as_str(), Ev::Suggest));
         }
         // toast hilang sendiri: 2,5 dtk (hijau) atau 4 dtk (merah), dihitung sejak pesan baru muncul
-        let toast_timer = slint::Timer::default();
+        let toast_timer = Rc::new(slint::Timer::default());
         {
             let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
             toast_timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(250), move || {
@@ -545,7 +576,8 @@ impl Shell {
         }
         ui.set_tab(LAST_TAB.load(std::sync::atomic::Ordering::Relaxed));
         sync(&model.borrow(), &ui, &st);
-        Ok(Shell { ui, model, st, _toast_timer: toast_timer })
+        TICKS.with(|t| t.borrow_mut().push(toast_timer));
+        Ok(Shell { ui, model, st })
     }
 
     /// Terima teks status dari Kotlin dan segarkan tampilan.
@@ -604,6 +636,13 @@ mod android {
     }
 
     #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_hsin_SlintBridge_setVisible(_env: JNIEnv, _c: JClass, v: jni::sys::jboolean) {
+        let v = v != 0;
+        // timer hanya boleh disentuh di thread UI
+        if let Err(e) = slint::invoke_from_event_loop(move || super::set_visible(v)) { log::warn!("setVisible: {}", e); }
+    }
+
+    #[unsafe(no_mangle)]
     fn android_main(app: slint::android::AndroidApp) {
         android_logger::init_once(android_logger::Config::default().with_max_level(log::LevelFilter::Info).with_tag("HSINUI"));
         std::panic::set_hook(Box::new(|info| log::error!("panic: {}", info)));
@@ -611,7 +650,8 @@ mod android {
         slint::android::init(app).expect("slint init gagal");
         let shell = Shell::new().expect("Shell::new gagal");
         log::info!("Shell siap, tab awal {}", LAST_TAB.load(std::sync::atomic::Ordering::Relaxed));
-        let timer = slint::Timer::default();
+        let timer = Rc::new(slint::Timer::default());
+        TICKS.with(|t| t.borrow_mut().push(timer.clone()));
         {
             let m = shell.model.clone();
             let st = shell.st.clone();
