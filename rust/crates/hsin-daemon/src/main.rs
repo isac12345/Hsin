@@ -216,3 +216,22 @@ fn main() {
     };
     std::process::exit(rc);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slot_dilepas_walau_thread_panik() {
+        let active = Arc::new(AtomicUsize::new(0));
+        let slot = Slot::take(&active);
+        assert_eq!(active.load(Ordering::SeqCst), 1);
+        let r = std::thread::spawn(move || {
+            let _slot = slot;
+            panic!("sengaja");
+        })
+        .join();
+        assert!(r.is_err());
+        assert_eq!(active.load(Ordering::SeqCst), 0);
+    }
+}

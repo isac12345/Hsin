@@ -25,6 +25,9 @@ rc=1"
 chk "argumen liar ditolak" "$("$H" call "$T/st" game launch 'com.a;id' 2>&1 | head -1)" "ERR bad_arg: permintaan ditolak"
 chk "instans kedua ditolak" "$("$H" serve "$T/st" "$T/common" 2>&1; echo rc=$?)" "hsind sudah jalan (pid $SP)
 rc=1"
+csw() { awk '/^voluntary_ctxt_switches/ {print $2}' "/proc/$SP/status"; }
+a=$(csw); sleep 2; b=$(csw)
+chk "diam 2 dtk: hampir tidak bangun (<5)" "$([ $((b - a)) -lt 5 ] && echo ya || echo "$((b - a))x")" "ya"
 touch "$T/st/hsind.live"
 chk "aktif: menjalankan hsinctl lewat ARGV" "$("$H" call "$T/st" profile battery)" "ctl:profile battery"
 chk "aktif: keluaran multi argumen" "$("$H" call "$T/st" refresh set off)" "ctl:refresh set off"
