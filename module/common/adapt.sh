@@ -841,16 +841,14 @@ ad_open() {   # $1=pkg
     AD_WARM_EFF=$AD_WARM_SECS
     if ad_charging; then AD_BKEY=beban_cas; else AD_BKEY=beban; fi
     AD_BEBAN=$(ad_cget "$1" "$AD_BKEY")
-    # catatan lama yang tetap patah parah (>=60%) dibuang seluruhnya: beban dan
-    # statistiknya. Kalau hanya beban yang dihapus, jank_pct tetap >=60 dan
-    # setiap sesi berikutnya membuang beban lagi (ingatan tidak pernah dipakai).
+    # catatan lama yang patah parah (>=60%): statistiknya meragukan dan dibuang,
+    # tetapi beban tersimpan dipertahankan supaya game berat tidak mulai dari beban 1 lagi.
     _jp=$(ad_cget "$1" jank_pct); case "$_jp" in ''|*[!0-9]*) _jp=0 ;; esac
     if [ "$_jp" -ge 60 ] 2>/dev/null; then
-        AD_BEBAN=""
         _f="$AD_DIR/$1.conf"
         if [ -f "$_f" ]; then
-            grep -v -E '^(n|sum_p1|p1_min|stall_max|jank_n|p1_avg|jank_pct|n_avg|sum_avg|fps_avg)=' "$_f" > "$_f.tmp.$$" 2>/dev/null \
-                && mv -f "$_f.tmp.$$" "$_f" 2>/dev/null
+            grep -v -E '^(n|sum_p1|p1_min|stall_max|jank_n|p1_avg|jank_pct|n_avg|sum_avg|fps_avg)=' "$_f" > "$_f.tmp.$$" 2>/dev/null
+            mv -f "$_f.tmp.$$" "$_f" 2>/dev/null
         fi
     fi
     case "$AD_BEBAN" in ''|*[!0-9]*) AD_BEBAN=$(ad_tier_beban) ;; esac
