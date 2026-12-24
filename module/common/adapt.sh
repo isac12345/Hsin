@@ -1289,6 +1289,12 @@ ad_tick() {   # $1=pkg foreground. Dipanggil tiap tick monitor.
 
     # --- nilai: tersendat atau lancar ---
     _jank=0; _calm=0; _why=""
+    _tgt=0
+    if [ "$AD_IS_GAME" = "1" ]; then
+        _tgt=$(ad_fps_cur "$_pkg")
+        case "$_tgt" in ''|*[!0-9]*) _tgt=0 ;; esac
+        if [ "$_tgt" -gt 0 ] && [ "${AD_RMAX:-0}" -gt 0 ] && [ "$_tgt" -gt "$AD_RMAX" ]; then _tgt=$AD_RMAX; fi
+    fi
     if [ -n "$_avg" ] && [ "$_avg" -ge "$AD_AVG_MIN" ]; then
         if [ "$_p1" -lt "$AD_TARGET_P1" ]; then _jank=1; _why="1%low=$_p1 rata=$_avg"; fi
         # Frame pacing: 1% low jauh di bawah rata-rata = ada drop besar walau
@@ -1297,6 +1303,10 @@ ad_tick() {   # $1=pkg foreground. Dipanggil tiap tick monitor.
             _jank=1; _why=${_why:-"p1=$_p1 rata=$_avg"}
         fi
         if [ "$_stall" -gt "$AD_STALL_JANK" ]; then _jank=1; _why=${_why:-"jeda=${_stall}ms"}; fi
+        # Target FPS game (batas yang dipasang, tidak melebihi refresh layar): rata-rata di bawah 90% = tersendat.
+        if [ "$_tgt" -gt 0 ] && [ $((_avg * 100)) -lt $((_tgt * 90)) ]; then
+            _jank=1; _why=${_why:-"rata=$_avg target=$_tgt"}
+        fi
     fi
     if [ "$_jank" -eq 0 ]; then
         if [ "$_pc" -ge "$AD_PSI_CPU" ]; then _jank=1; _why="tekanan cpu=$_pc"; fi
@@ -1307,6 +1317,7 @@ ad_tick() {   # $1=pkg foreground. Dipanggil tiap tick monitor.
         _calm=1
         if [ -n "$_avg" ] && [ "$_avg" -ge "$AD_AVG_MIN" ]; then
             if [ -n "$_p1" ] && [ "$_p1" -lt "$AD_TARGET_P1" ]; then _calm=0; fi
+            if [ "$_tgt" -gt 0 ] && [ $((_avg * 100)) -lt $((_tgt * 90)) ]; then _calm=0; fi
             if [ -n "$_p1" ] && [ $((_p1 * 100)) -lt $((_avg * AD_P1_RATIO)) ]; then _calm=0; fi
         fi
         [ "$_pc" -ge 30 ] && _calm=0
