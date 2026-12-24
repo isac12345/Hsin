@@ -16,7 +16,7 @@ mkdir -p "$T/state" "$T/mod/mali_kbase/parameters" "$T/psi" "$T/power/battery" "
 P="$T/mod/mali_kbase/parameters"
 printf '0\n' > "$P/gpu_boost_level2"; printf '8\n' > "$P/gpu_pollingtime"; printf '88\n' > "$P/gpu_upthreshold"
 printf '361\n' > "$T/power/battery/temp"; printf '80\n' > "$T/power/battery/capacity"
-printf '45000\n' > "$T/thermal/thermal_zone0/temp"
+printf '45000\n' > "$T/thermal/thermal_zone0/temp"; printf 'soc-thmzone\n' > "$T/thermal/thermal_zone0/type"
 printf 'pkg=x\n' > "$T/fpsd.out"
 
 export HSIN_CONF_DIR="$T/state" HSIN_LOG_FILE="$T/log" AD_DIR="$T/state/adapt"
@@ -178,7 +178,7 @@ chk "jumlah sampel bertambah" "$([ "$n2" -gt "$n1" ] 2>/dev/null && echo ya || e
 chk "jumlah sesi 2" "$(conf com.gabung sesi)" "2"
 chk "satu berkas per app" "$(ls "$AD_DIR" | grep -c '^com.gabung.conf$')" "1"
 
-echo "== catatan lama patah parah (jank >= 60%) dibuang seluruhnya"
+echo "== catatan lama patah parah (jank >= 60%): statistik dibuang, beban tetap"
 rm -f "$AD_DIR/com.buruk.conf"
 printf 'n=10\nsum_p1=150\njank_n=8\njank_pct=80\nbeban=1\n' > "$AD_DIR/com.buruk.conf"
 AD_OPEN=0; T_NOW=35000

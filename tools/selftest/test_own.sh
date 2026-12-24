@@ -21,7 +21,7 @@ done
 printf '200000000 300000000 400000000 500000000 600000000\n' > "$T/df/gpu/available_frequencies"
 printf '200000000\n' > "$T/df/gpu/min_freq"; printf '600000000\n' > "$T/df/gpu/max_freq"
 printf '361\n' > "$T/power/battery/temp"; printf '80\n' > "$T/power/battery/capacity"
-printf '45000\n' > "$T/thermal/thermal_zone0/temp"
+printf '45000\n' > "$T/thermal/thermal_zone0/temp"; printf 'soc-thmzone\n' > "$T/thermal/thermal_zone0/type"
 # uperf/fas-rs palsu: proses sleep sungguhan supaya SIGSTOP/SIGCONT bisa diperiksa
 sleep 300 >/dev/null 2>&1 & echo $! > "$T/sleep.pid"
 cat > "$T/bin/pidof" <<EOP
@@ -146,7 +146,7 @@ chk "tak terbaca: kenaikan kedua ditahan" "$(mn policy0)" "1300000"
 ad_own_off selesai
 printf '361\n' > "$T/power/battery/temp"; printf '45000\n' > "$T/thermal/thermal_zone0/temp"
 
-echo "== maksimal 3 perubahan naik per sesi"
+echo "== tanpa kuota naik per sesi (arahan A1)"
 T_NOW=3000; ad_own_on com.game.d; AD_BEBAN=1; AD_OWN_LAST=0; ad_own_apply
 for i in 1 2 3 4 5 6; do
     T_NOW=$((T_NOW + 50)); AD_BEBAN=2; ad_own_apply
@@ -155,7 +155,7 @@ for i in 1 2 3 4 5 6; do
 done
 chk "perubahan tercatat <= batas+turun" "$([ "$AD_OWN_N" -ge 3 ] && echo ok)" "ok"
 T_NOW=$((T_NOW + 50)); AD_BEBAN=3; ad_own_apply
-chk "batas tercapai: tidak naik lagi" "$(mn policy0)" "800000"
+chk "tetap bisa naik setelah banyak perubahan" "$(mn policy0)" "1600000"
 ad_own_off selesai
 
 echo "== kernel menolak: jatuh ke perilaku lama"
