@@ -185,6 +185,7 @@ AD_OPEN=0; T_NOW=35000
 tick com.buruk
 chk "jank_pct dihapus" "$(conf com.buruk jank_pct)" ""
 chk "n dihapus" "$(conf com.buruk n)" ""
+ad_end
 
 echo "== game: mulai beban 1, batas 3, kbase ditulis gameboost"
 T_FPS="6 60 900"; T_PSI=70; DEVICE_TIER=low
