@@ -36,8 +36,9 @@ AD_TEMP_CRIT="${AD_TEMP_CRIT:-50000}" # 50 C: langsung turunkan beban
 # Suhu otak HP (thermal zone) dipakai sebagai pengaman tambahan: sensor baterai
 # jarang naik di atas 42 C walau SoC sudah 69 C, jadi tanpa ini penahan panas
 # tidak pernah bekerja saat main lama.
-AD_SOC_MAX="${AD_SOC_MAX:-70000}"     # 70 C: berhenti menaikkan beban
-AD_SOC_CRIT="${AD_SOC_CRIT:-75000}"   # 75 C: langsung turunkan beban
+AD_SOC_USER_MAX="${AD_SOC_MAX:-}"; AD_SOC_USER_CRIT="${AD_SOC_CRIT:-}"
+AD_SOC_MAX="${AD_SOC_MAX:-70000}"     # berhenti menaikkan beban (diganti ad_soc_limits dari trip point)
+AD_SOC_CRIT="${AD_SOC_CRIT:-75000}"   # langsung turunkan beban
 AD_BATT_MIN="${AD_BATT_MIN:-15}"
 AD_RAISE_SECS="${AD_RAISE_SECS:-15}"
 AD_LOWER_SECS="${AD_LOWER_SECS:-60}"
@@ -564,6 +565,35 @@ ad_soc_temp_v() {
     if [ "$_mx" -eq 0 ]; then ad_temp_v; return 0; fi
     AD_R=$_mx
 }
+# Batas panas dari trip point perangkat: tahan di passive-5C, turunkan di passive
+# (tidak lebih dekat dari 5C ke critical). Tanpa trip yang wajar: 70/75C.
+ad_soc_limits() {
+    ad_zones_v
+    _lp=0; _lc=0
+    for _z in $AD_ZONES; do
+        for _tf in "$_z"/trip_point_*_type; do
+            [ -r "$_tf" ] || continue
+            _tt=""; read -r _tt 2>/dev/null < "$_tf"
+            _tv=""; read -r _tv 2>/dev/null < "${_tf%_type}_temp"
+            case "$_tv" in ''|*[!0-9]*) continue ;; esac
+            [ "$_tv" -ge 60000 ] && [ "$_tv" -le 110000 ] || continue
+            case "$_tt" in
+                passive) { [ "$_lp" -eq 0 ] || [ "$_tv" -lt "$_lp" ]; } && _lp=$_tv ;;
+                critical) { [ "$_lc" -eq 0 ] || [ "$_tv" -lt "$_lc" ]; } && _lc=$_tv ;;
+            esac
+        done
+    done
+    AD_SOC_MAX=70000; AD_SOC_CRIT=75000
+    if [ "$_lp" -gt 0 ]; then
+        AD_SOC_MAX=$((_lp - 5000)); AD_SOC_CRIT=$_lp
+        if [ "$_lc" -gt 0 ] && [ "$AD_SOC_CRIT" -gt $((_lc - 5000)) ]; then AD_SOC_CRIT=$((_lc - 5000)); fi
+        [ "$AD_SOC_MAX" -ge "$AD_SOC_CRIT" ] && AD_SOC_MAX=$((AD_SOC_CRIT - 3000))
+    fi
+    [ -n "$AD_SOC_USER_MAX" ] && AD_SOC_MAX=$AD_SOC_USER_MAX
+    [ -n "$AD_SOC_USER_CRIT" ] && AD_SOC_CRIT=$AD_SOC_USER_CRIT
+    return 0
+}
+
 ad_soc_temp_mc() { ad_soc_temp_v; echo -n "$AD_R"; }
 
 ad_batt_v() {
@@ -848,6 +878,7 @@ ad_open() {   # $1=pkg
     AD_LAST_RESET=$AD_LAST_TS
     AD_WN=0; AD_WJ=0; AD_PREV_JR=-1; AD_FPS_TRIED=0; AD_GOT_SAMPLE=0; AD_NOSAMP_WARN=0; AD_LAST_SAMP_TS=0; AD_LAST_SAVE_TS=$AD_LAST_TS
     ad_migrate_v2
+    ad_soc_limits
     AD_TRIED_LVL=""; AD_HELP_LVL=0; AD_BAD_LVL=0
     AD_SN=0; AD_SS=0; AD_SJ=0; AD_SMIN=""; AD_SSTALL=0; AD_SA=0; AD_SNA=0
     AD_SESS_N=0; AD_SESS_SA=0; AD_SESS_SJ=0; AD_LRUN=0; AD_LLIM=0; AD_LREAL=0; AD_LTAIL=0; AD_LOADSECS=0
