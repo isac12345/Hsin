@@ -110,6 +110,23 @@ fn layar_dan_perilaku() {
     advance(2500); slint::platform::update_timers_and_animations();
     assert!(!sh.ui.get_launch_on());
 
+    // 4b (C5). tile Rekaman dan Suhu membuka Setting di sub-tab tujuan, dan tab itu diingat
+    sh.ui.invoke_tile_clicked(1);
+    assert_eq!((sh.ui.get_tab(), sh.ui.get_sub(), hsin_ui::last_tab()), (2, 2, 2));
+    sh.ui.invoke_tab_clicked(0);
+    sh.ui.invoke_tile_clicked(3);
+    assert_eq!((sh.ui.get_tab(), sh.ui.get_sub(), hsin_ui::last_tab()), (2, 3, 2));
+    sh.ui.invoke_sub_picked(0);
+    sh.ui.invoke_tab_clicked(0);
+    let _ = quiet(&sh);
+
+    // 4c (C3). tidak terlihat: tidak ada timer berulang yang hidup
+    assert!(hsin_ui::running_ticks() > 0);
+    hsin_ui::set_visible(false);
+    assert_eq!(hsin_ui::running_ticks(), 0);
+    hsin_ui::set_visible(true);
+    assert!(hsin_ui::running_ticks() > 0);
+
     // 5. tab Game: daftar kartu
     sh.ui.invoke_tab_clicked(1);
     assert_eq!(sh.ui.get_header_title().as_str(), "Game");
