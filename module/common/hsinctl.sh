@@ -684,6 +684,7 @@ cmd_freeze() {
 cmd_restore() {
     HSIN_STATE_DIR="$STATE_DIR" sh "$COMMON/overdrive.sh" stop darurat >/dev/null 2>&1
     gh_recover >/dev/null 2>&1
+    HSIN_STATE_DIR="$STATE_DIR" sh "$COMMON/hsind_pulihkan.sh"
     # frekuensi yang masih dipegang Adapt, lalu thermal dan override global
     ( AD_STATE="$STATE_DIR"; HSIN_CONF_DIR="$STATE_DIR"; . "$COMMON/adapt.sh" && ad_own_recover ) >/dev/null 2>&1
     ( HSIN_STATE_DIR="$STATE_DIR"; . "$COMMON/tweaks.sh" && tw_reset ) >/dev/null 2>&1

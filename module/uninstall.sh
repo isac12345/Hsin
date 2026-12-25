@@ -50,6 +50,10 @@ for _d in fpsd:hsin-fpsd hsind:hsind; do
     case "$(tr '\000' ' ' < "/proc/$_p/cmdline" 2>/dev/null)" in *"${_d#*:}"*) kill "$_p" 2>/dev/null && echo "[UNINSTALL] ${_d#*:} killed pid=$_p" ;; esac
 done
 
+# hsind memulihkan sendiri saat SIGTERM; beri waktu, lalu pulihkan sisanya.
+[ -f "$WORK_DIR/.hsind_prev" ] && sleep 1
+[ -f "${0%/*}/common/hsind_pulihkan.sh" ] && HSIN_STATE_DIR="$WORK_DIR" sh "${0%/*}/common/hsind_pulihkan.sh"
+
 # Suhsin (termasuk mode bebas), frekuensi Adapt, thermal, dan override global: pulihkan SEBELUM catatan nilai asli dihapus.
 _hsin_mod_r="${0%/*}"
 [ -f "$_hsin_mod_r/common/overdrive.sh" ] && HSIN_STATE_DIR="$WORK_DIR" sh "$_hsin_mod_r/common/overdrive.sh" stop uninstall >/dev/null 2>&1

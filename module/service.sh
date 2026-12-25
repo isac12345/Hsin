@@ -441,8 +441,10 @@ if [ -f "$WORK_DIR/charge_limit" ] && [ -f "$MODDIR/common/charge.sh" ]; then
     read -r _cl < "$WORK_DIR/charge_limit" 2>/dev/null
     [ -n "$_cl" ] && sh "$MODDIR/common/charge.sh" set "$_cl" >> "$LOG_FILE" 2>&1
 fi
-# 12. hsind (daemon Rust, MODE BAYANGAN: hanya mencatat, tidak menjalankan apa pun). Mati kecuali berkas
-#     hsind.enable ada di WORK_DIR; mode aktif butuh berkas hsind.live. Belum dipakai aplikasi/monitor.
+# 12. hsind (daemon Rust: pengatur game). Mati kecuali berkas hsind.enable ada di WORK_DIR. Bawaannya
+#     BAYANGAN (hanya mencatat ke hsind.gov.log); menulis frekuensi hanya bila hsind.live ada.
+# Boot baru: kernel mulai dari nol, sisa penanda sesi hsind tidak berlaku lagi.
+rm -f "$WORK_DIR/.hsind_prev" "$WORK_DIR/.hsind_stopped" "$WORK_DIR/.hsind_hold" "$WORK_DIR/fpsd.fast" 2>/dev/null
 if [ -f "$WORK_DIR/hsind.enable" ]; then
     case "$(uname -m)" in aarch64|arm64) _hd_abi=arm64 ;; *) _hd_abi=arm32 ;; esac
     if [ -x "$MODDIR/bin/hsind-$_hd_abi" ]; then

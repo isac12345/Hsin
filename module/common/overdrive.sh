@@ -378,7 +378,7 @@ do_stop() {
     fi
     thaw_engines
     restore_prev
-    rm -f "$OVD_ACTIVE" "$OVD_PID"
+    rm -f "$OVD_ACTIVE" "$OVD_PID" "$STATE_DIR/.hsind_hold"
     if [ "$_was" = 1 ]; then
         _oap=$(sed -n '1p' "$STATE_DIR/active_profile" 2>/dev/null | tr -d '[:space:]')
         case "$_oap" in battery|balanced|performance) ovd_tw "$_oap" ;; adapt) ovd_tw balanced ;; esac
@@ -413,12 +413,20 @@ do_start() {
         ( HSIN_CONF_DIR="$STATE_DIR"; . "$OVD_DIR/adapt.sh" >/dev/null 2>&1; ad_own_off overdrive )
         ovd_log INFO "Hsin melepas frekuensi untuk Suhsin"
     fi
-    save_prev || { echo "ERROR: gagal menyimpan nilai asli"; return 1; }
+    # hsind diminta lepas dan nilai aslinya dikembalikan SEBELUM Suhsin menyimpan nilai asli.
+    if [ -f "$STATE_DIR/.hsind_prev" ] || [ -f "$STATE_DIR/.hsind_stopped" ]; then
+        : > "$STATE_DIR/.hsind_hold"
+        sleep 1
+        HSIN_STATE_DIR="$STATE_DIR" sh "$OVD_DIR/hsind_pulihkan.sh"
+    else
+        : > "$STATE_DIR/.hsind_hold"
+    fi
+    save_prev || { rm -f "$STATE_DIR/.hsind_hold"; echo "ERROR: gagal menyimpan nilai asli"; return 1; }
     # Tanda aktif dipasang sebelum menulis: engine/gameboost melewati node frekuensi
     # selama tanda ini ada, jadi apply profil di tengah verifikasi tidak membatalkannya.
     printf '%s\nfull\n' "$_pkg" > "$OVD_ACTIVE"
     if ! apply_floors "$OVD_CPU_FULL" "$OVD_GPU_FULL"; then
-        rm -f "$OVD_ACTIVE"
+        rm -f "$OVD_ACTIVE" "$STATE_DIR/.hsind_hold"
         restore_prev; echo "ERROR: node frekuensi tidak bisa ditulis"; return 1
     fi
     apply_extras

@@ -316,13 +316,10 @@ fn valid_pkg(s: String) -> Option<String> {
     hsin_core::fpsd::valid_pkg(&s)
 }
 
-/// fas-rs hidup = dia penulis frekuensi; hsind hanya mengamati. `engine=` di hsind.conf memaksa.
+/// `engine=fasrs` di hsind.conf: fas-rs yang menulis frekuensi, hsind hanya mengamati. Bawaan: governor
+/// hsind sendiri (proses fas-rs yang hidup belum membuktikan dia bekerja di kernel itu).
 fn fasrs_writes(conf: &str) -> bool {
-    match conf.lines().rev().find_map(|l| l.strip_prefix("engine=")).map(str::trim) {
-        Some("hsind") => false,
-        Some("fasrs") => true,
-        _ => !pidof("fas-rs").is_empty(),
-    }
+    conf.lines().rev().find_map(|l| l.strip_prefix("engine=")).map(str::trim) == Some("fasrs")
 }
 
 struct Watch(libc::c_int);

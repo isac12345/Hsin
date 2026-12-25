@@ -224,9 +224,20 @@ ad_own_thaw() {
     rm -f "$AD_OWN_STOP" "$AD_OWN_STOP.tmp"
 }
 
+# hsind mode aktif dan prosesnya hidup = dia satu-satunya penulis frekuensi.
+hsind_aktif() {
+    _hs="${HSIN_STATE_DIR:-/data/adb/hsin}"
+    [ -f "$_hs/hsind.live" ] && [ -r "$_hs/hsind.pid" ] || return 1
+    read -r _hp _hr < "$_hs/hsind.pid"
+    [ -n "$_hp" ] && [ -r "/proc/$_hp/cmdline" ] || return 1
+    case "$(tr '\000' ' ' < "/proc/$_hp/cmdline" 2>/dev/null)" in *hsind*) return 0 ;; esac
+    return 1
+}
+
 ad_own_on() {   # $1=pkg; return 0 = Hsin memegang frekuensi sesi ini
     [ "$AD_OWN" = "1" ] && return 0
     ad_own_enabled || return 1
+    hsind_aktif && return 1
     [ -f "$AD_STATE/.ovd_active" ] && return 1
     # sisa sesi lama (crash): pulihkan dulu supaya nilai asli yang tersimpan benar
     if [ -f "$AD_OWN_FILE" ] || [ -f "$AD_OWN_PREV" ] || [ -f "$AD_OWN_STOP" ]; then ad_own_off recover; fi

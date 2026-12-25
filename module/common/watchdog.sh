@@ -66,12 +66,28 @@ bubble_revive() {
     wd_log REVIVE "floating mati, service dihidupkan ulang"
 }
 
+hsind_urus() {
+    _hp=""; [ -r "$STATE_DIR/hsind.pid" ] && read -r _hp _hr < "$STATE_DIR/hsind.pid"
+    if [ -n "$_hp" ] && [ -r "/proc/$_hp/cmdline" ]; then
+        case "$(tr '\000' ' ' < "/proc/$_hp/cmdline" 2>/dev/null)" in *"hsind"*" serve "*) return 0 ;; esac
+    fi
+    HSIN_STATE_DIR="$STATE_DIR" sh "$WATCHDIR/hsind_pulihkan.sh"
+    wd_log "HSIND" "daemon mati, node dipulihkan"
+    [ -f "$STATE_DIR/hsind.enable" ] || return 0
+    case "$(uname -m)" in aarch64|arm64) _ha=arm64 ;; *) _ha=arm32 ;; esac
+    [ -x "$WATCHDIR/../bin/hsind-$_ha" ] || return 0
+    nohup "$WATCHDIR/../bin/hsind-$_ha" serve "$STATE_DIR" "$WATCHDIR" >> "$WD_LOG" 2>&1 &
+    wd_log "HSIND" "daemon dihidupkan lagi"
+}
+
 while [ "$WD_STOP" -eq 0 ]; do
     sleep "$BUBBLE_TICK" 2>/dev/null || sleep 5
     [ "$WD_STOP" -eq 0 ] || break
     bubble_revive
     # thermal dimatikan user: periksa suhu, nyalakan lagi bila melewati batas
     [ -f "$STATE_DIR/.tw_thermal_prev" ] && HSIN_STATE_DIR="$STATE_DIR" sh -c '. "$1/tweaks.sh"; tw_thermal_guard' _ "$WATCHDIR" >/dev/null 2>&1
+    # hsind mati tanpa memulihkan: pulihkan dulu, baru hidupkan lagi
+    if [ -f "$STATE_DIR/.hsind_prev" ] || [ -f "$STATE_DIR/.hsind_stopped" ]; then hsind_urus; fi
     wd_n=$((wd_n + 1))
     [ "$wd_n" -ge "$wd_per" ] || continue
     wd_n=0

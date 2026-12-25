@@ -104,6 +104,16 @@ _gb_cpuset_eq() {
     [ -n "$_nw" ] && [ "$_nw" = "$_ng" ]
 }
 
+# hsind mode aktif dan prosesnya hidup = dia satu-satunya penulis frekuensi.
+hsind_aktif() {
+    _hs="${HSIN_STATE_DIR:-/data/adb/hsin}"
+    [ -f "$_hs/hsind.live" ] && [ -r "$_hs/hsind.pid" ] || return 1
+    read -r _hp _hr < "$_hs/hsind.pid"
+    [ -n "$_hp" ] && [ -r "/proc/$_hp/cmdline" ] || return 1
+    case "$(tr '\000' ' ' < "/proc/$_hp/cmdline" 2>/dev/null)" in *hsind*) return 0 ;; esac
+    return 1
+}
+
 _gb_write() {
     local _node="$1" _val="$2" _cat="$3"
     [ -e "$_node" ] || { _gb_log "SKIPPED" "$_cat node=$_node (not found)"; return 0; }
@@ -113,6 +123,12 @@ _gb_write() {
             [ -f "${HSIN_STATE_DIR:-/data/adb/hsin}/.ovd_active" ] && {
                 _gb_log "SKIPPED" "$_cat node=$_node (Suhsin aktif)"; return 0
             } ;;
+    esac
+    # hsind aktif: hanya pemulihan nilai asli yang boleh lewat.
+    case "$_cat:$_node" in
+        *_RESTORE:*) ;;
+        *:*/cpufreq/*/scaling_min_freq|*:*/cpufreq/*/scaling_max_freq|*:*/devfreq/*/min_freq|*:*/devfreq/*/max_freq)
+            hsind_aktif && { _gb_log "SKIPPED" "$_cat node=$_node (hsind aktif)"; return 0; } ;;
     esac
     # Hsin memegang frekuensi selama game: satu penulis saja.
     case "$_node" in
