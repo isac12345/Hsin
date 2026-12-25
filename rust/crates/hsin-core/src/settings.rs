@@ -385,7 +385,28 @@ fn page_alat(m: &Model, v: &View) -> Vec<Row> {
         r.btn = format!("{}{}", m.l("Pilih app", "Pick apps"), if m.frozen.is_empty() { String::new() } else { format!(" ({})", m.frozen.len()) });
         vec![r]
     });
+    group(&mut out, v, "al_restore", m.l("Pemulihan dan boot", "Restore and boot"), m.l("Mengembalikan setelan dan perilaku saat HP menyala.", "Undo changes and behaviour when the phone starts."), true, || {
+        let sw = |key: &str, id: (&str, &str), d: (&str, &str)| {
+            let mut r = row(kind::SWITCH);
+            r.key = format!("s:{}", key);
+            r.title = m.l(id.0, id.1).into(); r.desc = m.l(d.0, d.1).into();
+            r.on = m.flag(&format!("sys.{}", key), true);
+            r
+        };
+        vec![
+            confirm_row(m, "restore", ("Kembalikan ke normal", "Restore to normal"), ("Melepas semua perubahan HSIN dan memulihkan nilai asli HP.", "Releases every HSIN change and restores the phone's original values."), ("Kembalikan", "Restore")),
+            confirm_row(m, "tweakreset", ("Reset semua tweak", "Reset all tweaks"), ("Menghapus pilihan tweak yang kamu atur sendiri.", "Clears the tweak choices you set yourself."), ("Reset", "Reset")),
+            sw("bootguard", ("Boot guard", "Boot guard"), ("Kalau HP gagal menyala berkali-kali, tweak HSIN tidak dipasang. Biarkan aktif.", "If the phone keeps failing to boot, HSIN tweaks are not applied. Keep it on.")),
+            sw("autostart", ("Jalan saat boot", "Start at boot"), ("Orb atau HUD muncul lagi setelah HP menyala.", "The orb or HUD comes back after the phone starts.")),
+        ]
+    });
     out
+}
+
+/// Tombol yang baru dikirim pada ketukan kedua.
+fn confirm_row(m: &Model, key: &str, id: (&str, &str), d: (&str, &str), btn: (&str, &str)) -> Row {
+    let b = if m.str("confirm") == key { ("Yakin? Ketuk lagi", "Sure? Tap again") } else { btn };
+    act_row(m, key, id, d, b)
 }
 
 const THEMES: [&str; 3] = ["system", "light", "dark"];
@@ -447,6 +468,8 @@ fn page_info(m: &Model, v: &View) -> Vec<Row> {
     });
     group(&mut out, v, "in_diag", m.l("Diagnosa", "Diagnostics"), m.l("Catatan teknis untuk mencari masalah.", "Technical notes for finding problems."), false, || {
         let mut rows = vec![
+            act_row(m, "bugreport", ("Laporan bug", "Bug report"), ("Mengumpulkan log dan info HP jadi satu arsip untuk dikirim.", "Packs logs and phone info into one archive to send."), ("Buat", "Make")),
+            act_row(m, "copylog", ("Salin log", "Copy log"), ("Menyalin 200 baris log terakhir.", "Copies the last 200 log lines."), ("Salin", "Copy")),
             act_row(m, "logexp", ("Ekspor log", "Export log"), ("Simpan catatan modul ke folder Download untuk dikirim saat melapor masalah.", "Save module notes to the Download folder to send with a bug report."), ("Ekspor", "Export")),
             act_row(m, "caps", ("Cek kemampuan HP", "Check phone abilities"), ("Memeriksa fitur apa saja yang didukung HP ini.", "Checks which features this phone supports."), ("Periksa", "Check")),
         ];
@@ -540,6 +563,9 @@ pub struct Out { pub open_picker_freeze: bool, pub goto_suhsin: bool, pub toggle
 pub fn event(m: &mut Model, key: &str, ev: Ev) -> Out {
     let mut out = Out::default();
     let (ns, id) = key.split_once(':').unwrap_or(("", key));
+    // konfirmasi hanya berlaku untuk ketukan berikutnya
+    let confirm = m.str("confirm").to_string();
+    if !confirm.is_empty() { m.set("confirm", ""); }
     match (ns, ev) {
         ("g", _) => out.toggle_group = Some(id.to_string()),
         ("f", Ev::Switch(on)) => feat_set(m, id, if on { "1" } else { "0" }),
@@ -556,8 +582,16 @@ pub fn event(m: &mut Model, key: &str, ev: Ev) -> Out {
         }
         ("a", Ev::Click(_)) => {
             if id == "freezepick" { m.cmd(&["apps.request"]); out.open_picker_freeze = true; }
-            else if matches!(id, "ram" | "trim" | "caps") { m.cmd(&["act", id]); }
+            else if matches!(id, "ram" | "trim" | "caps" | "bugreport" | "copylog") { m.cmd(&["act", id]); }
+            else if matches!(id, "restore" | "tweakreset") {
+                if confirm == id { m.cmd(&["act", id]); } else { m.set("confirm", id); }
+            }
             else if id == "logexp" { m.cmd(&["act", "logexport"]); }
+        }
+        ("s", Ev::Switch(on)) => {
+            let v = if on { "1" } else { "0" };
+            m.set(&format!("sys.{}", id), v);
+            m.cmd(&["sys", id, v]);
         }
         ("b", Ev::Click(which)) => { let tier = crate::uibus::atoi(id); bulk(m, tier, which == 2); }
         ("v", Ev::Click(1)) => m.cmd(&["vid.play", id]),

@@ -208,11 +208,12 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun resetTweaks() {
+    fun resetTweaks(onDone: () -> Unit = {}) {
         viewModelScope.launch {
             Hsin.tweakReset()
             tw = Hsin.tweakList(); twOver = Hsin.tweakOver()
             toast("Tweak kembali otomatis")
+            onDone()
         }
     }
 
@@ -798,13 +799,14 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun restoreAll() {
+    fun restoreAll(onDone: () -> Unit = {}) {
         viewModelScope.launch {
             busy = "Mengembalikan ke normal..."
             val r = Hsin.restoreAll()
             busy = null
             toast(r.ifEmpty { "Selesai" })
             refreshButton()
+            onDone()
         }
     }
 
@@ -857,12 +859,13 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun makeBugreport() {
+    fun makeBugreport(onDone: () -> Unit = {}) {
         viewModelScope.launch {
             busy = "Membuat arsip laporan..."
             val path = Hsin.bugreport()
             busy = null
             toast(if (path != null) "Disimpan: $path" else "Gagal membuat laporan")
+            onDone()
         }
     }
 
@@ -1225,11 +1228,15 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun copyLog() {
-        val text = logs.takeLast(200).joinToString("\n") { it.raw }
-        val cm = app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("hsin.log", text))
-        toast("Log disalin")
+    fun copyLog(onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            loadFullLog() // daftar di memori bisa masih kosong
+            val text = logs.takeLast(200).joinToString("\n") { it.raw }
+            val cm = app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("hsin.log", text))
+            toast("Log disalin")
+            onDone()
+        }
     }
 
     // ---------- gambar ----------

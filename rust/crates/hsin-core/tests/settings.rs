@@ -149,3 +149,54 @@ fn hist_list_is_short_until_show_all() {
     open.insert("rk_all".to_string(), true);
     assert_eq!(count(&open), (9, true));
 }
+
+#[test]
+fn tombol_pemulihan_butuh_dua_ketukan() {
+    let mut m = base();
+    let (o, h) = (HashMap::new(), HashSet::new());
+    let btn = |m: &Model, k: &str| settings::rows(m, &view(3, &o, &h)).into_iter().find(|x| x.key == k).map(|x| x.btn);
+    let awal = btn(&m, "a:restore").expect("tombol kembalikan ke normal hilang");
+    assert!(btn(&m, "a:tweakreset").is_some(), "tombol reset tweak hilang");
+
+    // ketukan pertama hanya meminta yakin
+    settings::event(&mut m, "a:restore", Ev::Click(1));
+    assert!(m.take_cmds().is_empty());
+    assert_ne!(btn(&m, "a:restore").unwrap(), awal);
+    settings::event(&mut m, "a:restore", Ev::Click(1));
+    assert_eq!(m.take_cmds(), vec!["act\trestore"]);
+    assert_eq!(btn(&m, "a:restore").unwrap(), awal);
+
+    // menekan yang lain membatalkan konfirmasi
+    settings::event(&mut m, "a:tweakreset", Ev::Click(1));
+    settings::event(&mut m, "a:ram", Ev::Click(1));
+    settings::event(&mut m, "a:tweakreset", Ev::Click(1));
+    assert_eq!(m.take_cmds(), vec!["act\tram"]);
+    settings::event(&mut m, "a:tweakreset", Ev::Click(1));
+    assert_eq!(m.take_cmds(), vec!["act\ttweakreset"]);
+}
+
+#[test]
+fn saklar_boot_guard_dan_jalan_saat_boot() {
+    let mut m = base();
+    let (o, h) = (HashMap::new(), HashSet::new());
+    let on = |m: &Model, k: &str| settings::rows(m, &view(3, &o, &h)).into_iter().find(|x| x.key == k && x.kind == kind::SWITCH).map(|x| x.on);
+    assert_eq!(on(&m, "s:bootguard"), Some(true));
+    assert_eq!(on(&m, "s:autostart"), Some(true));
+    settings::event(&mut m, "s:bootguard", Ev::Switch(false));
+    settings::event(&mut m, "s:autostart", Ev::Switch(false));
+    assert_eq!(m.take_cmds(), vec!["sys\tbootguard\t0", "sys\tautostart\t0"]);
+    assert_eq!(on(&m, "s:bootguard"), Some(false));
+    assert_eq!(on(&m, "s:autostart"), Some(false));
+}
+
+#[test]
+fn laporan_bug_dan_salin_log_ada_di_diagnosa() {
+    let mut m = base();
+    let mut o = HashMap::new(); o.insert("in_diag".to_string(), true);
+    let h = HashSet::new();
+    let r = settings::rows(&m, &view(5, &o, &h));
+    for k in ["a:bugreport", "a:copylog"] { assert!(r.iter().any(|x| x.key == k), "{k} hilang"); }
+    settings::event(&mut m, "a:bugreport", Ev::Click(1));
+    settings::event(&mut m, "a:copylog", Ev::Click(1));
+    assert_eq!(m.take_cmds(), vec!["act\tbugreport", "act\tcopylog"]);
+}

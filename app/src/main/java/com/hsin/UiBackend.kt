@@ -27,6 +27,7 @@ class UiBackend(appCtx: Context, private val scope: CoroutineScope, private val 
     private var capsText = ""
     private var dexProgress = ""
     private val busy = HashSet<String>()
+    private var healthLoaded = false
     private var fpMap: Map<String, String> = emptyMap()
     private var shownMsg: String? = null
     private var shownBusy: String? = null
@@ -219,7 +220,9 @@ class UiBackend(appCtx: Context, private val scope: CoroutineScope, private val 
         if (vm.mglru.isNotEmpty()) sb.put("cap.mglru", if (vm.mglru["supported"] == "1") "1" else "0")
         sb.put("caps.text", capsText)
         sb.put("dex.progress", dexProgress)
-        for (k in listOf("ram", "trim", "logexp", "caps")) sb.put("busy.$k", if (k in busy) "1" else "0")
+        for (k in listOf("ram", "trim", "logexp", "caps", "restore", "tweakreset", "bugreport", "copylog")) sb.put("busy.$k", if (k in busy) "1" else "0")
+        if (healthLoaded) sb.put("sys.bootguard", if (vm.health.bootGuard) "1" else "0")
+        sb.put("sys.autostart", if (vm.autostart) "1" else "0")
         sb.block("games", gameLines())
         sb.block("apps", vm.apps.map { "${it.pkg}|${it.label.replace('|', ' ')}" })
         sb.block("frozen", vm.frozen.map { "$it|${vm.label(it).replace('|', ' ')}" })
@@ -244,6 +247,7 @@ class UiBackend(appCtx: Context, private val scope: CoroutineScope, private val 
             vm.mglru = Hsin.mglruStatus()
             vm.chargeInfo = Hsin.chargeStatus()
             vm.frozen = Hsin.freezeList()
+            Hsin.health()?.let { vm.health = it; healthLoaded = true }
         } catch (_: Throwable) { }
         reloadFx(false)
         reloadVids()
@@ -334,6 +338,13 @@ class UiBackend(appCtx: Context, private val scope: CoroutineScope, private val 
             "pref" -> pref(a.getOrElse(0) { "" }, a.getOrElse(1) { "" })
             "snd" -> SoundFx.play(vm.prefs, "i_" + a.getOrElse(0) { "tap" })
             "act" -> action(a.getOrElse(0) { "" })
+            "sys" -> {
+                val on = a.getOrElse(1) { "" } == "1"
+                when (a.getOrElse(0) { "" }) {
+                    "bootguard" -> vm.setBootGuard(on)
+                    "autostart" -> vm.updateAutostart(on)
+                }
+            }
             "hist.del" -> {
                 val list = vm.prefs.fpsSessions.sortedByDescending { it.epoch }.take(30)
                 val i = a.getOrElse(0) { "" }.toIntOrNull() ?: -1
@@ -460,6 +471,10 @@ class UiBackend(appCtx: Context, private val scope: CoroutineScope, private val 
             "ram" -> { busy.add("ram"); vm.cleanRam(); scope.launch { delay(4000); busy.remove("ram") } }
             "trim" -> { busy.add("trim"); vm.runTrim(); scope.launch { delay(6000); busy.remove("trim") } }
             "logexport" -> { busy.add("logexp"); vm.exportLog(); scope.launch { delay(3000); busy.remove("logexp") } }
+            "restore" -> { busy.add("restore"); vm.restoreAll { busy.remove("restore"); scope.launch { reloadSlow() } } }
+            "tweakreset" -> { busy.add("tweakreset"); vm.resetTweaks { busy.remove("tweakreset"); scope.launch { reloadSlow() } } }
+            "bugreport" -> { busy.add("bugreport"); vm.makeBugreport { busy.remove("bugreport") } }
+            "copylog" -> { busy.add("copylog"); vm.copyLog { busy.remove("copylog") } }
             "caps" -> scope.launch {
                 busy.add("caps")
                 val t = vm.tw.ifEmpty { Hsin.tweakList() }
