@@ -162,6 +162,35 @@ fn read_pkg(dir: &str) -> Option<String> {
     valid_pkg(&raw)
 }
 
+/// Nganggur: tidur sampai fpsd.pkg dibuat, diganti, atau ditulis lagi (inotify), bukan bangun tiap 2 dtk.
+/// Batas 60 dtk hanya cadangan; bila inotify tidak tersedia, kembali ke polling 2 dtk.
+fn wait_pkg(dir: &str) {
+    let fd = unsafe { libc::inotify_init1(libc::IN_CLOEXEC) };
+    let (Ok(d), Ok(f)) = (CString::new(dir), CString::new(format!("{}/fpsd.pkg", dir))) else { return };
+    let watched = fd >= 0 && unsafe { libc::inotify_add_watch(fd, d.as_ptr(), libc::IN_CREATE | libc::IN_MOVED_TO) } >= 0;
+    if watched {
+        let mask = libc::IN_MODIFY | libc::IN_CLOSE_WRITE | libc::IN_ATTRIB | libc::IN_DELETE_SELF | libc::IN_MOVE_SELF;
+        unsafe { libc::inotify_add_watch(fd, f.as_ptr(), mask) };
+    }
+    // ditulis di antara pembacaan terakhir dan pemasangan watch
+    if read_pkg(dir).is_none() {
+        // tidak ada yang perlu dirapikan: biarkan SIGTERM/SIGINT langsung mematikan (tanpa celah balapan)
+        unsafe {
+            libc::signal(libc::SIGTERM, libc::SIG_DFL);
+            libc::signal(libc::SIGINT, libc::SIG_DFL);
+        }
+        let mut p = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+        unsafe { libc::poll(&mut p, if watched { 1 } else { 0 }, if watched { 60_000 } else { 2_000 }) };
+        unsafe {
+            libc::signal(libc::SIGTERM, on_sig as *const () as usize);
+            libc::signal(libc::SIGINT, on_sig as *const () as usize);
+        }
+    }
+    if fd >= 0 {
+        unsafe { libc::close(fd) };
+    }
+}
+
 fn selftest() -> i32 {
     let mut b = Binder::new();
     if !b.connected() {
@@ -219,7 +248,7 @@ fn main() {
     while !STOP.load(Ordering::SeqCst) {
         let Some(pkg) = read_pkg(&dir) else {
             tr.clear_pkg();
-            unsafe { libc::sleep(2) };
+            wait_pkg(&dir);
             continue;
         };
         tr.set_pkg(&pkg);

@@ -59,7 +59,7 @@ jobs:
           dash rust/tools/gen_golden_status.sh
           dash rust/tools/gen_golden_adaptmath.sh
           git diff --exit-code -- rust/crates/hsin-core/tests/golden || { echo "GAGAL: golden tidak sama dengan keluaran hsinctl"; exit 1; }
-          cd rust && cargo test --locked && cd .. && sh rust/tools/diff_fpsd.sh && sh rust/tools/test_hsind.sh && sh rust/tools/test_hsind_gov.sh
+          cd rust && cargo test --locked && cd .. && sh rust/tools/diff_fpsd.sh && sh rust/tools/test_fpsd_idle.sh && sh rust/tools/test_hsind.sh && sh rust/tools/test_hsind_gov.sh
 
       - name: Siapkan keystore dari Secrets (opsional)
         env:
