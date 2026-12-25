@@ -1,0 +1,215 @@
+//! Pengatur hsind (arahan 02). Logika murni: tidak ada I/O, waktu diberikan pemanggil.
+//! Lantai dinyatakan dalam persen dari frekuensi tertinggi, Cap = batas maksimum dalam persen.
+
+const LEVEL_PCT: [u8; 4] = [0, 50, 70, 90];
+const TOP: u8 = 3;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Sample {
+    /// FPS jendela terakhir; None = frame tidak terbaca.
+    pub fps: Option<f32>,
+    pub worst_ms: u32,
+    pub gpu_busy: Option<u8>,
+    pub temp_mc: Option<i32>,
+    pub batt_dc: Option<i32>,
+    pub charging: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    Floor { cpu: u8, gpu: u8 },
+    Cap { pct: u8 },
+    Restore,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Config {
+    pub target_fps: f32,
+    pub window_ms: u64,
+    pub up_windows: u32,
+    pub spike_ms: u32,
+    pub spike_hold_ms: u64,
+    pub calm_ms: u64,
+    pub gpu_busy_hi: u8,
+    pub load_fps: f32,
+    pub load_after_ms: u64,
+    pub load_max_ms: u64,
+    /// Batas lunak SoC (trip passive - 5C). None = pakai suhu baterai.
+    pub soft_mc: Option<i32>,
+    pub crit_mc: Option<i32>,
+    pub batt_soft_dc: i32,
+    pub batt_hard_dc: i32,
+    pub batt_crit_dc: i32,
+    pub cool_mc: i32,
+    pub cap_every_ms: u64,
+    pub cap_step: u8,
+    pub cap_min: u8,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Config {
+            target_fps: 60.0, window_ms: 500, up_windows: 2, spike_ms: 100, spike_hold_ms: 1000,
+            calm_ms: 8000, gpu_busy_hi: 85, load_fps: 10.0, load_after_ms: 1000, load_max_ms: 60_000,
+            soft_mc: None, crit_mc: None, batt_soft_dc: 420, batt_hard_dc: 450, batt_crit_dc: 480,
+            cool_mc: 2000, cap_every_ms: 5000, cap_step: 5, cap_min: 70,
+        }
+    }
+}
+
+impl Config {
+    /// Berkas `kunci=nilai` (hsind.conf). Kunci tak dikenal atau nilai di luar rentang diabaikan.
+    /// Batas keselamatan hanya boleh diperketat.
+    pub fn apply(&mut self, text: &str) {
+        for line in text.lines() {
+            let Some((k, v)) = line.split_once('=') else { continue };
+            let Ok(n) = v.trim().parse::<i64>() else { continue };
+            let inr = |lo: i64, hi: i64| (lo..=hi).contains(&n);
+            match k.trim() {
+                "window_ms" if inr(200, 5000) => self.window_ms = n as u64,
+                "up_windows" if inr(1, 10) => self.up_windows = n as u32,
+                "spike_ms" if inr(50, 1000) => self.spike_ms = n as u32,
+                "spike_hold_ms" if inr(200, 5000) => self.spike_hold_ms = n as u64,
+                "calm_ms" if inr(1000, 60_000) => self.calm_ms = n as u64,
+                "gpu_busy_hi" if inr(50, 100) => self.gpu_busy_hi = n as u8,
+                "load_max_ms" if inr(5000, 180_000) => self.load_max_ms = n as u64,
+                "batt_soft_dc" if inr(350, 450) => self.batt_soft_dc = n as i32,
+                "batt_hard_dc" if inr(380, 470) => self.batt_hard_dc = n as i32,
+                "batt_crit_dc" if inr(400, 480) => self.batt_crit_dc = n as i32,
+                "cap_min" if inr(50, 100) => self.cap_min = n as u8,
+                _ => {}
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct State {
+    cpu: u8,
+    gpu: u8,
+    sent: (u8, u8),
+    cap: u8,
+    cap_at: Option<u64>,
+    bad: u32,
+    win_at: Option<u64>,
+    calm_since: Option<u64>,
+    spike_until: u64,
+    slow_since: Option<u64>,
+    critical: bool,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        State { cpu: 0, gpu: 0, sent: (0, 0), cap: 100, cap_at: None, bad: 0, win_at: None, calm_since: None, spike_until: 0, slow_since: None, critical: false }
+    }
+}
+
+pub fn decide(st: &mut State, s: &Sample, c: &Config, now: u64) -> Vec<Action> {
+    let mut out = Vec::new();
+
+    // kritis: serahkan ke sistem sampai 2C di bawah batas
+    let over = |margin_mc: i32| {
+        s.batt_dc.map_or(false, |b| b >= c.batt_crit_dc - margin_mc / 100)
+            || matches!((s.temp_mc, c.crit_mc), (Some(t), Some(k)) if t >= k - margin_mc)
+    };
+    if over(0) || (st.critical && over(c.cool_mc)) {
+        if !st.critical {
+            *st = State { critical: true, ..State::default() };
+            out.push(Action::Restore);
+        }
+        return out;
+    }
+    st.critical = false;
+
+    // tanpa sensor suhu sama sekali: tidak mendorong apa pun
+    if s.temp_mc.is_none() && s.batt_dc.is_none() {
+        return out;
+    }
+
+    // panas: turunkan batas maksimum bertahap, pulihkan setelah dingin 2C
+    let (hot, hard, cool) = match (c.soft_mc, s.temp_mc) {
+        (Some(soft), Some(t)) => (t >= soft, false, t <= soft - c.cool_mc),
+        _ => match s.batt_dc {
+            Some(b) => (b >= c.batt_soft_dc, b >= c.batt_hard_dc, b <= c.batt_soft_dc - c.cool_mc / 100),
+            None => (false, false, false),
+        },
+    };
+    let due = st.cap_at.map_or(true, |t| now.saturating_sub(t) >= c.cap_every_ms);
+    if due && hot && st.cap > c.cap_min {
+        let step = if hard { c.cap_step * 2 } else { c.cap_step };
+        st.cap = st.cap.saturating_sub(step).max(c.cap_min);
+        st.cap_at = Some(now);
+        out.push(Action::Cap { pct: st.cap });
+    } else if due && cool && st.cap < 100 {
+        st.cap = (st.cap + c.cap_step).min(100);
+        st.cap_at = Some(now);
+        out.push(Action::Cap { pct: st.cap });
+    }
+
+    let Some(fps) = s.fps else {
+        st.bad = 0;
+        st.calm_since = None;
+        st.win_at = None;
+        return out;
+    };
+
+    // loading: boost, tidak dihitung tersendat
+    let mut boost = false;
+    let slow = fps < c.load_fps;
+    if slow {
+        let since = *st.slow_since.get_or_insert(now);
+        let age = now - since;
+        boost = age >= c.load_after_ms && age < c.load_after_ms + c.load_max_ms;
+        st.bad = 0;
+        st.calm_since = None;
+        st.win_at = None;
+    } else {
+        st.slow_since = None;
+        if s.worst_ms > c.spike_ms {
+            st.spike_until = now + c.spike_hold_ms;
+        }
+        let jank = fps < c.target_fps * 0.9;
+        if jank {
+            st.calm_since = None;
+            let start = *st.win_at.get_or_insert(now);
+            if now - start >= c.window_ms {
+                st.win_at = Some(now);
+                st.bad += 1;
+                if st.bad >= c.up_windows {
+                    st.bad = 0;
+                    let (cpu, gpu) = match s.gpu_busy {
+                        Some(g) if g > c.gpu_busy_hi => (false, true),
+                        Some(_) => (true, false),
+                        None => (true, true),
+                    };
+                    if cpu {
+                        st.cpu = (st.cpu + 1).min(TOP);
+                    }
+                    if gpu {
+                        st.gpu = (st.gpu + 1).min(TOP);
+                    }
+                }
+            }
+        } else {
+            st.bad = 0;
+            st.win_at = None;
+            let since = *st.calm_since.get_or_insert(now);
+            if now - since >= c.calm_ms {
+                st.calm_since = Some(now);
+                st.cpu = st.cpu.saturating_sub(1);
+                st.gpu = st.gpu.saturating_sub(1);
+            }
+        }
+    }
+
+    let want = if boost || now < st.spike_until {
+        (LEVEL_PCT[TOP as usize], LEVEL_PCT[TOP as usize])
+    } else {
+        (LEVEL_PCT[st.cpu as usize], LEVEL_PCT[st.gpu as usize])
+    };
+    if want != st.sent {
+        st.sent = want;
+        out.push(Action::Floor { cpu: want.0, gpu: want.1 });
+    }
+    out
+}

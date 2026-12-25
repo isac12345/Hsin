@@ -7,6 +7,7 @@ pub mod adaptmath;
 pub mod diagnose;
 pub mod fpsd;
 pub mod gamesheet;
+pub mod governor;
 pub mod kv;
 pub mod log;
 pub mod models;
