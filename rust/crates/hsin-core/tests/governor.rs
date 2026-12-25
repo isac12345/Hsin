@@ -150,3 +150,22 @@ fn statistik_frame_jendela_500ms() {
     assert!(fps < 3.0 && worst == 884, "{fps} {worst}");
     assert!(frame_stats(&ms(&[5]), 500).is_none());
 }
+
+#[test]
+fn spike_berulang_tidak_bolak_balik() {
+    // laporan HP 25 Des: lonjakan tiap beberapa detik membuat lantai 0<->90 terus
+    let (mut st, c) = (State::default(), cfg());
+    let mut semua = Vec::new();
+    for i in 0..8u64 {
+        let t = i * 3000;
+        semua.extend(run(&mut st, Sample { worst_ms: 150, ..s(58.0) }, &c, t, t + 500));
+        semua.extend(run(&mut st, s(60.0), &c, t + 500, t + 3000));
+    }
+    let f = floors(&semua);
+    assert!(f.len() <= 3, "{:?}", f);
+    assert_eq!(f.last().map(|x| (x.1, x.2)), Some((90, 90)), "{:?}", f);
+    // setelah tenang: dilepas sekitar 8 dtk sesudah lonjakan terakhir
+    let f = floors(&run(&mut st, s(60.0), &c, 24_000, 40_000));
+    assert_eq!(f.len(), 1, "{:?}", f);
+    assert!(f[0].0 >= 28_000 && f[0].0 <= 30_000, "{:?}", f);
+}

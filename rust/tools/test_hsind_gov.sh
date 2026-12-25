@@ -23,6 +23,9 @@ stat1() { sed 's/.*) //' "/proc/$UP/stat" | cut -c1; }
 # penulis frame palsu: $T/fps berisi fps yang dipalsukan
 echo 40 > "$T/fps"
 ( while :; do
+    m=$(cat "$T/mode" 2>/dev/null)
+    [ "$m" = pause ] && { sleep 0.2; continue; }
+    [ "$m" = freeze ] && { [ -f "$S/fpsd.out" ] && cp "$S/fpsd.out" "$S/fpsd.tmp" && mv "$S/fpsd.tmp" "$S/fpsd.out"; sleep 0.2; continue; }
     f=$(cat "$T/fps" 2>/dev/null); now=$(awk '{printf "%d", $1*1000}' /proc/uptime)
     [ -f "$S/.gh_active" ] && [ "$f" -gt 0 ] 2>/dev/null && awk -v n="$now" -v f="$f" 'BEGIN{printf "pkg=com.x.game\nstatus=ok\nlat="; for(i=40;i>=0;i--) printf " %.0f", (n - i*1000/f)*1000000; printf "\n"}' > "$S/fpsd.tmp" && mv "$S/fpsd.tmp" "$S/fpsd.out"
     sleep 0.2
@@ -47,6 +50,13 @@ chk "drop: lantai CPU naik" "$([ "$(cat "$C/scaling_min_freq")" -gt 500000 ] && 
 chk "drop: lantai GPU naik" "$([ "$(cat "$G/min_freq")" -gt 200000000 ] && echo ya)" ya
 chk "nilai asli tersimpan" "$(grep -c "scaling_min_freq|500000" "$S/.hsind_prev")" 1
 chk "satu penulis: uperf dihentikan" "$(stat1)" T
+nol() { grep -c 'fps=Some(0.0)' "$S/hsind.gov.log"; }
+rm -f "$S/.gh_active"; sleep 1; echo 60 > "$T/fps"; echo com.x.game > "$S/.gh_active"; sleep 3
+a=$(nol); echo pause > "$T/mode"; sleep 1.75; rm "$T/mode"; sleep 0.5
+chk "daemon FPS telat menulis: bukan macet" "$(nol)" "$a"
+echo freeze > "$T/mode"; sleep 2.6; rm "$T/mode"; echo 40 > "$T/fps"
+chk "frame benar-benar macet: terbaca 0" "$([ "$(nol)" -gt "$a" ] && echo ya)" ya
+sleep 1.5
 echo 80000 > "$TH/temp"; sleep 2
 chk "panas: batas maksimum diturunkan" "$([ "$(cat "$C/scaling_max_freq")" -lt 1600000 ] && echo ya)" ya
 echo 50000 > "$TH/temp"
@@ -55,6 +65,7 @@ chk "Suhsin: hsind melepas semua" "$(cat "$C/scaling_min_freq"),$(cat "$C/scalin
 rm -f "$S/.ovd_active"; sleep 3
 rm -f "$S/.gh_active"; sleep 1.5
 chk "keluar game: semua dipulihkan" "$(cat "$C/scaling_min_freq"),$(cat "$C/scaling_max_freq"),$(cat "$G/min_freq"),$(stat1)" 500000,1600000,200000000,S
+chk "penutupan sesi dicatat" "$(grep -q 'com.x.game selesai' "$S/hsind.gov.log" && echo ya)" ya
 chk "penanda dibersihkan" "$(ls "$S" | grep -c 'hsind_prev\|hsind_stopped\|fpsd.fast')" 0
 echo com.x.game > "$S/.gh_active"; sleep 3; kill -TERM $SP; wait $SP 2>/dev/null
 chk "daemon dihentikan: semua dipulihkan" "$(cat "$C/scaling_min_freq"),$(cat "$G/min_freq"),$(stat1)" 500000,200000000,S

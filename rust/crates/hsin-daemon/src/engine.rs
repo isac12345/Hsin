@@ -274,9 +274,10 @@ impl Sensors {
 }
 
 /// Timestamp frame untuk `pkg` dari fpsd.out; None bila basi/idle/paket lain.
-fn frames(state: &Path, pkg: &str) -> Option<Vec<i64>> {
+fn frames(state: &Path, pkg: &str) -> Option<(Vec<i64>, SystemTime)> {
     let p = state.join("fpsd.out");
-    if fs::metadata(&p).ok()?.modified().ok()?.elapsed().map_or(false, |e| e > Duration::from_secs(2)) {
+    let written = fs::metadata(&p).ok()?.modified().ok()?;
+    if written.elapsed().map_or(false, |e| e > Duration::from_secs(2)) {
         return None;
     }
     let text = fs::read_to_string(p).ok()?;
@@ -293,7 +294,7 @@ fn frames(state: &Path, pkg: &str) -> Option<Vec<i64>> {
             ts = Some(v.split_whitespace().filter_map(|x| x.parse().ok()).collect());
         }
     }
-    ts.filter(|_| ok)
+    ts.filter(|_| ok).map(|t| (t, written))
 }
 
 /// Target FPS: batas yang dipasang untuk game ini, lalu hasil ukur, dibatasi refresh layar.
@@ -352,6 +353,8 @@ struct Session {
     started: Instant,
     last_frame: Instant,
     last_ts: i64,
+    /// waktu fpsd.out yang pertama kali memuat frame terakhir
+    last_written: SystemTime,
     second: Instant,
 }
 
@@ -369,6 +372,9 @@ pub fn run(state: &Path, common: &Path, stop: &AtomicBool, wake: libc::c_int) {
         let ovd = [".ovd_active", ".ovd_prev", ".hsind_hold"].iter().any(|f| state.join(f).exists());
         let pkg = rd(state.join(".gh_active")).and_then(valid_pkg).filter(|_| !ovd);
         if ses.as_ref().map(|s| &s.pkg) != pkg.as_ref() {
+            if let Some(s) = ses.as_ref() {
+                log(state, &format!("{} selesai: semua dilepas{}", s.pkg, if ovd { " (Suhsin mengambil alih)" } else { "" }));
+            }
             w.restore();
             ses = None;
             let _ = fs::remove_file(&fast);
@@ -397,7 +403,7 @@ pub fn run(state: &Path, common: &Path, stop: &AtomicBool, wake: libc::c_int) {
                 .stderr(Stdio::null())
                 .status();
             log(state, &format!("game {} target={} soft={:?} crit={:?} mesin={}", pkg, cfg.target_fps, soft, crit, if observe { "fas-rs (hsind mengamati)" } else { "hsind" }));
-            ses = Some(Session { pkg: pkg.clone(), cfg, conf, st: State::default(), want: (0, 0, 100), observe, started: now, last_frame: now, last_ts: 0, second: now - Duration::from_secs(1) });
+            ses = Some(Session { pkg: pkg.clone(), cfg, conf, st: State::default(), want: (0, 0, 100), observe, started: now, last_frame: now, last_ts: 0, last_written: SystemTime::UNIX_EPOCH, second: now - Duration::from_secs(1) });
         }
         let (Some(s), Some(sn)) = (ses.as_mut(), sensors.as_ref()) else { continue };
         let live = state.join("hsind.live").exists() && !s.observe;
@@ -421,13 +427,20 @@ pub fn run(state: &Path, common: &Path, stop: &AtomicBool, wake: libc::c_int) {
             s.cfg.target_fps = target_fps(state, &s.pkg);
         }
         let ts = frames(state, &s.pkg);
-        if let Some(t) = ts.as_ref().and_then(|t| t.last().copied()) {
-            if t != s.last_ts {
-                s.last_ts = t;
-                s.last_frame = now;
+        // macet = fpsd menulis LAGI (>500 ms kemudian) dan tetap tidak ada frame baru.
+        // Berkas yang sekadar telat ditulis (dump lambat saat game berat) bukan macet.
+        let mut stalled_ms = 0;
+        if let Some((t, written)) = ts.as_ref() {
+            if let Some(last) = t.last().copied() {
+                if last != s.last_ts {
+                    s.last_ts = last;
+                    s.last_written = *written;
+                    s.last_frame = now;
+                }
+                stalled_ms = written.duration_since(s.last_written).map_or(0, |d| d.as_millis() as u32);
             }
         }
-        // frame tidak bertambah > 500 ms = macet; > 5 dtk (layar mati/diam) = lepas semuanya
+        // frame tidak bertambah > 5 dtk (layar mati/diam) = lepas semuanya
         let quiet = now.duration_since(s.last_frame);
         if quiet >= NO_FRAME_RELEASE && now.duration_since(s.started) >= NO_FRAME_RELEASE {
             if w.holding() {
@@ -439,9 +452,9 @@ pub fn run(state: &Path, common: &Path, stop: &AtomicBool, wake: libc::c_int) {
             std::thread::sleep(Duration::from_secs(1));
             continue;
         }
-        let stat = ts.as_deref().and_then(|t| frame_stats(t, s.cfg.window_ms));
+        let stat = ts.as_ref().and_then(|(t, _)| frame_stats(t, s.cfg.window_ms));
         let (fps, worst) = match stat {
-            Some(_) if quiet > Duration::from_millis(500) => (Some(0.0), quiet.as_millis() as u32),
+            Some(_) if stalled_ms > 500 => (Some(0.0), stalled_ms),
             Some((f, g)) => (Some(f), g),
             None => (None, 0),
         };

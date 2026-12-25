@@ -94,13 +94,15 @@ pub struct State {
     win_at: Option<u64>,
     calm_since: Option<u64>,
     spike_until: u64,
+    in_spike: bool,
+    spiked_at: Option<u64>,
     slow_since: Option<u64>,
     critical: bool,
 }
 
 impl Default for State {
     fn default() -> Self {
-        State { cpu: 0, gpu: 0, sent: (0, 0), cap: 100, cap_at: None, bad: 0, win_at: None, calm_since: None, spike_until: 0, slow_since: None, critical: false }
+        State { cpu: 0, gpu: 0, sent: (0, 0), cap: 100, cap_at: None, bad: 0, win_at: None, calm_since: None, spike_until: 0, in_spike: false, spiked_at: None, slow_since: None, critical: false }
     }
 }
 
@@ -165,9 +167,15 @@ pub fn decide(st: &mut State, s: &Sample, c: &Config, now: u64) -> Vec<Action> {
         st.win_at = None;
     } else {
         st.slow_since = None;
-        if s.worst_ms > c.spike_ms {
-            st.spike_until = now + c.spike_hold_ms;
+        let spike = s.worst_ms > c.spike_ms;
+        if spike {
+            // lonjakan baru yang datang lagi sebelum tenang: tahan selama calm_ms, jangan bolak-balik
+            let repeat = !st.in_spike && st.spiked_at.map_or(false, |t| now - t < c.calm_ms);
+            let hold = if repeat { c.calm_ms } else { c.spike_hold_ms };
+            st.spike_until = st.spike_until.max(now + hold);
+            st.spiked_at = Some(now);
         }
+        st.in_spike = spike;
         let jank = fps < c.target_fps * 0.9;
         if jank {
             st.calm_since = None;
