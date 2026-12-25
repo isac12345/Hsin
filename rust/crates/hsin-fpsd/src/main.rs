@@ -223,6 +223,9 @@ fn main() {
             continue;
         };
         tr.set_pkg(&pkg);
+        // hsind meminta putaran cepat (jendela 500 ms) selama game
+        let fast = std::path::Path::new(&dir).join("fpsd.fast").exists();
+        tr.stale_max = if fast { 12 } else { 3 };
         if !binder.connected() {
             write_file(&dir, "fpsd.status", "binder-fail\n");
             unsafe { libc::sleep(5) };
@@ -235,6 +238,6 @@ fn main() {
         if let Some(s) = r.status {
             write_file(&dir, "fpsd.status", &format!("{}\n", s));
         }
-        unsafe { libc::usleep(1_000_000) };
+        unsafe { libc::usleep(if fast { 250_000 } else { 1_000_000 }) };
     }
 }

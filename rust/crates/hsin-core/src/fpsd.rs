@@ -348,6 +348,8 @@ pub struct Tracker {
     pub layer: String,
     pub stale: u32,
     pub fail_run: u32,
+    /// putaran tanpa frame baru sebelum layer dianggap beku (≈3 dtk; dinaikkan saat mode cepat)
+    pub stale_max: u32,
     pub prevlast: i64,
     pub next_pick: i64,
     pub repick_at: i64,
@@ -362,6 +364,7 @@ impl Tracker {
             layer: String::new(),
             stale: 0,
             fail_run: 0,
+            stale_max: 3,
             prevlast: 0,
             next_pick: 0,
             repick_at: 0,
@@ -454,7 +457,7 @@ impl Tracker {
                 self.layer.clear();
             } else if last == self.prevlast {
                 self.stale += 1;
-                if self.stale >= 3 {
+                if self.stale >= self.stale_max {
                     self.layer.clear();
                     self.stale = 0;
                     self.next_pick = 0;

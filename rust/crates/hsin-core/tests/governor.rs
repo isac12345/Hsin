@@ -134,3 +134,19 @@ fn target_60_fps_32_dianggap_jank() {
     let mut st = State::default();
     assert!(floors(&run(&mut st, s(30.0), &c, 0, 5000)).is_empty());
 }
+
+#[test]
+fn statistik_frame_jendela_500ms() {
+    use hsin_core::governor::frame_stats;
+    let ms = |v: &[i64]| v.iter().map(|x| x * 1_000_000).collect::<Vec<_>>();
+    // 60 fps lama lalu 20 fps: hanya jendela terakhir yang dihitung
+    let mut t: Vec<i64> = (0..60).map(|i| i * 50 / 3).collect();
+    t.extend((1..=12).map(|i| 983 + i * 50));
+    let (fps, worst) = frame_stats(&ms(&t), 500).unwrap();
+    assert!((fps - 20.0).abs() < 0.5, "{fps}");
+    assert_eq!(worst, 50);
+    // satu frame macet lebih panjang dari jendela tetap terlihat
+    let (fps, worst) = frame_stats(&ms(&[0, 16, 900]), 500).unwrap();
+    assert!(fps < 3.0 && worst == 884, "{fps} {worst}");
+    assert!(frame_stats(&ms(&[5]), 500).is_none());
+}

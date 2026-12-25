@@ -213,3 +213,18 @@ pub fn decide(st: &mut State, s: &Sample, c: &Config, now: u64) -> Vec<Action> {
     }
     out
 }
+
+/// (fps, jeda terpanjang ms) pada jendela terakhir dari timestamp frame (ns, naik).
+/// Jendela diperluas satu frame ke belakang supaya macet panjang tetap terhitung.
+pub fn frame_stats(ts: &[i64], window_ms: u64) -> Option<(f32, u32)> {
+    let last = *ts.last()?;
+    let from = last - window_ms as i64 * 1_000_000;
+    let first = ts.iter().position(|t| *t > from)?.saturating_sub(1);
+    let w = &ts[first..];
+    let span = last - *w.first()?;
+    if w.len() < 2 || span <= 0 {
+        return None;
+    }
+    let worst = w.windows(2).map(|p| p[1] - p[0]).max().unwrap_or(0);
+    Some((((w.len() - 1) as f64 * 1e9 / span as f64) as f32, (worst / 1_000_000) as u32))
+}

@@ -6,6 +6,8 @@
 //! Mode: BAYANGAN (bawaan) tidak menjalankan apa pun, hanya mencatat ke <statedir>/hsind.shadow.log.
 //! Mode AKTIF hanya bila berkas <statedir>/hsind.live ada. Berkas lain: hsind.sock, hsind.pid ("pid waktu-mulai").
 
+mod engine;
+
 use hsin_core::proto::{decode_reply, handle, packages_list_uid, Exec, MAX_LINE};
 use hsin_core::procid;
 use std::fs;
@@ -15,7 +17,7 @@ use std::os::unix::io::AsRawFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -25,8 +27,11 @@ const MAX_OUT: usize = 64 * 1024;
 const APP_PKG: &str = "com.hsin";
 
 static STOP: AtomicBool = AtomicBool::new(false);
+static WAKE_W: AtomicI32 = AtomicI32::new(-1);
 extern "C" fn on_sig(_: libc::c_int) {
     STOP.store(true, Ordering::SeqCst);
+    // bangunkan pengatur yang sedang tidur (write aman dipanggil dari penangan sinyal)
+    unsafe { libc::write(WAKE_W.load(Ordering::SeqCst), [1u8].as_ptr() as *const libc::c_void, 1) };
 }
 
 struct Runner {
@@ -137,7 +142,10 @@ fn wait_readable(fd: libc::c_int) {
 }
 
 fn serve(state: &str, common: &str) -> i32 {
+    let mut wake = [-1 as libc::c_int; 2];
     unsafe {
+        libc::pipe2(wake.as_mut_ptr(), libc::O_CLOEXEC | libc::O_NONBLOCK);
+        WAKE_W.store(wake[1], Ordering::SeqCst);
         libc::signal(libc::SIGTERM, on_sig as *const () as usize);
         libc::signal(libc::SIGINT, on_sig as *const () as usize);
         libc::signal(libc::SIGHUP, libc::SIG_IGN);
@@ -168,6 +176,11 @@ fn serve(state: &str, common: &str) -> i32 {
         }
     }
     l.set_nonblocking(true).ok();
+    let gov = {
+        let (st, cm) = (PathBuf::from(state), PathBuf::from(common));
+        let rfd = wake[0];
+        std::thread::spawn(move || engine::run(&st, &cm, &STOP, rfd))
+    };
     let active = Arc::new(AtomicUsize::new(0));
     let _guard = Arc::new(Mutex::new(()));
     while !STOP.load(Ordering::SeqCst) {
@@ -189,6 +202,7 @@ fn serve(state: &str, common: &str) -> i32 {
             Err(_) => std::thread::sleep(Duration::from_millis(200)),
         }
     }
+    let _ = gov.join(); // pengatur memulihkan semua node sebelum selesai
     let _ = fs::remove_file(&sock);
     0
 }
