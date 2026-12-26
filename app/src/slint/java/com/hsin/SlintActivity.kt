@@ -92,16 +92,33 @@ class SlintActivity : NativeActivity() {
 
         backend.start()
         handleLaunchIntent(intent)
-        if (!vm.prefs.permAsked) {
-            vm.prefs.permAsked = true
-            vm.dialog = Dlg.Confirm(
-                title = tx("Izin aplikasi", "App permissions"),
-                text = tx(
-                    "HSIN butuh izin notifikasi (profil aktif) dan tampil di atas app lain (bubble). Keduanya boleh dilewati, fitur lain tetap jalan.",
-                    "HSIN needs notification access (active profile) and display over other apps (floating panel). Both can be skipped, other features keep working.",
-                ),
-                okLabel = tx("Berikan", "Allow"),
-            ) { requestPerms() }
+        // Layar izin: pertama kali, atau selama izin tampil di atas app lain belum ada.
+        UiState.permGate = !vm.prefs.permAsked || !Settings.canDrawOverlays(this)
+        if (UiState.permGate) checkRoot()
+    }
+
+    private fun checkRoot() {
+        scope?.launch { UiState.permRoot = Root.hasRoot() }
+    }
+
+    private fun askPermission(key: String) {
+        when (key) {
+            "root" -> checkRoot()
+            "overlay" -> openOverlaySettingsIfNeeded()
+            "notif" -> if (Build.VERSION.SDK_INT >= 33) askRuntime(Manifest.permission.POST_NOTIFICATIONS)
+            "mic" -> askRuntime(Manifest.permission.RECORD_AUDIO)
+            "done" -> { vm.prefs.permAsked = true; UiState.permGate = false }
+        }
+    }
+
+    /** Dialog Android; kalau sudah pernah ditolak permanen (tidak muncul lagi), buka halaman info app. */
+    private fun askRuntime(perm: String) {
+        val asked = "asked_$perm"
+        if (vm.prefs.sp.getBoolean(asked, false) && !shouldShowRequestPermissionRationale(perm)) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        } else {
+            vm.prefs.sp.edit().putBoolean(asked, true).apply()
+            requestPermissions(arrayOf(perm), 7)
         }
     }
 
@@ -129,21 +146,6 @@ class SlintActivity : NativeActivity() {
         }
     }
 
-    private fun requestPerms() {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
-        } else {
-            openOverlaySettingsIfNeeded()
-        }
-    }
-
-    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
-        super.onRequestPermissionsResult(code, perms, res)
-        if (code == 7) openOverlaySettingsIfNeeded()
-    }
-
     private fun openOverlaySettingsIfNeeded() {
         if (!Settings.canDrawOverlays(this)) {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
@@ -156,7 +158,8 @@ class SlintActivity : NativeActivity() {
         Log.i(TAG, "perintah dari layar: " + s.replace('\t', ' ').replace("\n", " | "))
         val lines = s.split('\n')
         if (lines.any { it == "back" }) moveTaskToBack(true)
-        val rest = lines.filter { it != "back" }.joinToString("\n")
+        for (l in lines) if (l.startsWith("perm\t")) askPermission(l.substringAfter('\t'))
+        val rest = lines.filter { it != "back" && !it.startsWith("perm\t") }.joinToString("\n")
         if (rest.isNotEmpty()) backend.onCommands(rest)
     }
 

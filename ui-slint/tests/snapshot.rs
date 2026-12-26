@@ -327,4 +327,26 @@ fn layar_dan_perilaku() {
     let sh2 = Shell::new().unwrap();
     assert_eq!(sh2.ui.get_tab(), 1);
     sh2.ui.invoke_tab_clicked(0);
+
+    // 10. layar izin: muncul bila diminta, tombol mengirim perintah, "Masuk" baru aktif setelah yang wajib diberi
+    sh2.push("set lang ID\nset perm.show 1\nset perm.root 0\nset perm.overlay 0\nset perm.notif 0\nset perm.mic 0\n");
+    for _ in 0..80 { advance(16); slint::platform::update_timers_and_animations(); }
+    let b = shot(&win, w, h, "izin_awal");
+    assert!(sh2.ui.get_perm_on() && !sh2.ui.get_perm_ready() && nonblank(&b) > 5000);
+    quiet(&sh2);
+    sh2.ui.invoke_perm_grant(1);
+    assert_eq!(quiet(&sh2), vec!["perm\toverlay".to_string()]);
+    sh2.push("set perm.root 1\nset perm.overlay 1\n");
+    for _ in 0..40 { advance(16); slint::platform::update_timers_and_animations(); }
+    assert!(sh2.ui.get_perm_ready());
+    shot(&win, w, h, "izin_dua_diberi");
+    sh2.ui.invoke_perm_close();
+    assert_eq!(quiet(&sh2), vec!["perm\tdone".to_string()]);
+    assert!(!sh2.ui.get_perm_on());
+    // 11. intro: digambar di tengah jalan, bisa dilewati
+    sh2.ui.set_intro_on(true);
+    sh2.ui.set_intro_e(1.6);
+    shot_now(&win, w, h, "intro_tengah");
+    sh2.ui.invoke_intro_skip();
+    assert!(!sh2.ui.get_intro_on());
 }

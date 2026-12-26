@@ -497,7 +497,7 @@ float App::pageUmum(float x, float y, float w) {
              {{"system", L(m, "Sistem", "System")}, {"light", L(m, "Terang", "Light")}, {"dark", L(m, "Gelap", "Dark")}}, m.str("pref.theme", "system"), "theme", false);
     swRow("anim", "Animasi HSIN", "HSIN animation", "Gerak tinta dan peralihan. Mati = lebih hemat baterai dan lebih ringan di HP lemah.", "Ink motion and transitions. Off = saves battery and is lighter on weak phones.", "anim", true);
     swRow("vib", "Getar", "Vibration", "Getar ringan saat mengganti mode.", "A light buzz when you change mode.", "vib", true);
-    swRow("snd", "Suara", "Sound", "Ketukan bambu, sapuan kuas, dan lonceng kecil saat memakai app. Ringan, tanpa file suara.", "Bamboo taps, brush strokes and a small bell while you use the app. Light, no sound files.", "sound", true);
+    swRow("snd", "Suara", "Sound", "Suara Hsin (Jepang) diputar acak saat memakai app.", "Hsin voice lines (Japanese), played at random while you use the app.", "sound", true);
     if (m.flag("pref.sound", true))
       chipsRow("svol", "Volume suara", "Sound volume", "Seberapa keras suara app dan floating.", "How loud the app and floating sounds are.",
                {{"40", L(m, "Pelan", "Soft")}, {"70", L(m, "Sedang", "Medium")}, {"100", L(m, "Keras", "Loud")}}, m.str("pref.svol", "70"), "svol", false);

@@ -74,6 +74,9 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         private const val BONE = 0xFFEBE7DC.toInt()
         private const val PAPER = 0xFF101013.toInt()
         private const val PAPER2 = 0xFF1A1A1F.toInt()
+        // gulungan terang: tinta di atas kertas
+        private const val INK = 0xFF17171A.toInt()
+        private const val INK2 = 0xFF55555C.toInt()
         private const val MENU_R = 104
         private val PROFILE_TEXT = listOf("Hsin", "Hsin", "Hsin")
     }
@@ -238,6 +241,7 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
     private var footRow: View? = null
     private var hintRec: View? = null
     private var graph: GraphView? = null
+    private val dispFont: Typeface by lazy { try { Typeface.createFromAsset(ctx.assets, "fonts/disp.ttf") } catch (_: Throwable) { Typeface.DEFAULT_BOLD } }
     private var panelBox: LinearLayout? = null
     private var themeTitle: TextView? = null
     private var tileRec: View? = null
@@ -634,7 +638,7 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
             setText(fpsThin, fpsText)
             if (mode == MODE_PANEL) setText(fpsBig, fpsText)
         }
-        if (mode != MODE_PILL && mode != MODE_MENU && s.fps != null && prefs.flGraph) graph?.add(s.fps)
+        if (mode != MODE_PILL && mode != MODE_MENU && s.fps != null) graph?.add(s.fps)
 
         if (mode == MODE_PILL || mode == MODE_MENU) return
         // String hanya dibuat kalau angka berubah (tidak ada alokasi tiap tick).
@@ -755,18 +759,18 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         val head = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         head.addView(inkBtn("\u2039 " + trn("Kembali"), 30, 11.5f) { showTune(false) }.apply { setPadding(px(10), 0, px(10), 0) }, lpw(WRAP, WRAP))
-        head.addView(textView(tx("Atur Suhsin", "Suhsin settings"), 13f, TEXT, true).apply { gravity = Gravity.CENTER }, lpw(0, WRAP, 1f))
+        head.addView(textView(tx("Atur Suhsin", "Suhsin settings"), 13f, INK, true).apply { gravity = Gravity.CENTER }, lpw(0, WRAP, 1f))
         head.addView(View(ctx), lpw(px(66), 1))
         col.addView(head, lpw(MATCH, WRAP, mt = px(10)))
-        col.addView(textView("Berlaku untuk game ini selagi main.", 10.5f, LABEL, false).apply {
+        col.addView(textView("Berlaku untuk game ini selagi main.", 10.5f, INK2, false).apply {
             gravity = Gravity.CENTER; setPadding(0, px(8), 0, px(4))
         }, lpw(MATCH, WRAP))
 
         fun stepper(label: String, key: String, get: () -> Int, put: (Int) -> Unit, sink: (TextView) -> Unit): View {
             val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = px(38) }
-            row.addView(textView(label, 12.5f, TEXT, true), lpw(0, WRAP, 1f))
+            row.addView(textView(label, 12.5f, INK, true), lpw(0, WRAP, 1f))
             row.addView(inkBtn("\u2212", 30, 15f) { val v = (get() - 10).coerceIn(30, 100); put(v); paintTune(); queueTune(key, v) }, lpw(px(34), WRAP))
-            val tv = textView("100%", 12.5f, TEXT, true).apply { gravity = Gravity.CENTER }
+            val tv = textView("100%", 12.5f, INK, true).apply { gravity = Gravity.CENTER }
             sink(tv)
             row.addView(tv, lpw(px(46), WRAP))
             row.addView(inkBtn("+", 30, 15f) { val v = (get() + 10).coerceIn(30, 100); put(v); paintTune(); queueTune(key, v) }, lpw(px(34), WRAP))
@@ -779,7 +783,7 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         val rows = ArrayList<View>()
         fun swRow(label: String, key: String, get: () -> Boolean?, put: (Boolean) -> Unit) {
             val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = px(34) }
-            row.addView(textView(label, 12.5f, TEXT, true), lpw(0, WRAP, 1f))
+            row.addView(textView(label, 12.5f, INK, true), lpw(0, WRAP, 1f))
             val sw = InkSwitch({ get() == true }, { val n = get() != true; put(n); onTune?.invoke(key, if (n) "1" else "0") })
             sws.add(sw)
             row.addView(sw, LinearLayout.LayoutParams(px(46), px(26)))
@@ -790,7 +794,7 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         swRow("Turbo bawaan vendor", "turbo", { tuneTurbo }, { tuneTurbo = it })
         swRow("Perataan frame", "fp", { tuneFp }, { tuneFp = it })
         tuneSw = sws; tuneRows = rows
-        col.addView(textView("Resolusi, FPS, dan renderer diatur dari tab Game sebelum main. GPU kembali normal saat game ditutup.", 10f, LABEL, false).apply {
+        col.addView(textView("Resolusi, FPS, dan renderer diatur dari tab Game sebelum main. GPU kembali normal saat game ditutup.", 10f, INK2, false).apply {
             gravity = Gravity.CENTER; setPadding(0, px(8), 0, 0)
         }, lpw(MATCH, WRAP))
         paintTune()
@@ -1218,7 +1222,7 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
                         val sb = scrollBg
                         if (t < 1f) {
                             sb?.prog = e; sb?.invalidateSelf()
-                            v.clipBounds = android.graphics.Rect(0, 0, v.width, max(px(62), (v.height * e).toInt()))
+                            v.clipBounds = android.graphics.Rect(0, 0, v.width, max(px(30), (v.height * e).toInt()))
                         } else {
                             sb?.prog = 1f; sb?.invalidateSelf()
                             v.clipBounds = null; v.alpha = 1f; enterT0 = 0L
@@ -1242,7 +1246,7 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
                 if (t >= 1f) { snapping = false; savePos() }
             }
             // redup setelah 5 dtk diam (hanya bentuk orb)
-            val wantDim = if (mode == MODE_PILL && now - lastActive > 5000L) 0.45f else 1f
+            val wantDim = if (mode == MODE_PILL && now - lastActive > 4000L) 0.6f else 1f
             if (kotlin.math.abs(dimA - wantDim) > 0.01f) {
                 dimA += (wantDim - dimA) * 0.12f
                 r.alpha = dimA
@@ -1521,7 +1525,7 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
 
     private fun buildPill(): View = buildOrb(false)
 
-    /** Orb HSIN v6: cakram Hsin di cincin tinta, badge FPS di kanan bawah, titik rekam di kiri atas (sama dengan preview). */
+    /** Orb "Medali": gambar Hsin bulat besar, angka FPS di bawahnya, titik rekam di kiri atas. */
     private fun buildOrb(forMenu: Boolean): View {
         val f = FrameLayout(ctx)
         val orb = OrbView()
@@ -1533,13 +1537,13 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             includeFontPadding = false
             gravity = Gravity.CENTER
-            minWidth = px(32)
-            setPadding(px(6), px(3), px(6), px(3))
+            minWidth = px(38)
+            setPadding(px(7), px(3), px(7), px(3))
         }
         orb.badge = b
         orb.paintBadge(false)
         if (forMenu) fpsMenu = b else fpsPill = b
-        f.addView(b, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END))
+        f.addView(b, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
         val dot = View(ctx).apply {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(BONE); setStroke(px(2), PAPER) }
             visibility = if (recOn) View.VISIBLE else View.GONE
@@ -1834,8 +1838,8 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
     }
 
     private fun paintBtn(t: TextView, filled: Boolean) {
-        t.background = GradientDrawable().apply { cornerRadius = pf(2f); setColor(if (filled) BONE else Color.TRANSPARENT); setStroke(px(2), BONE) }
-        t.setTextColor(if (filled) DARK else BONE)
+        t.background = GradientDrawable().apply { cornerRadius = pf(3f); setColor(if (filled) INK else Color.TRANSPARENT); setStroke(px(2), INK) }
+        t.setTextColor(if (filled) BONE else INK)
     }
 
     private fun inkBtn(label: String, h: Int, size: Float, onClick: () -> Unit): TextView =
@@ -1890,17 +1894,17 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(px(46), px(26))
         override fun onDraw(c: Canvas) {
             val w = width.toFloat(); val h = height.toFloat(); val on = get()
-            if (on) { p.style = Paint.Style.FILL; p.color = BONE; rr.set(pf(2f), pf(2f), w - pf(2f), h - pf(2f)); c.drawRoundRect(rr, h / 2f, h / 2f, p) }
-            p.style = Paint.Style.STROKE; p.strokeWidth = pf(1.6f); p.color = BONE
+            if (on) { p.style = Paint.Style.FILL; p.color = INK; rr.set(pf(2f), pf(2f), w - pf(2f), h - pf(2f)); c.drawRoundRect(rr, h / 2f, h / 2f, p) }
+            p.style = Paint.Style.STROKE; p.strokeWidth = pf(1.6f); p.color = INK
             rr.set(pf(0.8f), pf(0.8f), w - pf(0.8f), h - pf(0.8f)); c.drawRoundRect(rr, h / 2f, h / 2f, p)
-            p.style = Paint.Style.FILL; p.color = if (on) PAPER else BONE
+            p.style = Paint.Style.FILL; p.color = if (on) BONE else INK
             c.drawCircle(if (on) w - pf(13f) else pf(13f), h / 2f, pf(8f), p)
         }
     }
 
     /** Garis kuas di bawah nama game (kurva yang sama dengan preview). */
     private inner class BrushLine : View(ctx) {
-        private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; color = BONE }
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; color = INK }
         private val path = Path()
         override fun onDraw(c: Canvas) {
             val w = width * 0.84f; val x0 = width * 0.08f; val h = height.toFloat()
@@ -2005,39 +2009,38 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         panelBox = box
         box.background = panelBg(BORDER)
-        box.setPadding(px(21), px(43), px(21), px(27))   // ruang untuk tali dan dua rol
+        box.setPadding(px(22), px(17), px(22), px(19))   // ruang untuk dua rol
 
-        // nama game + garis kuas
-        val gn = textView(gameName, 16f, TEXT, true).apply { gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, 0, 0, px(8)) }
+        // baris judul: nama game, suhu, baterai
+        val head = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val gn = textView(gameName, 14f, INK, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; typeface = dispFont }
         gameNameTv = gn
-        val gbox = FrameLayout(ctx)
-        gbox.addView(gn, FrameLayout.LayoutParams(MATCH, WRAP))
-        gbox.addView(BrushLine(), FrameLayout.LayoutParams(MATCH, px(6), Gravity.BOTTOM))
-        box.addView(gbox, lpw(MATCH, WRAP))
+        head.addView(gn, lpw(0, WRAP, 1f))
+        fun small() = textView("--", 11.5f, INK2, true)
+        val tv = small(); valViews[3] = tv; cards[3] = tv
+        val bv = small(); panelBat = bv
+        head.addView(tv, lpw(WRAP, WRAP, ms = px(8)))
+        head.addView(textView("\u00B7", 11.5f, INK2, true), lpw(WRAP, WRAP, ms = px(4)))
+        head.addView(bv, lpw(WRAP, WRAP, ms = px(4)))
+        box.addView(head, lpw(MATCH, WRAP))
 
-        // FPS / SUHU / BATERAI
-        fun statLabel(s: String) = textView(s, 10.5f, LABEL, true).apply { letterSpacing = 0.08f; gravity = Gravity.CENTER }
-        fun statVal(sz: Float) = textView("--", sz, TEXT, true).apply { gravity = Gravity.CENTER }
+        // FPS besar + grafik kecil
+        fun statLabel(s: String) = textView(s, 10.5f, INK2, true).apply { letterSpacing = 0.08f; gravity = Gravity.CENTER }
+        fun statVal(sz: Float) = textView("--", sz, INK, true).apply { gravity = Gravity.CENTER }
         fun cell(lbl: TextView, v: TextView) = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             addView(lbl, lpw(MATCH, WRAP)); addView(v, lpw(MATCH, WRAP))
         }
-        fun divider() = View(ctx).apply { setBackgroundColor(0x4DEBE7DC) }
-        val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        val nb = statVal(19f); fpsBig = nb
-        val fl = statLabel("FPS"); fpsBigLbl = fl
-        val tv = statVal(19f); valViews[3] = tv
-        val bv = statVal(19f); panelBat = bv
-        val tl = statLabel("SUHU")
-        val bl = statLabel("BATERAI")
-        val c1 = cell(fl, nb); val c2 = cell(tl, tv); val c3 = cell(bl, bv)
-        cards[3] = c2
-        row.addView(c1, lpw(0, WRAP, 1f))
-        row.addView(divider(), LinearLayout.LayoutParams(px(1), MATCH))
-        row.addView(c2, lpw(0, WRAP, 1f))
-        row.addView(divider(), LinearLayout.LayoutParams(px(1), MATCH))
-        row.addView(c3, lpw(0, WRAP, 1f))
-        box.addView(row, lpw(MATCH, WRAP, mt = px(10)))
+        val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
+        val nb = textView("--", 44f, INK, true).apply { typeface = dispFont; includeFontPadding = false; minWidth = px(58) }
+        fpsBig = nb
+        val fl = textView("FPS", 10.5f, INK, true); fpsBigLbl = fl
+        row.addView(nb, lpw(WRAP, WRAP))
+        row.addView(fl, lpw(WRAP, WRAP, ms = px(4)).apply { bottomMargin = px(5) })
+        row.addView(View(ctx), lpw(0, 1, 1f))
+        val gv = GraphView(INK); graph = gv
+        row.addView(gv, LinearLayout.LayoutParams(px(84), px(40)))
+        box.addView(row, lpw(MATCH, WRAP, mt = px(4)))
 
         // CPU / GPU / RAM (hanya yang dinyalakan di pengaturan floating)
         val names = listOf("CPU", "GPU", "RAM")
@@ -2055,12 +2058,12 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         val msw = ModeSwitch()
         modeSw = msw
         segRow = msw
-        box.addView(msw, lpw(MATCH, px(34), mt = px(10)))
+        box.addView(msw, lpw(MATCH, px(40), mt = px(6)))
 
         // khusus Suhsin: thermal mati, bersih RAM, jangan ganggu
         val sb = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         val tr = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = px(34) }
-        tr.addView(textView("Thermal mati", 12.5f, TEXT, true), lpw(0, WRAP, 1f))
+        tr.addView(textView("Thermal mati", 12.5f, INK, true), lpw(0, WRAP, 1f))
         val tsw = InkSwitch({ thermalOn }, { thermalOn = !thermalOn; onThermal?.invoke(thermalOn) })
         thermalSw = tsw
         tr.addView(tsw, LinearLayout.LayoutParams(px(46), px(26)))
@@ -2078,10 +2081,10 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
 
         // aksi utama
         val acts = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        val rb = inkBtn("Rekam", 38, 12.5f) { onRec?.invoke() }
+        val rb = inkBtn("Rekam", 44, 12.5f) { onRec?.invoke() }
         recBtn = rb
-        val sh = inkBtn("Screenshot", 38, 12.5f) { onShot?.invoke() }
-        acts.addView(rb, lpw(0, WRAP, 1f))
+        val sh = inkBtn("Foto", 44, 12.5f) { onShot?.invoke() }
+        acts.addView(rb, lpw(0, WRAP, 2.2f))
         acts.addView(sh, lpw(0, WRAP, 1f, px(7)))
         footRow = acts
         box.addView(acts, lpw(MATCH, WRAP, mt = px(10)))
@@ -2110,7 +2113,7 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         box.addView(atur, lpw(MATCH, WRAP))
 
         val wf = prefs.flPanelW / 100f
-        box.layoutParams = FrameLayout.LayoutParams((px(206) * wf).toInt().coerceAtMost((sw * 0.94f).toInt()), FrameLayout.LayoutParams.WRAP_CONTENT)
+        box.layoutParams = FrameLayout.LayoutParams((px(236) * wf).toInt().coerceAtMost((sw * 0.94f).toInt()), FrameLayout.LayoutParams.WRAP_CONTENT)
         paintTiles()
         return box
     }
@@ -2235,37 +2238,16 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         override fun draw(c: Canvas) {
             val b = bounds
             val l = b.left.toFloat(); val t = b.top.toFloat(); val rt = b.right.toFloat()
-            val bt = if (prog < 1f) t + max(pf(62f), (b.bottom - b.top) * prog) else b.bottom.toFloat()
-            val rh = pf(14f); val cap = pf(3f); val cord = pf(14f)
-            val yT = t + cord + cap
-            val yB = bt - cap - rh
+            val bt = if (prog < 1f) t + max(pf(30f), (b.bottom - b.top) * prog) else b.bottom.toFloat()
+            val rh = pf(10f)
             // badan kertas
-            p.style = Paint.Style.FILL; p.color = PAPER2
-            r.set(l + pf(7f), yT + rh, rt - pf(7f), yB); c.drawRect(r, p)
-            // serat kertas tipis (tetap, bukan acak tiap gambar)
-            p.color = 0x0AEBE7DC
-            var y = yT + rh + pf(5f); var k = 0
-            while (y < yB - pf(2f)) {
-                val x0 = l + pf(10f) + ((k * 37) % 23) * pf(0.9f)
-                val x1 = rt - pf(10f) - ((k * 53) % 31) * pf(1.1f)
-                r.set(x0, y, x1, y + pf(1f)); c.drawRect(r, p)
-                y += pf(9f); k++
-            }
-            // garis sisi
-            p.color = 0xCCEBE7DC.toInt()
-            r.set(l + pf(7f), yT + rh, l + pf(9f), yB); c.drawRect(r, p)
-            r.set(rt - pf(9f), yT + rh, rt - pf(7f), yB); c.drawRect(r, p)
-            // tali + simpul
-            p.color = BONE
-            r.set((l + rt) / 2f - pf(1f), t + pf(9f), (l + rt) / 2f + pf(1f), t + cord + cap); c.drawRect(r, p)
-            p.style = Paint.Style.STROKE; p.strokeWidth = pf(2f)
-            c.drawCircle((l + rt) / 2f, t + pf(5f), pf(4f), p)
-            // dua rol
-            p.style = Paint.Style.FILL
-            for (y0 in floatArrayOf(yT, yB)) {
-                r.set(l + pf(5f), y0, rt - pf(5f), y0 + rh); c.drawRoundRect(r, pf(2f), pf(2f), p)
-                r.set(l, y0 - cap, l + pf(9f), y0 + rh + cap); c.drawRoundRect(r, pf(3f), pf(3f), p)
-                r.set(rt - pf(9f), y0 - cap, rt, y0 + rh + cap); c.drawRoundRect(r, pf(3f), pf(3f), p)
+            p.style = Paint.Style.FILL; p.color = BONE
+            r.set(l + pf(8f), t + rh / 2f, rt - pf(8f), bt - rh / 2f); c.drawRect(r, p)
+            // dua rol gelap bertepi tulang
+            for (y0 in floatArrayOf(t + pf(1f), bt - rh - pf(1f))) {
+                r.set(l + pf(1f), y0, rt - pf(1f), y0 + rh)
+                p.style = Paint.Style.FILL; p.color = INK; c.drawRoundRect(r, rh / 2f, rh / 2f, p)
+                p.style = Paint.Style.STROKE; p.strokeWidth = pf(1.4f); p.color = BONE; c.drawRoundRect(r, rh / 2f, rh / 2f, p)
             }
         }
         override fun setAlpha(alpha: Int) { p.alpha = alpha }
@@ -2376,8 +2358,7 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         private var intro0 = -10000L
         private val pa = Paint(Paint.ANTI_ALIAS_FLAG)
         private val arc = Path()
-        private val padR get() = px(9)
-        private val padB get() = px(6)
+        private val padB get() = px(9)
         private val loop = object : Runnable {
             override fun run() {
                 invalidate()
@@ -2387,7 +2368,7 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         }
 
         override fun onMeasure(wSpec: Int, hSpec: Int) {
-            setMeasuredDimension(px(orbDp()) + padR, px(orbDp()) + padB)
+            setMeasuredDimension(px(orbDp()), px(orbDp()) + padB)
         }
 
         fun setPuncak(on: Boolean) { if (on != puncak) { puncak = on; ripple(); invalidate() } }
@@ -2425,80 +2406,45 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         fun paintBadge(inv: Boolean) {
             val b = badge ?: return
             b.background = GradientDrawable().apply {
-                cornerRadius = pf(2f)
-                setColor(if (inv) PAPER else BONE)
-                setStroke(px(2), BONE)
+                cornerRadius = pf(11f)
+                setColor(if (inv) BONE else INK)
+                setStroke(px(2), if (inv) INK else BONE)
             }
-            b.setTextColor(if (inv) BONE else DARK)
+            b.setTextColor(if (inv) INK else BONE)
         }
 
         private fun ease(x: Float): Float { val q = 1f - x.coerceIn(0f, 1f); return 1f - q * q * q }
 
         override fun onDraw(c: Canvas) {
-            val w = (width - padR).toFloat()
+            val w = width.toFloat()
             val cx = w / 2f
             val now = SystemClock.uptimeMillis()
             val dt = (now - intro0).toFloat()
             val intro = dt < 1000f
             if (intro) postInvalidateOnAnimation()   // jaring pengaman: intro tidak boleh berhenti di tengah
-            val ringP = if (intro) ease(dt / 560f) else 1f
-            val avP = if (intro) ease((dt - 160f) / 360f) else 1f
-            if (intro) badge?.alpha = ease((dt - 720f) / 260f) else if (badge?.alpha != 1f) badge?.alpha = 1f
-            // bulan tulang di belakang cakram (Suhsin)
-            if (puncak) { pa.reset(); pa.isAntiAlias = true; pa.style = Paint.Style.FILL; pa.color = BONE; c.drawCircle(cx, cx, w * 0.47f, pa) }
-            // riak
+            val avP = if (intro) ease(dt / 420f) else 1f
+            if (intro) badge?.alpha = ease((dt - 300f) / 260f) else if (badge?.alpha != 1f) badge?.alpha = 1f
+            val r = w / 2f - pf(3f)
+            // riak saat beban / mode berubah
             val rq = ((now - rip0) / 520f)
+            var pop = 0f
             if (rq in 0f..1f) {
                 pa.reset(); pa.isAntiAlias = true; pa.style = Paint.Style.STROKE
                 pa.strokeWidth = pf(2.2f); pa.color = BONE
-                pa.alpha = (255 * 0.7f * (1f - rq)).toInt()
-                c.drawCircle(cx, cx, w * (0.40f + 0.10f * ease(rq)), pa)
+                pa.alpha = (255 * 0.8f * (1f - rq)).toInt()
+                c.drawCircle(cx, cx, r * (0.96f + 0.04f * ease(rq)) + pf(2f) * ease(rq), pa)
+                pop = (Math.sin(Math.PI * rq) * 0.05).toFloat()
             }
-            // cakram gambar
-            if (avP > 0f) {
-                val sc = 0.86f + 0.14f * avP
-                c.save()
-                if (avP < 1f) c.saveLayerAlpha(0f, 0f, w, w, (avP * 255).toInt())
-                c.scale(sc, sc, cx, cx)
-                InkAvatars.draw(ctx, c, cx, cx, w * 0.39f, if (puncak) 4 else load, false, pf(0.9f), false)
-                c.restore()
-                if (avP < 1f) c.restore()
-            }
-            // cincin tinta bercelah (mulai 62 derajat, sapuan 318 derajat), tepinya sedikit bergoyang seperti kuas
-            val sweep = 318.3f * ringP
-            if (sweep > 1f) {
-                arc.reset()
-                val n = (sweep / 4f).toInt().coerceAtLeast(2)
-                for (k in 0..n) {
-                    val a = Math.toRadians((62f + sweep * k / n).toDouble())
-                    val wob = 1.0 + 0.012 * Math.sin(3.0 * a + 1.0) + 0.008 * Math.sin(7.0 * a)
-                    val r = w * 0.45f * wob.toFloat()
-                    val x = cx + (r * Math.cos(a)).toFloat(); val y = cx + (r * Math.sin(a)).toFloat()
-                    if (k == 0) arc.moveTo(x, y) else arc.lineTo(x, y)
-                }
-                pa.reset(); pa.isAntiAlias = true; pa.style = Paint.Style.STROKE
-                pa.strokeWidth = w * 0.034f; pa.strokeCap = Paint.Cap.ROUND; pa.strokeJoin = Paint.Join.ROUND
-                pa.color = if (puncak) PAPER else BONE
-                c.drawPath(arc, pa)
-            }
-            // empat manik beban di cincin
-            val lit = if (puncak) 4 else (load + 1).coerceIn(0, 4)
-            val ang = intArrayOf(150, 210, 270, 330)
-            for (k in 0 until 4) {
-                val bp = if (intro) ease((dt - 420f - k * 70f) / 220f) else 1f
-                if (bp <= 0f) continue
-                val a = Math.toRadians(ang[k].toDouble())
-                val bx = cx + (w * 0.45f * Math.cos(a)).toFloat(); val by = cx + (w * 0.45f * Math.sin(a)).toFloat()
-                val on = k < lit
-                pa.reset(); pa.isAntiAlias = true; pa.style = Paint.Style.FILL
-                pa.color = if (on) (if (puncak) PAPER else BONE) else (if (puncak) BONE else PAPER)
-                pa.alpha = (255 * bp).toInt()
-                c.drawCircle(bx, by, w * 0.036f, pa)
-                pa.style = Paint.Style.STROKE; pa.strokeWidth = pf(1.4f)
-                pa.color = if (puncak) PAPER else BONE
-                pa.alpha = (255 * bp).toInt()
-                c.drawCircle(bx, by, w * 0.036f, pa)
-            }
+            if (avP <= 0f) return
+            val sc = 0.7f + 0.3f * avP - pop
+            c.save()
+            c.scale(sc, sc, cx, cx)
+            InkAvatars.drawMedal(ctx, c, cx, cx, r - pf(1f), if (puncak) 4 else load, (avP * 255).toInt())
+            // tepi tinta; Suhsin ditambah cincin tulang di luar
+            pa.reset(); pa.isAntiAlias = true; pa.style = Paint.Style.STROKE
+            pa.color = INK; pa.strokeWidth = pf(2.4f); c.drawCircle(cx, cx, r, pa)
+            if (puncak) { pa.color = BONE; pa.strokeWidth = pf(1.8f); c.drawCircle(cx, cx, r + pf(2f), pa) }
+            c.restore()
         }
     }
 
@@ -2532,20 +2478,18 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         }
         override fun onDraw(c: Canvas) {
             val w = width.toFloat(); val h = height.toFloat()
-            p.style = Paint.Style.FILL; p.color = 0xFF141414.toInt()
-            rr.set(0f, 0f, w, h); c.drawRoundRect(rr, pf(4f), pf(4f), p)
-            p.style = Paint.Style.STROKE; p.strokeWidth = pf(1f); p.color = BORDER
-            rr.set(pf(0.5f), pf(0.5f), w - pf(0.5f), h - pf(0.5f)); c.drawRoundRect(rr, pf(4f), pf(4f), p)
+            p.style = Paint.Style.STROKE; p.strokeWidth = pf(2f); p.color = INK
+            rr.set(pf(1f), pf(1f), w - pf(1f), h - pf(1f)); c.drawRoundRect(rr, h / 2f, h / 2f, p)
             p.style = Paint.Style.FILL
-            val tw = w / 2f - pf(3f)
-            val x = pf(3f) + (w - 2f * pf(3f) - tw) * pos
-            p.color = TEXT
-            rr.set(x, pf(3f), x + tw, h - pf(3f)); c.drawRoundRect(rr, pf(3f), pf(3f), p)
-            p.textAlign = Paint.Align.CENTER; p.isFakeBoldText = true; p.textSize = pf(12f); p.letterSpacing = 0.04f
+            val m = pf(4f)
+            val tw = w / 2f - m
+            val x = m + (w - 2f * m - tw) * pos
+            rr.set(x, m, x + tw, h - m); c.drawRoundRect(rr, h / 2f, h / 2f, p)
+            p.textAlign = Paint.Align.CENTER; p.isFakeBoldText = true; p.textSize = pf(12f)
             val ty = h / 2f + pf(4.2f)
-            p.color = if (pos < 0.5f) DARK else SEG_TEXT
+            p.color = if (pos < 0.5f) BONE else INK
             c.drawText("Hsin", w * 0.25f, ty, p)
-            p.color = if (pos > 0.5f) DARK else SEG_TEXT
+            p.color = if (pos > 0.5f) BONE else INK
             c.drawText("Suhsin", w * 0.75f, ty, p)
         }
     }
@@ -2608,7 +2552,7 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         override fun onDraw(canvas: Canvas) {
             p.style = Paint.Style.STROKE
             p.strokeWidth = pf(1f)
-            p.color = 0x1AFFFFFF
+            p.color = 0x2617171A
             p.pathEffect = DashPathEffect(floatArrayOf(pf(3f), pf(4f)), 0f)
             canvas.drawLine(0f, pf(8f), width.toFloat(), pf(8f), p)
             p.pathEffect = null

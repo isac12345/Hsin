@@ -437,7 +437,7 @@ fn page_umum(m: &Model, v: &View) -> Vec<Row> {
                        vec![m.l("Sistem", "System").into(), m.l("Terang", "Light").into(), m.l("Gelap", "Dark").into()], { let t = m.str("pref.theme"); if t.is_empty() { "system" } else { t } }),
             pref_sw(m, "anim", ("Animasi HSIN", "HSIN animation"), ("Gerak tinta dan peralihan. Mati = lebih hemat baterai dan lebih ringan di HP lemah.", "Ink motion and transitions. Off = saves battery and is lighter on weak phones."), true),
             pref_sw(m, "vib", ("Getar", "Vibration"), ("Getar ringan saat mengganti mode.", "A light buzz when you change mode."), true),
-            pref_sw(m, "sound", ("Suara", "Sound"), ("Ketukan bambu, sapuan kuas, dan lonceng kecil saat memakai app. Ringan, tanpa file suara.", "Bamboo taps, brush strokes and a small bell while you use the app. Light, no sound files."), true),
+            pref_sw(m, "sound", ("Suara", "Sound"), ("Suara Hsin (Jepang) diputar acak saat memakai app.", "Hsin voice lines (Japanese), played at random while you use the app."), true),
         ];
         if m.flag("pref.sound", true) {
             rows.push(pref_chips(m, "svol", ("Volume suara", "Sound volume"), ("Seberapa keras suara app dan floating.", "How loud the app and floating sounds are."), &SVOLS,

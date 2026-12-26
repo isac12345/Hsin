@@ -23,12 +23,6 @@ component Tab inherits Rectangle {
     callback clicked();
     height: 68px;
     ta := TouchArea { clicked => { root.clicked(); } }
-    Rectangle {
-        x: 3px; y: 8px; width: 5px;
-        height: root.on ? 52px : 0px;
-        background: Th.ink;
-        animate height { duration: 220ms; easing: ease-out; }
-    }
     Icon { x: (parent.width - 27px) / 2; y: 8px + (ta.pressed ? 1px : 0px); id: root.icon; size: 27px; ink: root.on ? Th.ink : Th.ink2; sw: 1.9px; }
     Text {
         y: 42px; width: parent.width; horizontal-alignment: center;
@@ -41,8 +35,10 @@ component Rail inherits Rectangle {
     in property <int> tab;
     in property <[string]> names;
     in property <length> inset-left: 0px;
+    in property <float> slide: 0;
     callback tab-clicked(int);
     background: Th.paper2;
+    Rectangle { x: root.inset-left + 3px; y: 76px + root.slide * 74px; width: 5px; height: 52px; background: Th.ink; }
     Rectangle { x: parent.width - 3px; width: 3px; background: Th.ink; }
     // logo ensō
     Rectangle {
@@ -287,13 +283,43 @@ component GameScreen inherits Rectangle {
     }
 }
 
+component PermRow inherits Rectangle {
+    in property <int> no;
+    in property <string> name;
+    in property <string> need;
+    in property <string> why;
+    in property <string> button;
+    in property <string> done-text;
+    in property <bool> done;
+    in property <float> stamp: 1;
+    callback grant();
+    background: Th.card; border-width: 1.6px; border-color: Th.ink; border-radius: 3px;
+    Rectangle {
+        x: 12px; y: (parent.height - 34px) / 2; width: 34px; height: 34px; border-radius: 17px; border-width: 1.6px; border-color: Th.ink;
+        background: root.done ? Th.ink : transparent;
+        Text { text: root.no; font-size: 16px; font-family: Th.disp; color: root.done ? Th.paper : Th.ink; horizontal-alignment: center; vertical-alignment: center; }
+    }
+    Text { x: 58px; y: parent.height / 2 - 19px; width: parent.width - 58px - 118px; overflow: elide; text: root.name + "  \u{b7} " + root.need; font-size: 13.5px; font-weight: 800; font-family: Th.bold; color: Th.ink; }
+    Text { x: 58px; y: parent.height / 2 + 1px; width: parent.width - 58px - 118px; overflow: elide; text: root.why; font-size: 11.5px; font-family: Th.body; color: Th.ink2; }
+    if !root.done: Rectangle {
+        x: parent.width - 110px; y: (parent.height - 40px) / 2; width: 100px; height: 40px; border-radius: 3px;
+        background: gt.pressed ? Th.ink2 : Th.ink;
+        Text { text: root.button; font-size: 12.5px; font-weight: 800; font-family: Th.bold; color: Th.paper; horizontal-alignment: center; vertical-alignment: center; }
+        gt := TouchArea { clicked => { root.grant(); } }
+    }
+    // cap "DIBERI": jatuh dari besar ke ukuran pas
+    if root.done: Rectangle {
+        property <float> k: 1.0 + (1.0 - root.stamp) * 0.7;
+        width: 96px * self.k; height: 32px * self.k; x: parent.width - 60px - self.width / 2; y: (parent.height - self.height) / 2;
+        opacity: root.stamp; border-width: 2.4px; border-color: Th.ink; border-radius: 3px;
+        Text { text: root.done-text; font-size: 14px; font-family: Th.disp; color: Th.ink; horizontal-alignment: center; vertical-alignment: center; }
+    }
+}
+
 export component AppWindow inherits Window {
     title: "HSIN";
     background: Th.paper;
     in-out property <int> tab: 0;
-    property <float> tfade: 1.0;
-    changed tab => { if root.anim { root.tfade = 0.25; tfade-t.running = true; } }
-    tfade-t := Timer { interval: 20ms; running: false; triggered => { self.running = false; root.tfade = 1.0; } }
     in property <bool> dark: false;
     in property <[string]> tab-names: ["Mode", "Game", "Setting"];
     in property <string> header-title: "Mode";
@@ -347,6 +373,30 @@ export component AppWindow inherits Window {
     in property <float> launch-e: 0;
     in property <bool> intro-on: false;
     in property <float> intro-e: 0;
+    callback intro-skip();
+    // masuk tab: isi naik pelan (0..1, digerakkan Rust)
+    in property <float> enter-e: 1;
+    in property <float> slide: 0;
+    // layar izin
+    in property <bool> perm-on: false;
+    in property <float> perm-e: 1;
+    in property <float> perm-stamp: 1;
+    in property <int> perm-stamp-row: -1;
+    in property <[bool]> perm-got: [false, false, false, false];
+    in property <[string]> perm-names;
+    in property <[string]> perm-needs;
+    in property <[string]> perm-whys;
+    in property <[string]> perm-buttons;
+    in property <string> perm-title;
+    in property <string> perm-msg;
+    in property <string> perm-done-text;
+    in property <string> perm-note;
+    in property <string> perm-enter;
+    in property <string> perm-later;
+    in property <bool> perm-ready;
+    in property <float> perm-frac;
+    callback perm-grant(int);
+    callback perm-close();
     in property <[SRow]> srows;
     in property <[string]> sub-names;
     in property <int> sub: 0;
@@ -385,7 +435,7 @@ export component AppWindow inherits Window {
     }
     Rail {
         x: 0px; y: 0px; width: 76px + root.il; height: root.height;
-        tab: root.tab; names: root.tab-names; inset-left: root.il;
+        tab: root.tab; names: root.tab-names; inset-left: root.il; slide: root.slide;
         tab-clicked(i) => { root.tab-clicked(i); }
     }
     Header {
@@ -394,11 +444,10 @@ export component AppWindow inherits Window {
         avatar-clicked => { root.tab-clicked(0); }
     }
     Rectangle {
-        x: 76px + root.il + 22px; y: 66px + root.it;
+        property <float> q: 1.0 - (1.0 - root.enter-e) * (1.0 - root.enter-e) * (1.0 - root.enter-e);
+        x: 76px + root.il + 22px; y: 66px + root.it + (1.0 - self.q) * 26px;
         width: root.width - (76px + root.il + 22px) - 16px - root.ir; height: root.height - 66px - root.it - root.ib;
-        // peralihan tab: isi muncul pelan (180 ms), dimulai satu ketukan setelah tab berganti supaya animasi jalan
-        opacity: root.tfade;
-        animate opacity { duration: root.anim ? 180ms : 0ms; easing: ease-out; }
+        opacity: self.q;
         if root.tab == 0: ModeScreen {
             suhsin: root.suhsin; beban: root.beban; thermal-supported: root.thermal-supported; thermal-on: root.thermal-on;
             t-resume: root.t-resume; s-resume: root.s-resume; t-rec: root.t-rec; s-rec: root.s-rec;
@@ -476,20 +525,97 @@ export component AppWindow inherits Window {
         Text { opacity: parent.a; x: 76px; width: root.width - 76px; y: root.height / 2 + 36px; horizontal-alignment: center; text: root.launch-name; font-size: 22px; font-family: Th.disp; color: #ebe7dc; }
         Text { opacity: parent.a * 0.75; x: 76px; width: root.width - 76px; y: root.height / 2 + 68px; horizontal-alignment: center; text: root.launch-text; font-size: 11.5px; font-family: Th.body; color: #ebe7dc; }
     }
-    // intro: lingkaran ensō dan "HSIN" di atas kertas gelap
+    // layar izin (digambar di bawah intro)
+    if root.perm-on: Rectangle {
+        property <float> e: root.perm-e;
+        background: Th.paper;
+        TouchArea { }
+        property <length> side: min(244px + root.il, root.width * 0.32);
+        Rectangle {
+            x: 0px; y: 0px; width: parent.side; height: parent.height; background: #17171a;
+            property <float> a: min(1.0, parent.e / 0.4);
+            Rectangle {
+                width: 112px * (0.6 + 0.4 * parent.a); height: self.width; x: (parent.width - self.width) / 2; y: 88px - self.height / 2;
+                border-radius: self.width / 2; clip: true; background: #ebe7dc;
+                Image { source: root.av-hsin; width: parent.width; height: parent.height; }
+            }
+            Text { y: 154px; width: parent.width; horizontal-alignment: center; text: root.perm-title; font-size: 20px; font-family: Th.disp; color: #ebe7dc; }
+            // kemajuan izin
+            Rectangle {
+                x: 24px; y: 190px; width: parent.width - 48px; height: 4px; border-radius: 2px; background: #45454c;
+                Rectangle { x: 0px; width: parent.width * root.perm-frac; height: parent.height; border-radius: 2px; background: #ebe7dc; }
+            }
+            Text { x: 20px; y: 204px; width: parent.width - 40px; wrap: word-wrap; horizontal-alignment: center; text: root.perm-msg; font-size: 12px; font-family: Th.body; color: #bdb9ae; }
+            Rectangle {
+                x: 24px; y: parent.height - 100px; width: parent.width - 48px; height: 44px; border-radius: 3px;
+                border-width: 2px; border-color: #ebe7dc; background: root.perm-ready ? #ebe7dc : transparent;
+                Text { text: root.perm-enter; font-size: 14px; font-weight: 800; font-family: Th.bold; color: root.perm-ready ? #17171a : #8d8a81; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { clicked => { if (root.perm-ready) { root.perm-close(); } } }
+            }
+            Rectangle {
+                x: 24px; y: parent.height - 50px; width: parent.width - 48px; height: 36px;
+                Text { text: root.perm-later; font-size: 12px; font-family: Th.body; color: #9a968c; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { clicked => { root.perm-close(); } }
+            }
+        }
+        property <length> rh: min(64px, (root.height - 20px - 3 * 8px - 34px) / 4);
+        for n[i] in root.perm-names: PermRow {
+            property <float> a: max(0.0, min(1.0, (parent.e - 0.12 - i * 0.09) / 0.4));
+            property <float> q: 1.0 - (1.0 - a) * (1.0 - a) * (1.0 - a);
+            x: parent.side + 16px - (1.0 - self.q) * 40px; y: 12px + i * (parent.rh + 8px);
+            width: root.width - parent.side - 32px - root.ir; height: parent.rh;
+            opacity: self.q;
+            no: i + 1; name: n; need: root.perm-needs[i]; why: root.perm-whys[i]; button: root.perm-buttons[i];
+            done: root.perm-got[i]; done-text: root.perm-done-text;
+            stamp: root.perm-stamp-row == i ? root.perm-stamp : 1.0;
+            grant => { root.perm-grant(i); }
+        }
+        Text {
+            x: parent.side + 20px; y: 12px + 4 * (parent.rh + 8px); width: root.width - parent.side - 40px; wrap: word-wrap;
+            text: root.perm-note; font-size: 11px; font-family: Th.body; color: Th.ink2;
+        }
+    }
+    // intro: cakram tinta membuka gambar Hsin, huruf naik satu per satu
     if root.intro-on: Rectangle {
         property <float> e: root.intro-e;
-        property <float> out: e > 1.05 ? min(1.0, (e - 1.05) / 0.45) : 0.0;
-        property <float> prog: min(1.0, e / 0.8);
+        property <float> out: e > 1.9 ? min(1.0, (e - 1.9) / 0.4) : 0.0;
+        property <float> blot: min(1.0, e / 0.6);
+        property <float> bq: 1.0 - (1.0 - blot) * (1.0 - blot) * (1.0 - blot);
+        property <float> pic: max(0.0, min(1.0, (e - 0.45) / 0.6));
+        property <float> pq: 1.0 - (1.0 - pic) * (1.0 - pic);
+        property <float> ring: max(0.0, min(1.0, (e - 0.1) / 1.0));
+        property <length> cy: root.height / 2 - 42px;
         opacity: 1.0 - out;
         background: #0d0d10;
-        TouchArea { }
         Rectangle {
-            x: (root.width - self.width) / 2; y: root.height / 2 - 12px - self.height / 2 - 14px;
-            width: 76px * (0.6 + 0.4 * parent.prog); height: self.width; border-radius: self.width / 2;
-            border-width: 6px; border-color: #ebe7dc; opacity: parent.prog; background: transparent;
+            width: 164px * parent.bq; height: self.width; border-radius: self.width / 2;
+            x: (root.width - self.width) / 2; y: parent.cy - self.height / 2; background: #ebe7dc;
         }
-        Text { opacity: e > 0.4 ? min(1.0, (e - 0.4) / 0.4) : 0.0; width: root.width; y: root.height / 2 + 40px; horizontal-alignment: center;
-               text: "HSIN"; font-size: 30px; font-family: Th.disp; color: #ebe7dc; letter-spacing: 5px; }
+        Rectangle {
+            width: 152px * parent.pq; height: self.width; border-radius: self.width / 2; clip: true;
+            x: (root.width - self.width) / 2; y: parent.cy - self.height / 2;
+            Image { source: root.av-hsin; width: 172px; height: 172px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+        }
+        // sapuan kuas: titik-titik tinta mengelilingi cakram, muncul berurutan
+        for k in 130: Rectangle {
+            property <float> a: k / 130.0;
+            property <length> d: (k < 100 ? 7px : 7px - (k - 99) * 0.18px);
+            width: d; height: d; border-radius: d / 2; background: #ebe7dc;
+            visible: parent.ring > a;
+            x: root.width / 2 + 98px * Math.cos(a * 330deg - 120deg) - d / 2;
+            y: parent.cy + 98px * Math.sin(a * 330deg - 120deg) - d / 2;
+        }
+        for ch[i] in ["H", "S", "I", "N"]: Text {
+            property <float> a: max(0.0, min(1.0, (parent.e - 0.8 - i * 0.12) / 0.35));
+            width: 40px; horizontal-alignment: center;
+            x: root.width / 2 - 100px + i * 53px;
+            y: parent.cy + 110px + (1.0 - a) * 20px;
+            opacity: a; text: ch; font-size: 36px; font-family: Th.disp; color: #ebe7dc;
+        }
+        Rectangle {
+            x: root.width / 2 - 100px; y: parent.cy + 162px; height: 2px; background: #ebe7dc;
+            width: 200px * max(0.0, min(1.0, (parent.e - 0.8) / 1.1));
+        }
+        TouchArea { clicked => { root.intro-skip(); } }
     }
 }

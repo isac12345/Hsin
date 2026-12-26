@@ -192,12 +192,22 @@ class UiBackend(appCtx: Context, private val scope: CoroutineScope, private val 
         return minOf(p.x, p.y)
     }
 
+    private fun granted(c: android.content.Context, perm: String, sinceSdk: Int): Boolean =
+        android.os.Build.VERSION.SDK_INT < sinceSdk || c.checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
     private fun pushState() {
         val sb = StringBuilder()
         val s = vm.status
         sb.put("lang", if (UiState.en) "EN" else "ID")
         sb.put("pref.theme", vm.prefs.sp.getString("v6_theme", "system") ?: "system")
         sb.put("pref.anim", if (UiState.animLevel == 1) "1" else "0")
+        sb.put("perm.show", if (UiState.permGate) "1" else "0")
+        if (UiState.permGate) {
+            sb.put("perm.root", if (UiState.permRoot || vm.rootOk) "1" else "0")
+            sb.put("perm.overlay", if (android.provider.Settings.canDrawOverlays(ctx)) "1" else "0")
+            sb.put("perm.notif", if (granted(ctx, "android.permission.POST_NOTIFICATIONS", 33)) "1" else "0")
+            sb.put("perm.mic", if (granted(ctx, "android.permission.RECORD_AUDIO", 23)) "1" else "0")
+        }
         sb.put("pref.vib", if (UiState.haptics) "1" else "0")
         sb.put("pref.sound", if (vm.prefs.soundOn) "1" else "0")
         sb.put("pref.svol", vm.prefs.soundVol.let { if (it <= 55) 40 else if (it <= 85) 70 else 100 }.toString())

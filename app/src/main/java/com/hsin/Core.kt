@@ -16,6 +16,10 @@ object UiState {
     var themeTick by mutableStateOf(0)
     var haptics by mutableStateOf(true)
     var reduceAnim = false
+    /** Layar izin awal sedang ditampilkan (hanya layar Slint). */
+    @Volatile var permGate = false
+    /** Izin root dicek ulang tiap sekian detik selama layar izin terbuka. */
+    @Volatile var permRoot = false
     @Volatile var lastTouch = 0L
     var touchTick by mutableStateOf(0)
     var bgDim by mutableStateOf(1)

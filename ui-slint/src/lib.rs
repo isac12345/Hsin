@@ -38,6 +38,82 @@ fn run_anim(st: &Rc<RefCell<St>>, mut tick: impl FnMut(f32) -> bool + 'static) {
     s.anims.push(timer);
 }
 
+#[derive(Clone, Copy)]
+enum Anim { Enter, Perm, Stamp }
+const PERM_KEYS: [&str; 4] = ["root", "overlay", "notif", "mic"];
+
+/// Animasi masuk tab / layar izin / cap izin. Semuanya digerakkan jam sendiri, jadi tetap jalan saat skala animasi HP 0.
+fn play(st: &Rc<RefCell<St>>, ui: &AppWindow, a: Anim) {
+    if !ui.get_anim() {
+        ui.set_slide(ui.get_tab() as f32);
+        ui.set_enter_e(1.0);
+        ui.set_perm_e(1.0);
+        ui.set_perm_stamp(1.0);
+        return;
+    }
+    let w = ui.as_weak();
+    let from = ui.get_slide();
+    match a {
+        Anim::Enter => ui.set_enter_e(0.0),
+        Anim::Perm => ui.set_perm_e(0.0),
+        Anim::Stamp => ui.set_perm_stamp(0.0),
+    }
+    run_anim(st, move |e| {
+        let Some(ui) = w.upgrade() else { return false };
+        match a {
+            Anim::Enter => {
+                let t = (e / 0.28).min(1.0);
+                ui.set_enter_e(t);
+                let q = 1.0 - (1.0 - t) * (1.0 - t);
+                ui.set_slide(from + (ui.get_tab() as f32 - from) * q);
+                t < 1.0
+            }
+            Anim::Perm => { ui.set_perm_e(e.min(1.0)); e < 1.0 }
+            Anim::Stamp => { let t = (e / 0.35).min(1.0); ui.set_perm_stamp(t); t < 1.0 }
+        }
+    });
+}
+
+/// Layar izin: teks dan status dari Kotlin (`perm.*`).
+fn sync_perm(m: &Model, ui: &AppWindow, st: &Rc<RefCell<St>>) {
+    let show = m.flag("perm.show", false);
+    let was = ui.get_perm_on();
+    ui.set_perm_on(show);
+    if !show { return; }
+    let got: Vec<bool> = PERM_KEYS.iter().map(|k| m.flag(&format!("perm.{}", k), false)).collect();
+    let old: Vec<bool> = ui.get_perm_got().iter().collect();
+    let text = |v: [&str; 4]| ModelRc::new(VecModel::from(v.iter().map(|s| SharedString::from(*s)).collect::<Vec<_>>()));
+    ui.set_perm_names(text([m.l("Akses root", "Root access"), m.l("Tampil di atas app lain", "Display over other apps"), m.l("Notifikasi", "Notifications"), m.l("Mikrofon", "Microphone")]));
+    ui.set_perm_needs(text([m.l("wajib", "required"), m.l("wajib", "required"), m.l("disarankan", "recommended"), m.l("opsional", "optional")]));
+    ui.set_perm_whys(text([
+        m.l("Untuk atur CPU/GPU. Beri di KernelSU / Magisk.", "To tune CPU/GPU. Grant it in KernelSU / Magisk."),
+        m.l("Biar orb dan panel muncul di atas game.", "So the orb and panel can show over games."),
+        m.l("Layanan tetap hidup dan orb bisa dimunculkan lagi.", "Keeps the service alive; lets you bring the orb back."),
+        m.l("Hanya untuk suara saat merekam layar.", "Only for sound while screen recording."),
+    ]));
+    let allow = m.l("Izinkan", "Allow");
+    ui.set_perm_buttons(text([m.l("Cek lagi", "Check again"), allow, allow, allow]));
+    ui.set_perm_title(m.l("Sebelum mulai", "Before we start").into());
+    ui.set_perm_done_text(m.l("DIBERI", "GRANTED").into());
+    ui.set_perm_note(m.l("Rekam layar: Android selalu bertanya tiap mulai merekam.", "Screen capture: Android asks every time you start recording.").into());
+    ui.set_perm_enter(m.l("Masuk", "Enter").into());
+    ui.set_perm_later(m.l("Nanti saja", "Later").into());
+    let n = got.iter().filter(|g| **g).count();
+    let ready = got[0] && got[1];
+    ui.set_perm_ready(ready);
+    ui.set_perm_frac(n as f32 / 4.0);
+    ui.set_perm_msg(if n == 4 { m.l("Semua beres. Hsin siap.", "All set. Hsin is ready.").to_string() }
+        else if ready { m.l("Yang wajib sudah. Sisanya boleh nanti.", "Required ones done. The rest can wait.").to_string() }
+        else { format!("{} {}", n, m.l("dari 4 izin. Dua yang pertama wajib.", "of 4 granted. The first two are required.")) }.into());
+    let newly = (0..4).find(|&i| was && got[i] && !old.get(i).copied().unwrap_or(false));
+    ui.set_perm_got(ModelRc::new(VecModel::from(got)));
+    if let Some(i) = newly {
+        ui.set_perm_stamp_row(i as i32);
+        play(st, ui, Anim::Stamp);
+    }
+    if !was && !ui.get_intro_on() { play(st, ui, Anim::Perm); }
+}
+
 /// Intro hanya sekali per proses (Activity yang dibuat ulang tidak memutarnya lagi).
 static INTRO_DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Uji host: matikan intro supaya screenshot tidak tertutup.
@@ -124,6 +200,7 @@ fn to_srow(r: &Row) -> SRow {
 
 /// Segarkan layar dari model: halaman Mode/Game lewat `apply`, halaman Setting lewat daftar baris.
 fn sync(m: &Model, ui: &AppWindow, st: &Rc<RefCell<St>>) {
+    sync_perm(m, ui, st);
     let mut st = st.borrow_mut();
     apply(m, ui, &st.icons, &st.games);
     ui.set_sub(st.sub as i32);
@@ -430,7 +507,9 @@ impl Shell {
                     log::info!("tab -> {}", i);
                     if ui.get_tab() != i { m.borrow_mut().cmd(&["snd", "tab"]); }
                     st.borrow_mut().sheet = Sheet::None;
+                    let changed = ui.get_tab() != i;
                     ui.set_tab(i);
+                    if changed { play(&st, &ui, Anim::Enter); }
                     sync(&m.borrow(), &ui, &st);
                 }
             });
@@ -567,14 +646,46 @@ impl Shell {
             ui.set_intro_e(0.0);
             ui.set_intro_on(true);
             let w = ui.as_weak();
+            let st2 = st.clone();
             run_anim(&st, move |e| {
                 let Some(ui) = w.upgrade() else { return false };
-                if e >= 1.6 { ui.set_intro_on(false); return false; }
+                if !ui.get_intro_on() { return false; }
+                if e >= 2.3 {
+                    ui.set_intro_on(false);
+                    if ui.get_perm_on() { play(&st2, &ui, Anim::Perm); }
+                    return false;
+                }
                 ui.set_intro_e(e);
                 true
             });
         }
+        {
+            let (w, st) = (ui.as_weak(), st.clone());
+            ui.on_intro_skip(move || {
+                if let Some(ui) = w.upgrade() {
+                    ui.set_intro_on(false);
+                    if ui.get_perm_on() { play(&st, &ui, Anim::Perm); }
+                }
+            });
+        }
+        {
+            let m = model.clone();
+            ui.on_perm_grant(move |i| {
+                let key = PERM_KEYS[(i.max(0) as usize).min(3)];
+                m.borrow_mut().cmd(&["perm", key]);
+            });
+        }
+        {
+            let (m, w, st) = (model.clone(), ui.as_weak(), st.clone());
+            ui.on_perm_close(move || {
+                let mut mm = m.borrow_mut();
+                mm.cmd(&["perm", "done"]);
+                mm.set("perm.show", "0");
+                if let Some(ui) = w.upgrade() { sync(&mm, &ui, &st); play(&st, &ui, Anim::Enter); }
+            });
+        }
         ui.set_tab(LAST_TAB.load(std::sync::atomic::Ordering::Relaxed));
+        ui.set_slide(ui.get_tab() as f32);
         sync(&model.borrow(), &ui, &st);
         TICKS.with(|t| t.borrow_mut().push(toast_timer));
         Ok(Shell { ui, model, st })

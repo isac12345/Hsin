@@ -89,4 +89,28 @@ internal object InkAvatars {
             c.drawCircle(cx, cy, r - hair * 6f, p)
         }
     }
+
+    private val medal = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val shaders = arrayOfNulls<android.graphics.BitmapShader>(5)
+    private val matrix = android.graphics.Matrix()
+
+    /** Orb "Medali": gambar mengisi penuh lingkaran (diperbesar 14% supaya sapuan kuasnya pas di tepi). Tepi halus lewat shader. */
+    fun drawMedal(ctx: Context, c: Canvas, cx: Float, cy: Float, r: Float, idx: Int, alpha: Int) {
+        val i = idx.coerceIn(0, 4)
+        val bmp = get(ctx, i)
+        medal.shader = null
+        medal.color = BONE
+        medal.alpha = alpha
+        c.drawCircle(cx, cy, r, medal)
+        if (bmp == null) return
+        val sh = shaders[i] ?: android.graphics.BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { shaders[i] = it }
+        val k = 2f * r * 1.14f / Math.min(bmp.width, bmp.height)
+        matrix.setScale(k, k)
+        matrix.postTranslate(cx - bmp.width * k / 2f, cy - bmp.height * k / 2f)
+        sh.setLocalMatrix(matrix)
+        medal.shader = sh
+        medal.alpha = if (idx < 0) alpha * 3 / 5 else alpha
+        c.drawCircle(cx, cy, r, medal)
+        medal.shader = null
+    }
 }
