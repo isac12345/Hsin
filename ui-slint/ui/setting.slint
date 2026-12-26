@@ -47,7 +47,7 @@ component Sw inherits Rectangle {
     background: root.on ? Th.ink : transparent;
     animate background { duration: 150ms; }
     Rectangle {
-        x: root.on ? parent.width - 19px : 2px; y: 2px; width: 14px; height: 14px; border-radius: 7px;
+        x: root.on ? parent.width - 18px : 4px; y: (parent.height - self.height) / 2; width: 14px; height: 14px; border-radius: 7px;
         background: root.on ? Th.paper : Th.ink;
         animate x { duration: 150ms; easing: ease-out; }
     }

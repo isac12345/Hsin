@@ -11,6 +11,13 @@ BASEDIR="$(dirname $(readlink -f "$0"))"
 . "$BASEDIR/libcgroup.sh"
 . "$BASEDIR/libuperf.sh"
 
+# /sdcard belum ada sebelum HP dibuka kuncinya: tunggu dulu, jangan menyimpulkan "uperf.json tidak ada"
+wait_for_storage() {
+    until [ -d /sdcard/Android/data ]; do sleep 5; done
+}
+wait_for_storage
+wait_until_login
+
 if [ ! -f "$USER_PATH/uperf.json" ]; then
     log "[UPERF] uperf.json tidak ditemukan (chipset tidak didukung saat instalasi). Backend Uperf tidak dijalankan."
     exit 0
@@ -20,8 +27,6 @@ if [ ! -x "$BIN_PATH/uperf" ]; then
     log "[UPERF] binary uperf tidak ditemukan/tidak executable. Backend Uperf tidak dijalankan."
     exit 0
 fi
-
-wait_until_login
 
 # Batasan percobaan start (graceful degradation): kalau binary langsung exit
 # (misal config chipset tidak kompatibel - terpantau error

@@ -395,7 +395,7 @@ elif [ -x "$MODDIR/fasrs/fas-rs" ] && [ "${FASRS_API:-0}" -gt 30 ] 2>/dev/null &
         sleep 1
         _fasrs_wait=$((_fasrs_wait + 1))
         if [ "$_fasrs_wait" -ge 60 ]; then
-            echo "[WARN] M6: fas-rs dir ($FASRS_DIR) tidak muncul dalam 60s, skip" >> "$LOG_FILE"
+            echo "[WARN] M6: fas-rs dir ($FASRS_DIR) belum ada setelah 60s (HP belum dibuka kunci?)" >> "$LOG_FILE"
             _fasrs_ok=1
             break
         fi
@@ -412,7 +412,8 @@ elif [ -x "$MODDIR/fasrs/fas-rs" ] && [ "${FASRS_API:-0}" -gt 30 ] 2>/dev/null &
         RUST_BACKTRACE=1 nohup "$MODDIR/fasrs/fas-rs" run "$MODDIR/fasrs/games.toml" >> "$FASRS_LOG" 2>&1 &
         echo "[INFO] fas-rs scheduler started pid=$!" >> "$LOG_FILE"
     else
-        echo "[WARN] fas-rs scheduler tidak dijalankan (FASRS_DIR timeout 60s)" >> "$LOG_FILE"
+        nohup sh "$MODDIR/common/start_fasrs.sh" "$MODDIR" "$LOG_FILE" >/dev/null 2>&1 &
+        echo "[INFO] fas-rs menunggu storage di latar belakang" >> "$LOG_FILE"
     fi
 else
     echo "[WARN] fas-rs dilewati (binary tidak ada, atau syarat API/kernel tidak terpenuhi: API=$FASRS_API kernel=$FASRS_KREL)." >> "$LOG_FILE"

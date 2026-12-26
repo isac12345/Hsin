@@ -358,13 +358,8 @@ object SoundFx {
     }
 
     // Semua bunyi UI = suara Hsin (Wuthering Waves) JP, Mamiko Noto, audio (c) Kuro Games. Tanpa suara sintesis.
+    /** Kejadian khusus punya klip sendiri; sentuhan biasa (ketuk, tab, buka, tutup, saklar) mengambil dari semua klip. */
     private val voiceMap = mapOf(
-        "i_tap" to listOf("Basic_Attack_01", "Basic_Attack_02", "Basic_Attack_03", "Basic_Attack_04", "Basic_Attack_05", "Basic_Attack_06"),
-        "i_tab" to listOf("Dodge_Counter_01", "Dash_01", "Glider_01"),
-        "i_open" to listOf("Dash_01", "Glider_01", "Echo_Transform_01"),
-        "i_close" to listOf("Resonance_Skill_02", "Resonance_Skill_05"),
-        "i_on" to listOf("Supply_Chest_01", "Supply_Chest_02", "Supply_Chest_03"),
-        "i_off" to listOf("Dodge_01", "Heavy_Attack_01", "Heavy_Attack_02"),
         "i_hsin" to listOf("Echo_Summon_01", "Intro_Outro_Skills_01", "Intro_Outro_Skills_02"),
         "i_suhsin" to listOf("Resonance_Skill_03", "Resonance_Liberation_01", "Resonance_Liberation_02"),
         "i_launch" to listOf("Resonance_Skill_01", "Resonance_Liberation_03", "Resonance_Liberation_04", "Resonance_Liberation_05", "Resonance_Liberation_06"),
@@ -374,48 +369,47 @@ object SoundFx {
         "i_warn" to listOf("Hit_01", "Hit_02", "Injured_01", "Injured_02"),
         "i_notif" to listOf("Sensor_01", "Enemies_Near_01"),
     )
-    /** Klip yang sudah disiapkan untuk satu kejadian: nama (untuk tidak mengulang) dan id SoundPool. */
-    private class Clip(val name: String, val id: Int)
-    private var pool: android.media.SoundPool? = null
-    private val nextClip = HashMap<String, Clip>()
-    private val lastClip = HashMap<String, Clip>()
-    private val voiceReady = HashSet<Int>()
+    private val bag = ArrayDeque<String>()
+    private val lastOf = HashMap<String, String>()
+    private var lastTouch = ""
     private val pick = java.util.Random()
-    @Volatile private var lastStream = 0
+    private var player: android.media.MediaPlayer? = null
 
-    /** Acak satu klip kejadian ini (bukan yang barusan) lalu muat. Hanya satu cadangan per kejadian supaya memori kecil. */
-    private fun prepare(ctx: android.content.Context, sp: android.media.SoundPool, k: String, last: String?) {
-        val all = voiceMap[k] ?: return
-        val choices = all.filter { it != last }.ifEmpty { all }
-        val name = choices[pick.nextInt(choices.size)]
-        try { nextClip[k] = Clip(name, ctx.assets.openFd("voice/$name.ogg").use { sp.load(it, 1) }) } catch (_: Throwable) { }
+    /** Kocok semua klip; tiap klip keluar sekali sebelum ada yang terulang. */
+    private fun fromBag(ctx: android.content.Context): String? {
+        if (bag.isEmpty()) {
+            val all = ctx.assets.list("voice")?.filter { it.endsWith(".ogg") }?.map { it.removeSuffix(".ogg") }.orEmpty().shuffled(pick)
+            bag.addAll(all)
+            if (bag.size > 1 && bag.first() == lastTouch) bag.addLast(bag.removeFirst())
+        }
+        return bag.removeFirstOrNull()?.also { lastTouch = it }
     }
 
-    /** Muat satu klip acak per kejadian (dipanggil saat Prefs dibuat) supaya bunyi pertama tidak hilang. */
-    @Synchronized fun warm(ctx: android.content.Context) {
-        if (pool != null) return
-        try {
-            val sp = android.media.SoundPool.Builder().setMaxStreams(2)
-                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-                .build()
-            sp.setOnLoadCompleteListener { _, id, st -> if (st == 0) synchronized(voiceReady) { voiceReady.add(id) } }
-            pool = sp
-            for (k in voiceMap.keys) prepare(ctx, sp, k, null)
-        } catch (_: Throwable) { }
+    private fun fromPool(k: String, all: List<String>): String {
+        val choices = all.filter { it != lastOf[k] }.ifEmpty { all }
+        return choices[pick.nextInt(choices.size)].also { lastOf[k] = it }
     }
 
-    @Synchronized private fun voice(p: Prefs, k: String, vol: Float) {
-        warm(p.appCtx)
-        val sp = pool ?: return
-        val next = nextClip[k]
-        val fresh = next != null && synchronized(voiceReady) { next.id in voiceReady }
-        // klip baru belum selesai dimuat (ketukan beruntun): pakai yang barusan
-        val c = (if (fresh) next else lastClip[k]) ?: return
-        if (lastStream != 0) sp.stop(lastStream)
-        lastStream = sp.play(c.id, vol, vol, 1, 0, 1f)
-        if (fresh) {
-            lastClip.put(k, c)?.let { old -> sp.unload(old.id); synchronized(voiceReady) { voiceReady.remove(old.id) } }
-            prepare(p.appCtx, sp, k, c.name)
+    private fun stopPlayer() {
+        try { player?.release() } catch (_: Throwable) { }
+        player = null
+    }
+
+    /** MediaPlayer membaca langsung dari aset: klip panjang utuh dan tidak ada yang ditimbun di memori. */
+    private fun voice(ctx: android.content.Context, k: String, vol: Float) {
+        exec.execute {
+            try {
+                val name = voiceMap[k]?.let { fromPool(k, it) } ?: fromBag(ctx) ?: return@execute
+                stopPlayer()
+                val mp = android.media.MediaPlayer()
+                player = mp
+                mp.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                ctx.assets.openFd("voice/$name.ogg").use { mp.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
+                mp.setVolume(vol, vol)
+                mp.setOnCompletionListener { done -> exec.execute { if (player === done) stopPlayer() } }
+                mp.prepare()
+                mp.start()
+            } catch (_: Throwable) { stopPlayer() }
         }
     }
 
@@ -423,6 +417,6 @@ object SoundFx {
     fun play(p: Prefs, kind: String) {
         if (!p.soundOn) return
         val vol = (p.soundVol / 100f).coerceIn(0.1f, 1f)
-        voice(p, alias(kind), vol)
+        voice(p.appCtx, alias(kind), vol)
     }
 }

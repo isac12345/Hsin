@@ -67,6 +67,27 @@ fn gone(sh: &Shell) {
 }
 fn quiet(sh: &Shell) -> Vec<String> { sh.take_cmds().into_iter().filter(|c| !c.starts_with("snd\t")).collect() }
 
+/// Jarak bulatan ke tepi saklar menyala (kiri, kanan, atas, bawah). Saklar = blok terang; bulatan = pulau gelap di dalamnya.
+fn knob_gaps(buf: &SharedPixelBuffer<Rgb8Pixel>, width: u32, xs: std::ops::Range<usize>, ys: std::ops::Range<usize>) -> (usize, usize, usize, usize) {
+    let px = buf.as_slice();
+    let lum = |x: usize, y: usize| { let p = px[y * width as usize + x]; (p.r as u32 + p.g as u32 + p.b as u32) / 3 };
+    let pts: Vec<(usize, usize)> = ys.clone().flat_map(|y| xs.clone().map(move |x| (x, y))).filter(|&(x, y)| lum(x, y) > 170).collect();
+    let (x0, x1) = (pts.iter().map(|p| p.0).min().unwrap(), pts.iter().map(|p| p.0).max().unwrap());
+    let (y0, y1) = (pts.iter().map(|p| p.1).min().unwrap(), pts.iter().map(|p| p.1).max().unwrap());
+    let dark = |x: usize, y: usize| lum(x, y) < 128;
+    // gelap yang tersambung ke tepi kotak = latar di sudut bulat, bukan bulatan
+    let mut outside = std::collections::HashSet::new();
+    let mut stack: Vec<(usize, usize)> = (x0..=x1).flat_map(|x| [(x, y0), (x, y1)]).chain((y0..=y1).flat_map(|y| [(x0, y), (x1, y)])).collect();
+    while let Some((x, y)) = stack.pop() {
+        if x < x0 || x > x1 || y < y0 || y > y1 || !dark(x, y) || !outside.insert((x, y)) { continue; }
+        stack.extend([(x + 1, y), (x.wrapping_sub(1), y), (x, y + 1), (x, y.wrapping_sub(1))]);
+    }
+    let knob: Vec<(usize, usize)> = (y0..=y1).flat_map(|y| (x0..=x1).map(move |x| (x, y))).filter(|&(x, y)| dark(x, y) && !outside.contains(&(x, y))).collect();
+    let (a, b) = (knob.iter().map(|p| p.0).min().unwrap(), knob.iter().map(|p| p.0).max().unwrap());
+    let (c, d) = (knob.iter().map(|p| p.1).min().unwrap(), knob.iter().map(|p| p.1).max().unwrap());
+    (a - x0, x1 - b, c - y0, y1 - d)
+}
+
 #[test]
 fn layar_dan_perilaku() {
     let win = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
@@ -264,7 +285,12 @@ fn layar_dan_perilaku() {
         let b = shot(&win, w, h, name);
         assert!(nonblank(&b) > 3000, "{name} kosong");
         win.set_size(PhysicalSize::new(w, 900));
-        shot(&win, w, 900, &format!("{}_tinggi", name));
+        let tall = shot(&win, w, 900, &format!("{}_tinggi", name));
+        // saklar "Animasi HSIN" menyala: bulatan harus di tengah tinggi dan berjarak sama ke tepi kanan
+        if *name == "setting_umum" {
+            let (l, r, t, b) = knob_gaps(&tall, w, 715..775, 360..395);
+            assert!((t as i32 - b as i32).abs() <= 1 && (r as i32 - t as i32).abs() <= 1, "saklar tidak simetris: kiri {l} kanan {r} atas {t} bawah {b}");
+        }
         win.set_size(PhysicalSize::new(w, h));
     }
     // grafik sesi FPS: buka detail, ada baris grafik, tutup lagi

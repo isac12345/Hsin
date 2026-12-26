@@ -110,7 +110,7 @@ component ModeCard inherits Rectangle {
             border-width: 1.8px; border-color: root.fg;
             background: root.thermal-on ? root.fg : transparent;
             Rectangle {
-                x: root.thermal-on ? parent.width - 18px : 2px; y: 2px; width: 14px; height: 14px; border-radius: 7px;
+                x: root.thermal-on ? parent.width - 18px : 4px; y: (parent.height - self.height) / 2; width: 14px; height: 14px; border-radius: 7px;
                 background: root.thermal-on ? Th.ink : root.fg;
                 animate x { duration: 160ms; easing: ease-out; }
             }
