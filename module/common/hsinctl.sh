@@ -480,6 +480,7 @@ cmd_gamefx() {
             printf 'downscale=%s\n' "$(gh_opt_get "$2" downscale off)"
             printf 'fps=%s\n' "$(gh_opt_get "$2" fps off)"
             printf 'preload=%s\n' "$(gh_opt_get "$2" preload off)"
+            printf 'screen=%s\n' "$(gh_opt_get "$2" screen off)"
             printf 'cpu=%s\n' "$(gh_opt_get "$2" cpu off)"
             printf 'gpucap=%s\n' "$([ "$(cat "$STATE_DIR/.gh_active" 2>/dev/null)" = "$2" ] && cat "$STATE_DIR/.gpu_cap" 2>/dev/null)"
             printf 'preset=%s\n' "$(gh_opt_get "$2" PRESET manual)"
@@ -489,15 +490,20 @@ cmd_gamefx() {
             valid_pkg "$2" || { echo "ERROR: package tidak valid"; return 1; }
             case "$3" in
                 gamemode|downscale|fps|preload|cpu) gh_opt_set "$2" "$3" "$4" ;;
+                screen)
+                    gh_opt_set "$2" screen "$4" || return 1
+                    # skala lama milik Game Mode dibuang supaya tidak menumpuk, lalu dipasang ulang sesuai cara baru
+                    _gh_gamecmd_ok && cmd game reset "$2" >/dev/null 2>&1
+                    gh_rearm_or_unarm "$2" >/dev/null 2>&1; return 0 ;;
                 render) gh_render_set "$2" "$4" ;;
-                *) echo "ERROR: kunci = gamemode|downscale|fps|preload|cpu|render"; return 1 ;;
+                *) echo "ERROR: kunci = gamemode|downscale|fps|preload|cpu|render|screen"; return 1 ;;
             esac
             ;;
         live)   # atur langsung saat game jalan: <pkg> <cpu|gpu> <persen>
             valid_pkg "$2" || { echo "ERROR: package tidak valid"; return 1; }
             gh_live_set "$2" "$3" "$4" ;;
         list) gh_opt_list; gh_render_list | sed 's/^\([^:]*\):/\1:render=/' ;;
-        *) echo "Usage: gamefx get <pkg> | set <pkg> <gamemode|downscale|fps|preload|cpu|render> <nilai> | live <pkg> <cpu|gpu> <persen> | list"; return 1 ;;
+        *) echo "Usage: gamefx get <pkg> | set <pkg> <gamemode|downscale|fps|preload|cpu|render|screen> <nilai> | live <pkg> <cpu|gpu> <persen> | list"; return 1 ;;
     esac
 }
 

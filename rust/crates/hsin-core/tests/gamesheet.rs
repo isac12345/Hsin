@@ -14,12 +14,12 @@ fn suhsin_sheet_has_all_controls_hsin_only_res() {
     let m = model();
     let v = view(&m, &Sheet::Game { pkg: "com.a".into(), confirm: false });
     assert_eq!(v.title, "Alpha");
-    assert_eq!(keys(&v), ["s:mode", "s:fps", "s:res", "s:cpu", "s:render", "s:dex", "s:del"]);
+    assert_eq!(keys(&v), ["s:mode", "s:fps", "s:res", "s:way", "s:cpu", "s:render", "s:dex", "s:del"]);
     assert_eq!(v.rows[1].opts, ["30", "60", "Bebas"]);
     assert_eq!(v.rows[1].sel, 1);
-    assert!(v.rows[3].enabled);
+    assert!(v.rows[4].enabled);
     let v = view(&m, &Sheet::Game { pkg: "com.b".into(), confirm: false });
-    assert_eq!(keys(&v), ["s:mode", "s:res", "s:dex", "s:del"]);
+    assert_eq!(keys(&v), ["s:mode", "s:res", "s:way", "s:dex", "s:del"]);
     assert_eq!(v.rows[1].sel, 1); // 85%
     assert!(v.rows[0].first && v.rows.last().unwrap().last);
 }
@@ -165,4 +165,30 @@ fn freeze_list_arriving_late_keeps_user_changes() {
     assert_eq!(v.rows.iter().map(|r| r.on).collect::<Vec<_>>(), [true, false, true]);
     event(&mut m, &mut s, "foot:go", Ev::Click(1));
     assert_eq!(m.take_cmds(), ["freeze\tcom.a\t"]); // com.d tidak disentuh
+}
+
+#[test]
+fn resolusi_menyebut_persen_turun_dan_hasilnya() {
+    let mut m = model();
+    m.push("set screen.short 1080\ngames.clear\ngame com.a|Alpha|hsin|60|50|100|default|0||1\ngame com.b|Beta|suhsin|60|100|100|default|0||0\n");
+    let v = view(&m, &Sheet::Game { pkg: "com.a".into(), confirm: false });
+    let res = v.rows.iter().find(|r| r.key == "s:res").unwrap();
+    assert_eq!(res.opts, ["100%", "85%", "70%", "60%", "50%"]);
+    assert_eq!(res.sel, 4);
+    assert!(res.desc.contains("Turun 50%") && res.desc.contains("1080p jadi 540p"), "{}", res.desc);
+    let way = v.rows.iter().find(|r| r.key == "s:way").unwrap();
+    assert_eq!(way.sel, 1);
+    let v = view(&m, &Sheet::Game { pkg: "com.b".into(), confirm: false });
+    assert_eq!(v.rows.iter().find(|r| r.key == "s:way").unwrap().sel, 0);
+    assert!(v.rows.iter().find(|r| r.key == "s:res").unwrap().desc.contains("1080p"));
+}
+
+#[test]
+fn cara_downscale_dikirim_ke_kotlin() {
+    let mut m = model();
+    let mut s = Sheet::Game { pkg: "com.a".into(), confirm: false };
+    event(&mut m, &mut s, "s:way", Ev::Chip(1));
+    event(&mut m, &mut s, "s:way", Ev::Chip(0));
+    event(&mut m, &mut s, "s:res", Ev::Chip(4));
+    assert_eq!(m.take_cmds(), ["game.set\tcom.a\tway\tscreen", "game.set\tcom.a\tway\tgame", "game.set\tcom.a\tres\t50"]);
 }

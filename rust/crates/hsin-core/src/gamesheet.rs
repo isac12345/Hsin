@@ -113,6 +113,18 @@ fn finish(mut rows: Vec<Row>) -> Vec<Row> {
     rows
 }
 
+/// "Turun 30%: 576p jadi 402p." (dibulatkan genap seperti modul); tanpa ukuran layar hanya persennya.
+fn res_desc(m: &Model, pct: i32) -> String {
+    let short = m.num("screen.short", 0);
+    if pct >= 100 || pct <= 0 {
+        let now = if short > 0 { format!(" ({}p)", short) } else { String::new() };
+        return format!("{}{}. {}", m.l("Resolusi asli", "Native resolution"), now, m.l("Turunkan hanya bila FPS kurang.", "Lower only if FPS is short."));
+    }
+    let cut = format!("{} {}%", m.l("Turun", "Down"), 100 - pct);
+    if short <= 0 { return format!("{}.", cut); }
+    format!("{}: {}p {} {}p.", cut, short, m.l("jadi", "to"), short * pct / 100 / 2 * 2)
+}
+
 pub fn view(m: &Model, s: &Sheet) -> SheetView {
     match s {
         Sheet::None => SheetView::default(),
@@ -156,9 +168,21 @@ fn game_view(m: &Model, pkg: &str, confirm: bool) -> SheetView {
     r.key = "s:res".into();
     r.title = m.l("Resolusi", "Resolution").into();
     r.tag = m.l("Eksperimen", "Experimental").into();
-    r.desc = m.l("Saran 100%. Turun hanya bila FPS kurang.", "Suggest 100%. Lower only if FPS is short.").into();
+    r.desc = res_desc(m, g.res);
     r.opts = RES.iter().map(|v| format!("{}%", v)).collect();
     r.sel = RES.iter().position(|&x| x == g.res).map(|i| i as i32).unwrap_or(-1);
+    rows.push(r);
+
+    let mut r = row(kind::CHIPS);
+    r.key = "s:way".into();
+    r.title = m.l("Cara turunkan", "How to lower").into();
+    r.desc = if g.screen {
+        m.l("Seluruh layar diperkecil saat game ini dibuka, lalu normal lagi saat keluar.", "The whole screen shrinks while this game is open and returns when you leave.")
+    } else {
+        m.l("Hanya gambar game. Kalau gambarnya tetap tajam, game ini tidak mendukung: pilih Layar.", "Game picture only. If it stays sharp, this game ignores it: pick Screen.")
+    }.into();
+    r.opts = vec![m.l("Mode game", "Game mode").into(), m.l("Layar", "Screen").into()];
+    r.sel = g.screen as i32;
     rows.push(r);
 
     if su {
@@ -205,7 +229,7 @@ fn game_view(m: &Model, pkg: &str, confirm: bool) -> SheetView {
     v
 }
 
-const RES: [i32; 4] = [100, 85, 70, 55];
+const RES: [i32; 5] = [100, 85, 70, 60, 50];
 const RENDERS: [&str; 3] = ["default", "skiagl", "skiavk"];
 
 fn pick_view(m: &Model, p: &Picker) -> SheetView {
@@ -276,6 +300,11 @@ pub fn event(m: &mut Model, s: &mut Sheet, key: &str, ev: Ev) -> bool {
                         if let Some(g) = m.games.iter_mut().find(|g| g.pkg == pkg) { g.fps = if o == 0 { 240 } else { o }; }
                         m.cmd(&["game.set", &pkg, "fps", &if o == 0 { "off".to_string() } else { o.to_string() }]);
                     }
+                }
+                ("s:way", Ev::Chip(i)) => {
+                    let screen = i == 1;
+                    if let Some(g) = m.games.iter_mut().find(|g| g.pkg == pkg) { g.screen = screen; }
+                    m.cmd(&["game.set", &pkg, "way", if screen { "screen" } else { "game" }]);
                 }
                 ("s:res", Ev::Chip(i)) => {
                     if let Some(&r) = RES.get(i) {

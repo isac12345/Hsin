@@ -160,7 +160,7 @@ class UiBackend(appCtx: Context, private val scope: CoroutineScope, private val 
         val cpu = o["cpu"]?.toIntOrNull() ?: 100
         val render = pair?.second ?: "default"
         val mode = if (g.profile == "performance" || g.profile == "puncak") "suhsin" else "hsin"
-        "${g.pkg}|${vm.label(g.pkg).replace('|', ' ')}|$mode|$fps|$res|$cpu|$render|0|${fpsOptions(g.pkg, if (fpsV == "off" || fpsV == null) 0 else fps)}"
+        "${g.pkg}|${vm.label(g.pkg).replace('|', ' ')}|$mode|$fps|$res|$cpu|$render|0|${fpsOptions(g.pkg, if (fpsV == "off" || fpsV == null) 0 else fps)}|${if (o["screen"] == "on") 1 else 0}"
     }
 
     /**
@@ -184,6 +184,14 @@ class UiBackend(appCtx: Context, private val scope: CoroutineScope, private val 
         return (nums.sorted().map { it.toString() } + "off").joinToString(",")
     }
 
+    /** Sisi pendek layar yang sedang dipakai (ikut override wm size), untuk keterangan resolusi per game. */
+    private fun screenShort(): Int {
+        val wm = ctx.getSystemService(android.content.Context.WINDOW_SERVICE) as android.view.WindowManager
+        val p = android.graphics.Point()
+        @Suppress("DEPRECATION") wm.defaultDisplay.getRealSize(p)
+        return minOf(p.x, p.y)
+    }
+
     private fun pushState() {
         val sb = StringBuilder()
         val s = vm.status
@@ -201,6 +209,7 @@ class UiBackend(appCtx: Context, private val scope: CoroutineScope, private val 
         sb.put("fps", fpsNow.toString())
         sb.put("temp", Math.round(s.tempC).toString())
         sb.put("ram.free", ramFreeMb().toString())
+        sb.put("screen.short", screenShort().toString())
         val lg = vm.prefs.lastGame
         sb.put("lastgame.pkg", lg)
         sb.put("lastgame.label", if (lg.isEmpty()) "" else vm.label(lg))
@@ -387,6 +396,11 @@ class UiBackend(appCtx: Context, private val scope: CoroutineScope, private val 
             "res" -> scope.launch {
                 val pct = v.toIntOrNull() ?: 100
                 val r = Hsin.setGamefx(pkg, "downscale", dsValue(pct))
+                if (!r.ok) vm.toast(r.out.lines().firstOrNull { it.isNotBlank() } ?: "Gagal")
+                reloadFx(true)
+            }
+            "way" -> scope.launch {
+                val r = Hsin.setGamefx(pkg, "screen", if (v == "screen") "on" else "off")
                 if (!r.ok) vm.toast(r.out.lines().firstOrNull { it.isNotBlank() } ?: "Gagal")
                 reloadFx(true)
             }

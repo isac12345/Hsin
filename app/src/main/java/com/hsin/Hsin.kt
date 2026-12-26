@@ -234,7 +234,7 @@ object Hsin {
 
     suspend fun setGamefx(pkg: String, key: String, v: String): Root.Res {
         if (!PKG_RE.matches(pkg)) return Root.Res(1, "ERROR: package tidak valid")
-        if (key !in setOf("gamemode", "downscale", "fps", "preload", "cpu")) return Root.Res(1, "ERROR: opsi tidak dikenal")
+        if (key !in setOf("gamemode", "downscale", "fps", "preload", "cpu", "screen")) return Root.Res(1, "ERROR: opsi tidak dikenal")
         if (!Regex("^[a-z0-9.]+$").matches(v)) return Root.Res(1, "ERROR: nilai tidak valid")
         return ctl("gamefx set $pkg $key $v")
     }

@@ -18,6 +18,8 @@ pub struct GameInfo {
     pub res: i32,
     pub cpu: i32,
     pub dex: bool,
+    /// true = downscale lewat ukuran layar (wm size), false = Game Mode Android
+    pub screen: bool,
     /// maks 5 batas FPS; 0 = bebas
     pub fps_opts: Vec<i32>,
 }
@@ -179,6 +181,7 @@ impl Model {
                         cpu: atoi(at(&f, 5)),
                         render: if at(&f, 6).is_empty() { "default".into() } else { at(&f, 6).into() },
                         dex: at(&f, 7) == "1",
+                        screen: at(&f, 9) == "1",
                         fps_opts: Vec::new(),
                     };
                     for t in at(&f, 8).split(',') {

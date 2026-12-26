@@ -43,6 +43,7 @@ GH_GM_REARM="$GH_STATE/.gh_gm_rearm"   # game yang overridenya harus dipasang ul
 GH_ANGLE_PREV="$GH_STATE/.gh_angle_prev"
 GH_PRELOAD_T="$GH_STATE/.gh_preload_t"
 GH_CONF="$GH_STATE/app.conf"
+GH_SCR_PREV="$GH_STATE/.gh_screen_prev"        # pkg|persen|size override|density override|waktu
 GH_GRACE="${HSIN_GB_GRACE:-1}"
 GH_PRIO_EVERY=45
 GH_RENDER_TIMEOUT=90
@@ -189,6 +190,8 @@ gh_opt_set() {
                 *) [ "$3" -ge 10 ] && [ "$3" -le 240 ] || { echo "ERROR: fps = off atau angka 10 sampai 240"; return 1; } ;; esac ;;
         preload)
             case "$3" in off|default|on) ;; *) echo "ERROR: preload = off|on"; return 1 ;; esac ;;
+        screen)
+            case "$3" in off|default|on) ;; *) echo "ERROR: screen = off|on"; return 1 ;; esac ;;
         cpu)
             # batas frekuensi CPU maksimum per game, dalam persen urutan frekuensi (30-99); off = tanpa batas
             case "$3" in off|default) ;; ''|*[!0-9]*) echo "ERROR: cpu = off atau 20 sampai 100"; return 1 ;;
@@ -197,13 +200,13 @@ gh_opt_set() {
             case "$3" in grafik|stabil|performa|auto|default) ;; *) echo "ERROR: PRESET = grafik|stabil|performa|auto|default"; return 1 ;; esac ;;
         AUTO)
             case "$3" in on|off|default) ;; *) echo "ERROR: AUTO = on|off"; return 1 ;; esac ;;
-        *) echo "ERROR: opsi tidak dikenal (PRIO|DND|LITE|HZ|OVD|gamemode|downscale|fps|preload|cpu|PRESET|AUTO)"; return 1 ;;
+        *) echo "ERROR: opsi tidak dikenal (PRIO|DND|LITE|HZ|OVD|gamemode|downscale|fps|preload|cpu|screen|PRESET|AUTO)"; return 1 ;;
     esac
     touch "$GH_OPTS" 2>/dev/null || { echo "ERROR: gagal tulis"; return 1; }
     grep -v "^$(_gh_re "$1"):$2=" "$GH_OPTS" > "$GH_OPTS.tmp.$$" 2>/dev/null
     _gos_rm=0
     [ "$3" = "default" ] && _gos_rm=1
-    case "$2" in gamemode|downscale|fps|preload|OVD|cpu) [ "$3" = off ] && _gos_rm=1 ;; esac
+    case "$2" in gamemode|downscale|fps|preload|OVD|cpu|screen) [ "$3" = off ] && _gos_rm=1 ;; esac
     [ "$2" = cpu ] && [ "$3" = 100 ] && _gos_rm=1   # 100% = tanpa batas
     [ "$_gos_rm" = 1 ] || printf '%s:%s=%s\n' "$1" "$2" "$3" >> "$GH_OPTS.tmp.$$"
     mv -f "$GH_OPTS.tmp.$$" "$GH_OPTS" && echo "OK: $1 $2=$3"
@@ -538,6 +541,67 @@ _gh_render_restore() {
     fi
 }
 
+# ---------------------------------------------------------------- 0a. downscale layar (cadangan Game Mode)
+# Untuk game yang mengabaikan `cmd game --downscale`: seluruh layar diperkecil lewat `wm size`, dan `wm density`
+# diturunkan sebanding supaya ukuran tampilan (dp) tetap. Ukuran asal disimpan SEBELUM mengubah apa pun.
+# Persen dihitung dari ukuran yang sedang dipakai (override pengguna bila ada).
+_gh_screen_wanted() { [ "$(_gh_opt "$1" screen)" = on ] && [ "$(_gh_opt "$1" LITE)" != "1" ]; }
+
+_gh_wm_get() {   # $1=size|density $2=Physical|Override
+    wm "$1" 2>/dev/null | sed -n "s/^$2 $1: *//p" | tail -n 1 | tr -d '\r'
+}
+
+_gh_screen_on() {
+    _gh_screen_wanted "$1" || return 0
+    _gsp=$(_gh_opt "$1" downscale)
+    case "$_gsp" in 0.[0-9]) _gsp=${_gsp#0.}0 ;; 0.[0-9][0-9]) _gsp=${_gsp#0.}; _gsp=${_gsp#0} ;; *) return 0 ;; esac
+    _gh_num "$_gsp" && [ "$_gsp" -ge 30 ] && [ "$_gsp" -le 99 ] || return 0
+    if [ -f "$GH_SCR_PREV" ]; then
+        case "$(cat "$GH_SCR_PREV" 2>/dev/null)" in "$1|$_gsp|"*) return 0 ;; esac
+        _gh_screen_off
+        [ -f "$GH_SCR_PREV" ] && return 0
+    fi
+    command -v wm >/dev/null 2>&1 || return 0
+    _gso=$(_gh_wm_get size Override); _gsz=${_gso:-$(_gh_wm_get size Physical)}
+    _gdo=$(_gh_wm_get density Override); _gdn=${_gdo:-$(_gh_wm_get density Physical)}
+    _gsw=${_gsz%x*}; _gsh=${_gsz#*x}
+    _gh_num "$_gsw" && _gh_num "$_gsh" && _gh_num "$_gdn" || { _gh_log WARN "layar: wm size/density tidak terbaca"; return 0; }
+    if [ "$_gsw" -le "$_gsh" ]; then _gss=$_gsw; else _gss=$_gsh; fi
+    _gns=$(( (_gss * _gsp / 100) / 2 * 2 ))
+    _gnw=$(( (_gsw * _gns / _gss) / 2 * 2 )); _gnh=$(( (_gsh * _gns / _gss) / 2 * 2 ))
+    _gnd=$(( (_gdn * _gns + _gss / 2) / _gss ))
+    [ "$_gns" -ge 240 ] && [ "$_gnd" -ge 72 ] || return 0
+    printf '%s|%s|%s|%s|%s\n' "$1" "$_gsp" "$_gso" "$_gdo" "$(_gh_now)" > "$GH_SCR_PREV" 2>/dev/null || return 0
+    wm size "${_gnw}x${_gnh}" >/dev/null 2>&1
+    wm density "$_gnd" >/dev/null 2>&1
+    if [ "$(_gh_wm_get size Override)" != "${_gnw}x${_gnh}" ]; then
+        _gh_log WARN "layar: wm size ${_gnw}x${_gnh} ditolak"
+        _gh_screen_off
+        return 0
+    fi
+    _gh_log APPLIED "layar ${_gsp}% untuk $1: ${_gsz} -> ${_gnw}x${_gnh}, density ${_gdn} -> ${_gnd}"
+}
+
+_gh_screen_off() {
+    [ -f "$GH_SCR_PREV" ] || return 0
+    IFS='|' read -r _gsk _gsq _gso _gdo _gst < "$GH_SCR_PREV"
+    case "$_gso" in ''|[0-9]*x[0-9]*) ;; *) _gso="" ;; esac
+    case "$_gdo" in *[!0-9]*) _gdo="" ;; esac
+    command -v wm >/dev/null 2>&1 || return 0
+    if [ -n "$_gso" ]; then wm size "$_gso" >/dev/null 2>&1; else wm size reset >/dev/null 2>&1; fi
+    _gsa=$?
+    if [ -n "$_gdo" ]; then wm density "$_gdo" >/dev/null 2>&1; else wm density reset >/dev/null 2>&1; fi
+    _gsb=$?
+    # penanda baru dihapus bila benar kembali; kalau gagal (mis. saat boot) dicoba lagi oleh gh_tick
+    if [ "$_gsa" = 0 ] && [ "$_gsb" = 0 ] && [ "$(_gh_wm_get size Override)" = "$_gso" ]; then
+        rm -f "$GH_SCR_PREV"
+        _gh_log RESTORED "layar dikembalikan ke ${_gso:-ukuran fisik}"
+    else
+        printf '%s|%s|%s|%s|0\n' "$_gsk" "$_gsq" "$_gso" "$_gdo" > "$GH_SCR_PREV" 2>/dev/null   # waktu 0 = coba lagi di tick berikut
+        _gh_log WARN "layar belum bisa dikembalikan, dicoba lagi"
+    fi
+}
+
 # monkey mengembalikan kode 0 walau tidak ada activity; hasilnya hanya terbaca dari teks keluarannya.
 _gh_monkey_launch() {
     _ghm_o=$(monkey -p "$1" -c android.intent.category.LAUNCHER 1 2>&1)
@@ -573,6 +637,7 @@ gh_launch() {
         _ghl_be=""
     fi
     # Game Mode API (mode + downscale) juga hanya efektif penuh bila dipasang sebelum proses game mulai
+    _gh_screen_on "$1"
     _gh_gm_on "$1"
     _gh_preload "$1"
     _ghl_c=$(cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "$1" 2>/dev/null | tail -n 1 | tr -d '\r')
@@ -596,6 +661,7 @@ gh_launch() {
     esac
     if [ "$_ghl_ok" != 1 ]; then
         _gh_log WARN "launch gagal untuk $1: tidak ada activity yang bisa dibuka"
+        _gh_screen_off
         echo "ERROR: game tidak bisa dibuka ($1 tidak terpasang atau tidak punya activity launcher)"
         return 1
     fi
@@ -616,6 +682,7 @@ _gh_gm_on() {
     _ghg_mode=$(gh_opt_get "$_ghg_pkg" gamemode off)
     _ghg_ds=$(gh_opt_get "$_ghg_pkg" downscale off)
     _ghg_fps=$(gh_opt_get "$_ghg_pkg" fps off)
+    _gh_screen_wanted "$_ghg_pkg" && _ghg_ds=off   # layar sudah diperkecil, jangan dobel
     [ "$_ghg_mode" = off ] && [ "$_ghg_ds" = off ] && [ "$_ghg_fps" = off ] && return 0
     gh_feat_ok gamemode || return 0
     gh_feat_ok downscale || _ghg_ds=off
@@ -713,6 +780,7 @@ gh_prearm() {   # $1=pkg
     _ghg_ds=$(gh_opt_get "$_ghg_pkg" downscale off)
     _ghg_fps=$(gh_opt_get "$_ghg_pkg" fps off)
     gh_feat_ok downscale || _ghg_ds=off
+    _gh_screen_wanted "$_ghg_pkg" && _ghg_ds=off
     case "$_ghg_mode" in
         standard) _ghg_mn=1 ;; performance) _ghg_mn=2 ;; battery) _ghg_mn=3 ;; *) _ghg_mn=2 ;;
     esac
@@ -1112,6 +1180,7 @@ gh_start() {
         _gh_ovd start "$1"
     fi
     _gh_cpu_on "$1"
+    _gh_screen_on "$1"
     _gh_gm_on "$1"
     _gh_preload "$1"
     command -v mf_start_clean >/dev/null 2>&1 && mf_start_clean "$1"
@@ -1124,6 +1193,7 @@ gh_stop() {
     rm -f "$GH_MARK" "$GH_PEND" "$GH_PRIO_T" "$GH_PIN"
     # Puncak bebas (_all) tidak terikat game: hanya Puncak milik game ini yang ikut ditutup.
     if _gh_ovd_exists && [ "$(sed -n '1p' "$GH_STATE/.ovd_active" 2>/dev/null)" != "_all" ]; then _gh_ovd stop "game selesai"; fi
+    _gh_screen_off
     _gh_cpu_off
     _gh_gpu_off
     _gh_dnd_off
@@ -1201,6 +1271,14 @@ gh_tick() {
     # Tidak ada game aktif tapi ada sisa state (monitor mati mendadak, peluncuran tanpa masuk game)
     if [ -f "$GH_DND_PREV" ] || [ -f "$GH_REF_PREV" ] || [ -f "$GH_SF_MARK" ]; then
         gh_stop
+    fi
+    # layar: peluncuran yang tidak pernah masuk game, atau pemulihan yang tadi gagal
+    if [ -f "$GH_SCR_PREV" ]; then
+        _ght_s=""; read -r _ght_s < "$GH_SCR_PREV" 2>/dev/null
+        _ght_s=${_ght_s##*\|}
+        if ! _gh_num "$_ght_s" || [ $((_ght_now - _ght_s)) -ge "$GH_RENDER_TIMEOUT" ]; then
+            _gh_screen_off
+        fi
     fi
     if [ -f "$GH_REND_PREV" ]; then
         _ght_r=$(sed -n '1p' "$GH_REND_PREV" 2>/dev/null)
