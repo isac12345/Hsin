@@ -46,7 +46,7 @@ jobs:
       - name: Selftest modul (dash, mirip shell HP)
         run: |
           sudo apt-get install -y dash >/dev/null 2>&1 || true
-          for t in test_own test_adapt test_tahap1 test_tahap2 test_screen test_audit_d test_fpsd test_map test_audit test_games_installed; do
+          for t in test_own test_adapt test_tahap1 test_tahap2 test_screen test_carry test_voice test_audit_d test_fpsd test_map test_audit test_games_installed; do
             dash tools/selftest/$t.sh > "/tmp/$t.log" 2>&1 || { tail -n 30 "/tmp/$t.log"; echo "GAGAL: $t"; exit 1; }
             tail -n 1 "/tmp/$t.log"
           done

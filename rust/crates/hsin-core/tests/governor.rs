@@ -169,3 +169,54 @@ fn spike_berulang_tidak_bolak_balik() {
     assert_eq!(f.len(), 1, "{:?}", f);
     assert!(f[0].0 >= 28_000 && f[0].0 <= 30_000, "{:?}", f);
 }
+
+#[test]
+fn dorongan_yang_tidak_membantu_dilepas() {
+    // laporan HP 26 Des: lantai 90% bertahan 7 menit, FPS tetap 21-25 dari target 30
+    let c = Config { target_fps: 30.0, ..cfg() };
+    let mut st = State::default();
+    let f = floors(&run(&mut st, s(23.0), &c, 0, 40_000));
+    let lepas = f.iter().find(|x| x.1 == 0 && x.2 == 0).expect("dorongan tidak pernah dilepas");
+    assert!(lepas.0 <= 25_000, "{:?}", f);
+    assert!(f.iter().all(|x| x.0 <= lepas.0), "didorong lagi terlalu cepat: {:?}", f);
+    // lonjakan selama jeda juga tidak mendorong
+    assert!(floors(&run(&mut st, Sample { worst_ms: 150, ..s(23.0) }, &c, 40_000, 50_000)).is_empty());
+    // sesudah jeda boleh mencoba lagi
+    assert!(floors(&run(&mut st, s(23.0), &c, 100_000, 104_000)).iter().any(|x| x.1 > 0));
+}
+
+#[test]
+fn dorongan_yang_membantu_dipertahankan() {
+    let c = Config { target_fps: 60.0, ..cfg() };
+    let mut st = State::default();
+    run(&mut st, s(30.0), &c, 0, 3000);
+    let f = floors(&run(&mut st, s(50.0), &c, 3000, 22_000));
+    assert!(f.iter().all(|x| x.1 > 0), "{:?}", f);
+}
+
+#[test]
+fn tidak_mendorong_sambil_mengerem() {
+    let c = Config { target_fps: 30.0, ..cfg() };
+    let mut st = State::default();
+    assert!(floors(&run(&mut st, s(23.0), &c, 0, 3000)).iter().any(|x| x.1 > 0));
+    let a = run(&mut st, Sample { temp_mc: Some(72_000), ..s(23.0) }, &c, 3000, 3200);
+    assert!(!caps(&a).is_empty());
+    assert_eq!(floors(&a).last().map(|x| (x.1, x.2)), Some((0, 0)), "{:?}", a);
+    // suhu naik-turun di sekitar batas tidak membuat lantai bolak-balik
+    let mut semua = Vec::new();
+    for i in 0..6u64 {
+        let t = 3200 + i * 10_000;
+        semua.extend(run(&mut st, Sample { temp_mc: Some(72_000), ..s(23.0) }, &c, t, t + 5000));
+        semua.extend(run(&mut st, Sample { temp_mc: Some(60_000), ..s(23.0) }, &c, t + 5000, t + 10_000));
+    }
+    assert!(floors(&semua).is_empty(), "{:?}", floors(&semua));
+}
+
+#[test]
+fn masuk_loading_tidak_turun_dulu() {
+    let (mut st, c) = (State::default(), cfg());
+    run(&mut st, Sample { worst_ms: 150, ..s(58.0) }, &c, 0, 100);
+    run(&mut st, s(60.0), &c, 100, 900);
+    let f = floors(&run(&mut st, s(4.0), &c, 900, 5000));
+    assert!(f.is_empty(), "lantai turun lalu naik lagi: {:?}", f);
+}

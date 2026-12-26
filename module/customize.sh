@@ -307,6 +307,9 @@ if echo "$FASRS_KREL" | awk -F. '{exit !( $1 < 5 || ($1 == 5 && $2 < 8) )}'; the
     FASRS_SUPPORTED=0
 fi
 
+# Daftar game yang kamu tambah tersimpan di folder modul: bawa dari versi terpasang supaya tidak hilang saat flash.
+sh "$MODPATH/common/carry_games.sh" /data/adb/modules/hsin/fasrs/games.toml "$MODPATH/fasrs/games.toml"
+
 if [ "$FASRS_SUPPORTED" = "1" ] && [ -f "$MODPATH/fasrs/fas-rs" ]; then
     if [ -f "$FASRS_CONF" ]; then
         touch "$FASRS_MERGE_FLAG"

@@ -44,6 +44,12 @@ pub struct Config {
     pub cap_every_ms: u64,
     pub cap_step: u8,
     pub cap_min: u8,
+    /// Dorongan selama ini tanpa FPS naik 10% = dilepas.
+    pub give_up_ms: u64,
+    /// Jeda tanpa dorongan sesudah menyerah.
+    pub rest_ms: u64,
+    /// Jeda tanpa dorongan sesudah batas maksimum diturunkan karena panas.
+    pub heat_rest_ms: u64,
 }
 
 impl Default for Config {
@@ -53,6 +59,7 @@ impl Default for Config {
             calm_ms: 8000, gpu_busy_hi: 85, load_fps: 10.0, load_after_ms: 1000, load_max_ms: 60_000,
             soft_mc: None, crit_mc: None, batt_soft_dc: 420, batt_hard_dc: 450, batt_crit_dc: 480,
             cool_mc: 2000, cap_every_ms: 5000, cap_step: 5, cap_min: 70,
+            give_up_ms: 20_000, rest_ms: 60_000, heat_rest_ms: 30_000,
         }
     }
 }
@@ -77,6 +84,9 @@ impl Config {
                 "batt_hard_dc" if inr(380, 470) => self.batt_hard_dc = n as i32,
                 "batt_crit_dc" if inr(400, 480) => self.batt_crit_dc = n as i32,
                 "cap_min" if inr(50, 100) => self.cap_min = n as u8,
+                "give_up_ms" if inr(5000, 120_000) => self.give_up_ms = n as u64,
+                "rest_ms" if inr(10_000, 600_000) => self.rest_ms = n as u64,
+                "heat_rest_ms" if inr(5000, 120_000) => self.heat_rest_ms = n as u64,
                 _ => {}
             }
         }
@@ -98,11 +108,16 @@ pub struct State {
     spiked_at: Option<u64>,
     slow_since: Option<u64>,
     critical: bool,
+    /// FPS rata-rata bergerak, dalam mili-FPS (0 = belum ada).
+    avg: u32,
+    push_since: Option<u64>,
+    push_base: u32,
+    rest_until: u64,
 }
 
 impl Default for State {
     fn default() -> Self {
-        State { cpu: 0, gpu: 0, sent: (0, 0), cap: 100, cap_at: None, bad: 0, win_at: None, calm_since: None, spike_until: 0, in_spike: false, spiked_at: None, slow_since: None, critical: false }
+        State { cpu: 0, gpu: 0, sent: (0, 0), cap: 100, cap_at: None, bad: 0, win_at: None, calm_since: None, spike_until: 0, in_spike: false, spiked_at: None, slow_since: None, critical: false, avg: 0, push_since: None, push_base: 0, rest_until: 0 }
     }
 }
 
@@ -148,6 +163,21 @@ pub fn decide(st: &mut State, s: &Sample, c: &Config, now: u64) -> Vec<Action> {
         out.push(Action::Cap { pct: st.cap });
     }
 
+    // tidak mendorong sambil mengerem: selama (dan beberapa saat sesudah) batas diturunkan, lantai dilepas
+    if st.cap < 100 {
+        st.rest_until = st.rest_until.max(now + c.heat_rest_ms);
+    }
+    if now < st.rest_until {
+        st.cpu = 0;
+        st.gpu = 0;
+        st.spike_until = 0;
+        st.push_since = None;
+        if st.sent != (0, 0) {
+            st.sent = (0, 0);
+            out.push(Action::Floor { cpu: 0, gpu: 0 });
+        }
+    }
+
     let Some(fps) = s.fps else {
         st.bad = 0;
         st.calm_since = None;
@@ -155,18 +185,23 @@ pub fn decide(st: &mut State, s: &Sample, c: &Config, now: u64) -> Vec<Action> {
         return out;
     };
 
+    let resting = now < st.rest_until;
     // loading: boost, tidak dihitung tersendat
     let mut boost = false;
+    let mut entering = false;
     let slow = fps < c.load_fps;
     if slow {
         let since = *st.slow_since.get_or_insert(now);
         let age = now - since;
         boost = age >= c.load_after_ms && age < c.load_after_ms + c.load_max_ms;
+        entering = age < c.load_after_ms; // baru masuk loading: jangan turun dulu lalu naik lagi
         st.bad = 0;
         st.calm_since = None;
         st.win_at = None;
     } else {
         st.slow_since = None;
+        let now_mfps = (fps * 1000.0) as u32;
+        st.avg = if st.avg == 0 { now_mfps } else { (st.avg * 9 + now_mfps) / 10 };
         let spike = s.worst_ms > c.spike_ms;
         if spike {
             // lonjakan baru yang datang lagi sebelum tenang: tahan selama calm_ms, jangan bolak-balik
@@ -210,11 +245,32 @@ pub fn decide(st: &mut State, s: &Sample, c: &Config, now: u64) -> Vec<Action> {
         }
     }
 
-    let want = if boost || now < st.spike_until {
+    // sudah lama mendorong, FPS masih jauh dari target dan tidak membaik: lepas, jangan cuma memanaskan
+    if !slow && st.push_since.map_or(false, |t| now - t >= c.give_up_ms) {
+        let short = (st.avg as f32) < c.target_fps * 900.0;
+        if short && st.avg < st.push_base + st.push_base / 10 {
+            st.rest_until = now + c.rest_ms;
+            st.cpu = 0;
+            st.gpu = 0;
+            st.spike_until = 0;
+        }
+    }
+
+    let want = if resting || now < st.rest_until {
+        (0, 0)
+    } else if boost || now < st.spike_until {
         (LEVEL_PCT[TOP as usize], LEVEL_PCT[TOP as usize])
+    } else if entering && st.sent != (0, 0) {
+        st.sent
     } else {
         (LEVEL_PCT[st.cpu as usize], LEVEL_PCT[st.gpu as usize])
     };
+    if want == (0, 0) {
+        st.push_since = None;
+    } else if st.push_since.is_none() {
+        st.push_since = Some(now);
+        st.push_base = st.avg;
+    }
     if want != st.sent {
         st.sent = want;
         out.push(Action::Floor { cpu: want.0, gpu: want.1 });

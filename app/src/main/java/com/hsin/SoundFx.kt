@@ -359,17 +359,39 @@ object SoundFx {
 
     // Semua bunyi UI = suara Hsin (Wuthering Waves) JP, Mamiko Noto, audio (c) Kuro Games. Tanpa suara sintesis.
     private val voiceMap = mapOf(
-        "i_tap" to "Basic_Attack_01", "i_tab" to "Dodge_Counter_01", "i_open" to "Dash_01", "i_close" to "Resonance_Skill_02",
-        "i_on" to "Supply_Chest_03", "i_off" to "Dodge_01", "i_hsin" to "Echo_Summon_01", "i_suhsin" to "Resonance_Skill_03",
-        "i_launch" to "Resonance_Skill_01", "i_splash" to "Join_Team_III", "i_rec_on" to "Resonance_Skill_06",
-        "i_rec_off" to "Resonance_Skill_04", "i_warn" to "Hit_01", "i_notif" to "Sensor_01",
+        "i_tap" to listOf("Basic_Attack_01", "Basic_Attack_02", "Basic_Attack_03", "Basic_Attack_04", "Basic_Attack_05", "Basic_Attack_06"),
+        "i_tab" to listOf("Dodge_Counter_01", "Dash_01", "Glider_01"),
+        "i_open" to listOf("Dash_01", "Glider_01", "Echo_Transform_01"),
+        "i_close" to listOf("Resonance_Skill_02", "Resonance_Skill_05"),
+        "i_on" to listOf("Supply_Chest_01", "Supply_Chest_02", "Supply_Chest_03"),
+        "i_off" to listOf("Dodge_01", "Heavy_Attack_01", "Heavy_Attack_02"),
+        "i_hsin" to listOf("Echo_Summon_01", "Intro_Outro_Skills_01", "Intro_Outro_Skills_02"),
+        "i_suhsin" to listOf("Resonance_Skill_03", "Resonance_Liberation_01", "Resonance_Liberation_02"),
+        "i_launch" to listOf("Resonance_Skill_01", "Resonance_Liberation_03", "Resonance_Liberation_04", "Resonance_Liberation_05", "Resonance_Liberation_06"),
+        "i_splash" to listOf("Join_Team_I", "Join_Team_II", "Join_Team_III"),
+        "i_rec_on" to listOf("Resonance_Skill_06", "Resonance_Skill_07"),
+        "i_rec_off" to listOf("Resonance_Skill_04"),
+        "i_warn" to listOf("Hit_01", "Hit_02", "Injured_01", "Injured_02"),
+        "i_notif" to listOf("Sensor_01", "Enemies_Near_01"),
     )
+    /** Klip yang sudah disiapkan untuk satu kejadian: nama (untuk tidak mengulang) dan id SoundPool. */
+    private class Clip(val name: String, val id: Int)
     private var pool: android.media.SoundPool? = null
-    private val voiceIds = HashMap<String, Int>()
+    private val nextClip = HashMap<String, Clip>()
+    private val lastClip = HashMap<String, Clip>()
     private val voiceReady = HashSet<Int>()
+    private val pick = java.util.Random()
     @Volatile private var lastStream = 0
 
-    /** Muat semua klip sekali (dipanggil saat Prefs dibuat) supaya bunyi pertama tidak hilang. */
+    /** Acak satu klip kejadian ini (bukan yang barusan) lalu muat. Hanya satu cadangan per kejadian supaya memori kecil. */
+    private fun prepare(ctx: android.content.Context, sp: android.media.SoundPool, k: String, last: String?) {
+        val all = voiceMap[k] ?: return
+        val choices = all.filter { it != last }.ifEmpty { all }
+        val name = choices[pick.nextInt(choices.size)]
+        try { nextClip[k] = Clip(name, ctx.assets.openFd("voice/$name.ogg").use { sp.load(it, 1) }) } catch (_: Throwable) { }
+    }
+
+    /** Muat satu klip acak per kejadian (dipanggil saat Prefs dibuat) supaya bunyi pertama tidak hilang. */
     @Synchronized fun warm(ctx: android.content.Context) {
         if (pool != null) return
         try {
@@ -378,18 +400,23 @@ object SoundFx {
                 .build()
             sp.setOnLoadCompleteListener { _, id, st -> if (st == 0) synchronized(voiceReady) { voiceReady.add(id) } }
             pool = sp
-            for (n in voiceMap.values.toSet()) {
-                try { voiceIds[n] = ctx.assets.openFd("voice/$n.ogg").use { sp.load(it, 1) } } catch (_: Throwable) { }
-            }
+            for (k in voiceMap.keys) prepare(ctx, sp, k, null)
         } catch (_: Throwable) { }
     }
 
-    private fun voice(p: Prefs, k: String, vol: Float) {
-        val name = voiceMap[k] ?: return
+    @Synchronized private fun voice(p: Prefs, k: String, vol: Float) {
         warm(p.appCtx)
         val sp = pool ?: return
-        val id = voiceIds[name] ?: return
-        if (synchronized(voiceReady) { id in voiceReady }) { if (lastStream != 0) sp.stop(lastStream); lastStream = sp.play(id, vol, vol, 1, 0, 1f) }
+        val next = nextClip[k]
+        val fresh = next != null && synchronized(voiceReady) { next.id in voiceReady }
+        // klip baru belum selesai dimuat (ketukan beruntun): pakai yang barusan
+        val c = (if (fresh) next else lastClip[k]) ?: return
+        if (lastStream != 0) sp.stop(lastStream)
+        lastStream = sp.play(c.id, vol, vol, 1, 0, 1f)
+        if (fresh) {
+            lastClip.put(k, c)?.let { old -> sp.unload(old.id); synchronized(voiceReady) { voiceReady.remove(old.id) } }
+            prepare(p.appCtx, sp, k, c.name)
+        }
     }
 
     /** Satu bunyi sekaligus; klip dipotong bunyi berikutnya. Bunyi tanpa klip tidak diputar (tidak ada suara sintesis). */
