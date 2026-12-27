@@ -100,6 +100,11 @@ class BubbleService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        floating?.onScreenChanged()
+    }
+
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
@@ -484,7 +489,7 @@ class BubbleService : Service() {
         } else {
             PendingIntent.getActivity(
                 this, 91,
-                Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                (packageManager.getLaunchIntentForPackage(packageName) ?: Intent(this, MainActivity::class.java)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 flags,
             )
         }

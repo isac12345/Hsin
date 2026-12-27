@@ -321,6 +321,11 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
         stopStream()
     }
 
+    /** Layar berputar: posisi lama bisa jatuh di luar layar (orb "hilang"), jadi pasang ke posisi orientasi yang baru. */
+    fun onScreenChanged() {
+        root?.post { if (attached) { if (landscape() != builtLand) rebuild() else repos() } }
+    }
+
     /** Sembunyikan floating sebentar saat screenshot. */
     fun setShotHidden(h: Boolean) {
         root?.visibility = if (h) View.INVISIBLE else View.VISIBLE

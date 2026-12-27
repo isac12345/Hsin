@@ -30,9 +30,13 @@ class LastGameTileService : TileService() {
         super.onClick()
         val pkg = last()
         if (pkg.isEmpty()) return
-        val i = Intent(this, MainActivity::class.java)
+        val i = (packageManager.getLaunchIntentForPackage(packageName) ?: Intent(this, MainActivity::class.java))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra("ritual", pkg)
-        startActivityAndCollapse(i)
+        // Android 14 (targetSdk 34): versi Intent melempar UnsupportedOperationException, harus PendingIntent.
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            startActivityAndCollapse(android.app.PendingIntent.getActivity(this, 92, i,
+                android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT))
+        } else startActivityAndCollapse(i)
     }
 }
