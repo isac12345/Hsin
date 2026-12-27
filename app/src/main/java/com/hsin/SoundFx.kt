@@ -14,7 +14,7 @@ import kotlin.math.sin
 import kotlin.math.tanh
 
 /**
- * Suara HSIN, disintesis sendiri (tanpa file). Semua suara UI memakai satu palet Jepang yang kalem:
+ * Suara HSIN = klip suara Hsin (lihat bagian bawah). Sintesis di atasnya sudah tidak diputar. Semua suara UI memakai satu palet Jepang yang kalem:
  * mangkuk rin (nada panjang, serangan lembut), tiupan shakuhachi, tetes air, satu petikan koto redam.
  * Tanpa bass agresif, tanpa arpeggio ramai, tanpa ketukan kayu. Lapisan lama (balap/digital) hanya tersisa
  * untuk nama bunyi lama yang sudah tidak dipetakan lagi. Dirender ke PCM sekali per jenis lalu disimpan.
@@ -306,25 +306,6 @@ object SoundFx {
         else -> null
     }
 
-    /** Semua nama lama (floating, notifikasi) dipetakan ke set tinta supaya seluruh app bersuara sama lembut. */
-    private fun alias(kind: String) = when (kind) {
-        "tap", "click", "swipe" -> "i_tap"
-        "tab", "tap2" -> "i_tab"
-        "on", "clean", "ok", "good", "done", "loaded" -> "i_on"
-        "off", "err", "bad", "hot", "fps" -> "i_off"
-        "open", "wheelin" -> "i_open"
-        "notif" -> "i_notif"
-        "warn" -> "i_warn"
-        "recon" -> "i_rec_on"
-        "recoff" -> "i_rec_off"
-        "close" -> "i_close"
-        "boost", "overdrive", "perf", "performance" -> "i_suhsin"
-        "boostoff", "battery", "balanced", "adapt", "cool" -> "i_hsin"
-        "launch", "ignition", "ritual" -> "i_launch"
-        "splash", "loading" -> "i_splash"
-        else -> if (kind.startsWith("adapt")) "i_hsin" else kind
-    }
-
     /** Tiap bunyi tinta dinormalkan ke tingkat sendiri: ketuk kecil, pembuka besar. */
     private fun inkLevel(kind: String): Float = when (kind) {
         "i_tap" -> 0.22f; "i_tab" -> 0.26f; "i_close" -> 0.3f; "i_on", "i_off" -> 0.34f; "i_open" -> 0.34f
@@ -358,65 +339,74 @@ object SoundFx {
     }
 
     // Semua bunyi UI = suara Hsin (Wuthering Waves) JP, Mamiko Noto, audio (c) Kuro Games. Tanpa suara sintesis.
-    /** Kejadian khusus punya klip sendiri; sentuhan biasa (ketuk, tab, buka, tutup, saklar) mengambil dari semua klip. */
-    private val voiceMap = mapOf(
-        "i_hsin" to listOf("Echo_Summon_01", "Intro_Outro_Skills_01", "Intro_Outro_Skills_02"),
-        "i_suhsin" to listOf("Resonance_Skill_03", "Resonance_Liberation_01", "Resonance_Liberation_02"),
-        "i_launch" to listOf("Resonance_Skill_01", "Resonance_Liberation_03", "Resonance_Liberation_04", "Resonance_Liberation_05", "Resonance_Liberation_06"),
-        "i_splash" to listOf("Join_Team_I", "Join_Team_II", "Join_Team_III"),
-        "i_rec_on" to listOf("Resonance_Skill_06", "Resonance_Skill_07"),
-        "i_rec_off" to listOf("Resonance_Skill_04"),
-        "i_warn" to listOf("Hit_01", "Hit_02", "Injured_01", "Injured_02"),
-        "i_notif" to listOf("Sensor_01", "Enemies_Near_01"),
-    )
-    private val bag = ArrayDeque<String>()
-    private val lastOf = HashMap<String, String>()
-    private var lastTouch = ""
-    private val pick = java.util.Random()
-    private var player: android.media.MediaPlayer? = null
+    // Dua kumpulan: sentuhan/proses singkat mengambil acak dari assets/voice_short (klip pendek dan potongan klip panjang);
+    // proses lama (LONG) memutar satu klip panjang utuh dari assets/voice (daftarnya di assets/voice_long.txt).
+    const val LONG = "long"
 
-    /** Kocok semua klip; tiap klip keluar sekali sebelum ada yang terulang. */
-    private fun fromBag(ctx: android.content.Context): String? {
-        if (bag.isEmpty()) {
-            val all = ctx.assets.list("voice")?.filter { it.endsWith(".ogg") }?.map { it.removeSuffix(".ogg") }.orEmpty().shuffled(pick)
-            bag.addAll(all)
-            if (bag.size > 1 && bag.first() == lastTouch) bag.addLast(bag.removeFirst())
+    /** Bunyi otomatis (hasil/notifikasi) tidak boleh memotong klip panjang; sentuhan pengguna boleh. */
+    internal fun skipWhileLong(kind: String, longPlaying: Boolean): Boolean =
+        longPlaying && (kind == "good" || kind == "notif" || kind == "i_notif" || (kind.startsWith("adapt") && kind.length > 5))
+
+    /** Kantong acak: tiap isi keluar sekali sebelum ada yang terulang, dan tidak pernah dua kali berturut-turut. */
+    internal class Bag(private val all: List<String>, private val rnd: java.util.Random) {
+        private val left = ArrayDeque<String>()
+        private var last = ""
+        fun next(): String? {
+            if (left.isEmpty()) {
+                left.addAll(all.shuffled(rnd))
+                if (left.size > 1 && left.first() == last) left.addLast(left.removeFirst())
+            }
+            return left.removeFirstOrNull()?.also { last = it }
         }
-        return bag.removeFirstOrNull()?.also { lastTouch = it }
     }
 
-    private fun fromPool(k: String, all: List<String>): String {
-        val choices = all.filter { it != lastOf[k] }.ifEmpty { all }
-        return choices[pick.nextInt(choices.size)].also { lastOf[k] = it }
+    private var shortBag: Bag? = null
+    private var longBag: Bag? = null
+    private val pick = java.util.Random()
+    private var player: android.media.MediaPlayer? = null
+    @Volatile private var longPlaying = false
+
+    private fun nextPath(ctx: android.content.Context, long: Boolean): String? {
+        if (long) {
+            val b = longBag ?: Bag(ctx.assets.open("voice_long.txt").bufferedReader().use { it.readLines() }.filter { it.isNotBlank() }, pick).also { longBag = it }
+            return b.next()?.let { "voice/$it.ogg" }
+        }
+        val b = shortBag ?: Bag(ctx.assets.list("voice_short")?.filter { it.endsWith(".ogg") }.orEmpty(), pick).also { shortBag = it }
+        return b.next()?.let { "voice_short/$it" }
     }
 
     private fun stopPlayer() {
         try { player?.release() } catch (_: Throwable) { }
         player = null
+        longPlaying = false
     }
 
     /** MediaPlayer membaca langsung dari aset: klip panjang utuh dan tidak ada yang ditimbun di memori. */
-    private fun voice(ctx: android.content.Context, k: String, vol: Float) {
+    private fun voice(ctx: android.content.Context, kind: String, vol: Float) {
+        val long = kind == LONG
         exec.execute {
             try {
-                val name = voiceMap[k]?.let { fromPool(k, it) } ?: fromBag(ctx) ?: return@execute
+                // dicek di thread suara, sesudah permintaan sebelumnya benar-benar dijalankan
+                if (skipWhileLong(kind, longPlaying)) return@execute
+                val path = nextPath(ctx, long) ?: return@execute
                 stopPlayer()
                 val mp = android.media.MediaPlayer()
                 player = mp
                 mp.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-                ctx.assets.openFd("voice/$name.ogg").use { mp.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
+                ctx.assets.openFd(path).use { mp.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
                 mp.setVolume(vol, vol)
                 mp.setOnCompletionListener { done -> exec.execute { if (player === done) stopPlayer() } }
                 mp.prepare()
                 mp.start()
+                longPlaying = long
             } catch (_: Throwable) { stopPlayer() }
         }
     }
 
-    /** Satu bunyi sekaligus; klip dipotong bunyi berikutnya. Bunyi tanpa klip tidak diputar (tidak ada suara sintesis). */
+    /** Satu bunyi sekaligus; bunyi baru menghentikan yang sebelumnya. */
     fun play(p: Prefs, kind: String) {
         if (!p.soundOn) return
         val vol = (p.soundVol / 100f).coerceIn(0.1f, 1f)
-        voice(p.appCtx, alias(kind), vol)
+        voice(p.appCtx, kind, vol)
     }
 }

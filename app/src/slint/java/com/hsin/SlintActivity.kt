@@ -93,7 +93,11 @@ class SlintActivity : NativeActivity() {
         backend.start()
         handleLaunchIntent(intent)
         // Layar izin: pertama kali, atau selama izin tampil di atas app lain belum ada.
-        UiState.permGate = !vm.prefs.permAsked || !Settings.canDrawOverlays(this)
+        // Izin notifikasi yang belum diberikan juga ditanyakan (sekali; "Nanti saja" tidak memunculkannya lagi).
+        val notifMissing = Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        UiState.permGate = !Settings.canDrawOverlays(this) ||
+            (!vm.prefs.sp.getBoolean("perm_asked_v2", false) && (!vm.prefs.permAsked || notifMissing))
         if (UiState.permGate) checkRoot()
     }
 
@@ -107,7 +111,7 @@ class SlintActivity : NativeActivity() {
             "overlay" -> openOverlaySettingsIfNeeded()
             "notif" -> if (Build.VERSION.SDK_INT >= 33) askRuntime(Manifest.permission.POST_NOTIFICATIONS)
             "mic" -> askRuntime(Manifest.permission.RECORD_AUDIO)
-            "done" -> { vm.prefs.permAsked = true; UiState.permGate = false }
+            "done" -> { vm.prefs.permAsked = true; vm.prefs.sp.edit().putBoolean("perm_asked_v2", true).apply(); UiState.permGate = false }
         }
     }
 

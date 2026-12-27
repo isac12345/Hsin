@@ -753,6 +753,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun runTrim() {
+        SoundFx.play(prefs, SoundFx.LONG)
         viewModelScope.launch {
             busy = "Menjalankan TRIM..."
             val r = Hsin.trim()
@@ -800,6 +801,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun restoreAll(onDone: () -> Unit = {}) {
+        SoundFx.play(prefs, SoundFx.LONG)
         viewModelScope.launch {
             busy = "Mengembalikan ke normal..."
             val r = Hsin.restoreAll()
@@ -860,6 +862,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun makeBugreport(onDone: () -> Unit = {}) {
+        SoundFx.play(prefs, SoundFx.LONG)
         viewModelScope.launch {
             busy = "Membuat arsip laporan..."
             val path = Hsin.bugreport()
@@ -1097,6 +1100,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     fun dexStart() {
         if (dexRunning || dexSel.isEmpty()) return
         val list = dexSel.toList()
+        SoundFx.play(prefs, SoundFx.LONG)
         dexJob = viewModelScope.launch {
             dexRunning = true
             dexDone = 0; dexOk = 0; dexFail = 0; dexTotal = list.size

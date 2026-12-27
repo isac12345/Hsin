@@ -425,6 +425,7 @@ class UiBackend(appCtx: Context, private val scope: CoroutineScope, private val 
 
     private fun dex(mode: String, pkgs: List<String>) {
         if (pkgs.isEmpty()) return
+        SoundFx.play(vm.prefs, SoundFx.LONG)
         scope.launch {
             var ok = 0
             for ((i, p) in pkgs.withIndex()) {

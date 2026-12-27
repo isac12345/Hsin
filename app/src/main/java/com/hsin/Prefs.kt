@@ -108,7 +108,7 @@ class Prefs(ctx: Context) {
     var gameOptsClean613: Boolean
         get() = sp.getBoolean("game_opts_clean_613", false)
         set(v) { sp.edit().putBoolean("game_opts_clean_613", v).apply() }
-    /** Suara dalam app (disintesis sendiri), default mati. */
+    /** Suara Hsin di app dan floating, default nyala. */
     var soundOn: Boolean
         get() = sp.getBoolean("sound_on", true)
         set(v) { sp.edit().putBoolean("sound_on", v).apply() }
