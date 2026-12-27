@@ -178,7 +178,7 @@ ad_kbase_set() {   # $1=beban -> titip ke gameboost (satu penulis)
 
 # ---- Hsin memegang frekuensi: simpan asli, bekukan uperf/fas-rs, pulihkan ----
 ad_rd() { _adv=""; [ -r "$1" ] && read -r _adv < "$1" 2>/dev/null; printf '%s' "$_adv"; }
-ad_wr() { printf '%s' "$2" > "$1" 2>/dev/null; }
+ad_wr() { echo "$2" > "$1" 2>/dev/null; }
 
 ad_own_enabled() {   # sakelar: file ADAPT_OWN berisi "off" = mati
     [ "$(cat "$AD_STATE/ADAPT_OWN" 2>/dev/null | tr -d '[:space:]')" != "off" ]
@@ -675,9 +675,9 @@ ad_kbase_own_restore() {
             AD_KB_SAVE3=${_r2#* }
             ;;
     esac
-    printf '%s\n' "$AD_KB_SAVE1" > "$_kb/gpu_boost_level2" 2>/dev/null
-    printf '%s\n' "$AD_KB_SAVE2" > "$_kb/gpu_pollingtime" 2>/dev/null
-    printf '%s\n' "$AD_KB_SAVE3" > "$_kb/gpu_upthreshold" 2>/dev/null
+    echo "$AD_KB_SAVE1" > "$_kb/gpu_boost_level2" 2>/dev/null
+    echo "$AD_KB_SAVE2" > "$_kb/gpu_pollingtime" 2>/dev/null
+    echo "$AD_KB_SAVE3" > "$_kb/gpu_upthreshold" 2>/dev/null
 }
 
 ad_charging() {

@@ -40,7 +40,7 @@ _mf_conf_v() {   # $1=kunci [$2=bawaan] -> hasil di MFC_V (tanpa subshell)
 
 _mf_conf() { _mf_conf_v "$@"; echo -n "$MFC_V"; }
 # titik tunggal tulis sysfs; test meng-override fungsi ini untuk meniru kernel
-_mf_write() { printf '%s' "$2" > "$1" 2>/dev/null; }
+_mf_write() { echo "$2" > "$1" 2>/dev/null; }
 
 # "12.34" -> 1234, "0.5" -> 50, "100.00" -> 10000. Tanpa awk/bc; aman dari jebakan oktal ("08").
 _mf_x100_v() {   # hasil di MF_R, tanpa subshell

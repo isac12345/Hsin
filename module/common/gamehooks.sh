@@ -261,7 +261,7 @@ _gh_prio_apply() {
         if [ -w "/proc/$_ghp_pid/oom_score_adj" ]; then
             _ghp_oom=""; read -r _ghp_oom < "/proc/$_ghp_pid/oom_score_adj" 2>/dev/null
             case "$_ghp_oom" in ''|*[!0-9-]*) ;; *)
-                [ "$_ghp_oom" -gt -300 ] 2>/dev/null && printf '%s' "-300" 2>/dev/null > "/proc/$_ghp_pid/oom_score_adj"
+                [ "$_ghp_oom" -gt -300 ] 2>/dev/null && echo "-300" 2>/dev/null > "/proc/$_ghp_pid/oom_score_adj"
             ;; esac
         fi
         # thread render/game saja, bukan semua thread (thread kerja lain biarkan scheduler)
@@ -990,14 +990,14 @@ _gh_idle_on() {
     [ -w /sys/devices/system/cpu/cpu6/cpuidle/state1/disable ] || return 0
     _ghi=$(tr -d '[:space:]' < /sys/devices/system/cpu/cpu6/cpuidle/state1/disable 2>/dev/null)
     printf '%s\n' "${_ghi:-0}" > "$GH_IDLE_PREV" 2>/dev/null
-    for _ghc in 6 7; do printf '1' > "/sys/devices/system/cpu/cpu$_ghc/cpuidle/state1/disable" 2>/dev/null; done
+    for _ghc in 6 7; do echo 1 > "/sys/devices/system/cpu/cpu$_ghc/cpuidle/state1/disable" 2>/dev/null; done
     _gh_log APPLIED "deep idle inti besar dimatikan selama game"
 }
 _gh_idle_off() {
     [ -f "$GH_IDLE_PREV" ] || return 0
     _ghi=$(tr -d '[:space:]' < "$GH_IDLE_PREV" 2>/dev/null); rm -f "$GH_IDLE_PREV"
     case "$_ghi" in 0|1) ;; *) _ghi=0 ;; esac
-    for _ghc in 6 7; do printf '%s' "$_ghi" > "/sys/devices/system/cpu/cpu$_ghc/cpuidle/state1/disable" 2>/dev/null; done
+    for _ghc in 6 7; do echo "$_ghi" > "/sys/devices/system/cpu/cpu$_ghc/cpuidle/state1/disable" 2>/dev/null; done
 }
 
 # ---------------------------------------------------------------- batas CPU per game (opsi cpu)
@@ -1020,8 +1020,8 @@ _gh_cpu_on() {
         printf '%s|%s\n' "$_gcpp" "$(tr -d '[:space:]' < "$_gcpp/scaling_max_freq")" >> "$GH_CPU_PREV.tmp"
         # turunkan min dulu bila lebih tinggi dari batas baru, lalu max
         _gcm=$(tr -d '[:space:]' < "$_gcpp/scaling_min_freq" 2>/dev/null)
-        [ -n "$_gcm" ] && [ "$(printf '%s\n%s\n' "$_gcm" "$_gct" | sort -n | tail -n 1)" = "$_gcm" ] && [ "$_gcm" != "$_gct" ] && printf '%s' "$_gct" > "$_gcpp/scaling_min_freq" 2>/dev/null
-        printf '%s' "$_gct" > "$_gcpp/scaling_max_freq" 2>/dev/null
+        [ -n "$_gcm" ] && [ "$(printf '%s\n%s\n' "$_gcm" "$_gct" | sort -n | tail -n 1)" = "$_gcm" ] && [ "$_gcm" != "$_gct" ] && echo "$_gct" > "$_gcpp/scaling_min_freq" 2>/dev/null
+        echo "$_gct" > "$_gcpp/scaling_max_freq" 2>/dev/null
     done
     if [ -s "$GH_CPU_PREV.tmp" ]; then
         mv -f "$GH_CPU_PREV.tmp" "$GH_CPU_PREV"
@@ -1035,7 +1035,7 @@ _gh_cpu_off() {
     [ -f "$GH_CPU_PREV" ] || return 0
     rm -f "$GH_CPU_CAP"
     while IFS='|' read -r _gcpp _gcmx; do
-        [ -w "$_gcpp/scaling_max_freq" ] && case "$_gcmx" in ''|*[!0-9]*) ;; *) printf '%s' "$_gcmx" > "$_gcpp/scaling_max_freq" 2>/dev/null ;; esac
+        [ -w "$_gcpp/scaling_max_freq" ] && case "$_gcmx" in ''|*[!0-9]*) ;; *) echo "$_gcmx" > "$_gcpp/scaling_max_freq" 2>/dev/null ;; esac
     done < "$GH_CPU_PREV"
     rm -f "$GH_CPU_PREV"
     _gh_log RESTORED "batas CPU dikembalikan"

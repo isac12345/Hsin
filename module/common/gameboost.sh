@@ -143,7 +143,7 @@ _gb_write() {
     [ -w "$_node" ] || { _gb_log "FAILED" "$_cat node=$_node (not writable)"; return 1; }
     local _pass=1 _rb=""
     while [ "$_pass" -le 2 ]; do
-        printf '%s' "$_val" > "$_node" 2>/dev/null
+        echo "$_val" > "$_node" 2>/dev/null
         # jalur cepat tanpa fork: baca baris pertama dengan builtin read
         # (hanya node /sys; node /proc/sys di sebagian kernel terbaca terpotong oleh read)
         _rb=""
@@ -302,10 +302,10 @@ _gb_sched_apply_level() {
             esac
             _target=$((_native / 100 * _pct))
             [ "$_target" -ge "$_GB_SCHED_FLOOR" ] || _target="$_GB_SCHED_FLOOR"
-            printf '%s' "$_target" > "$_p" 2>/dev/null
+            echo "$_target" > "$_p" 2>/dev/null
             _rb=$(cat "$_p" 2>/dev/null | tr -d '[:space:]')
             if [ "$_rb" != "$_target" ]; then
-                printf '%s' "$_target" > "$_p" 2>/dev/null
+                echo "$_target" > "$_p" 2>/dev/null
             fi
         done
         _pass=$((_pass + 1))
@@ -796,7 +796,7 @@ _gb_apply_gpu() {
             _rb=$(cat "$_ged" 2>/dev/null | tr -d '[:space:]')
             if [ "$_rb" = "1" ]; then
                 # Tulis balik nilai lama
-                [ -n "$_old_val" ] && printf '%s' "$_old_val" > "$_ged" 2>/dev/null
+                [ -n "$_old_val" ] && echo "$_old_val" > "$_ged" 2>/dev/null
                 _rb=$(cat "$_ged" 2>/dev/null | tr -d '[:space:]')
                 [ "$_rb" != "$_old_val" ] && \
                     _gb_log "WARN" "MTK GED restore: wanted=$_old_val got=$_rb"

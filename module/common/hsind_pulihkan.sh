@@ -6,7 +6,7 @@ if [ -f "$S/.hsind_prev" ]; then
     # batas maksimum dulu supaya lantai asli tidak terjepit
     for _pola in max min; do
         while IFS='|' read -r _p _v; do
-            case "${_p##*/}" in *"$_pola"*) [ -w "$_p" ] && printf '%s\n' "$_v" > "$_p" 2>/dev/null ;; esac
+            case "${_p##*/}" in *"$_pola"*) [ -w "$_p" ] && echo "$_v" > "$_p" 2>/dev/null ;; esac
         done < "$S/.hsind_prev"
     done
     rm -f "$S/.hsind_prev"

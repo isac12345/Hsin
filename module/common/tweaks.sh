@@ -18,7 +18,7 @@ TW_LOG="${HSIN_LOG_FILE:-$TW_STATE/hsin.log}"
 
 tw_rd() { [ -r "$1" ] && tr -d '\r\n' < "$1" 2>/dev/null; }
 tw_num() { case "$1" in ''|*[!0-9]*) return 1 ;; *) return 0 ;; esac; }
-tw_wr() { [ -e "$1" ] || return 1; printf '%s\n' "$2" > "$1" 2>/dev/null; }
+tw_wr() { [ -e "$1" ] || return 1; echo "$2" > "$1" 2>/dev/null; }
 tw_log() { printf '[%s] [TWEAK] [%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null || date)" "$1" "$2" >> "$TW_LOG" 2>/dev/null; }
 
 tw_has() {
@@ -313,7 +313,7 @@ tw_thermal_off() { # $1=0|1
                 if tw_zone_critical "$_z"; then _kr=$((_kr + 1)); continue; fi
                 _m=$(tw_rd "$_z/mode"); [ -n "$_m" ] || continue
                 printf '%s|%s\n' "$_z" "$_m" >> "$TW_THERM_PREV.tmp"
-                printf 'disabled\n' > "$_z/mode" 2>/dev/null
+                echo disabled > "$_z/mode" 2>/dev/null
             done
             mv -f "$TW_THERM_PREV.tmp" "$TW_THERM_PREV" 2>/dev/null
             [ -f "$TW_STATE/THERMAL_GUARD_OFF" ] || { : > "$TW_STATE/THERMAL_GUARD_OFF"; : > "$TW_STATE/.tw_guard_set"; }
@@ -321,7 +321,7 @@ tw_thermal_off() { # $1=0|1
             tw_log APPLIED "thermal dimatikan (zona kernel dan penjaga HSIN; $_kr zona ber-trip critical dibiarkan)" ;;
         0)
             [ -f "$TW_THERM_PREV" ] || return 0
-            while IFS='|' read -r _z _m; do [ -w "$_z/mode" ] && printf '%s\n' "$_m" > "$_z/mode" 2>/dev/null; done < "$TW_THERM_PREV"
+            while IFS='|' read -r _z _m; do [ -w "$_z/mode" ] && echo "$_m" > "$_z/mode" 2>/dev/null; done < "$TW_THERM_PREV"
             rm -f "$TW_THERM_PREV"
             [ -f "$TW_STATE/.tw_guard_set" ] && rm -f "$TW_STATE/THERMAL_GUARD_OFF" "$TW_STATE/.tw_guard_set"
             tw_therm_status 0

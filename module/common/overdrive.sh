@@ -65,7 +65,7 @@ _pg=$(conf_int OVD_GPU_PCT "$OVD_GPU_FULL"); [ "$_pg" -le 100 ] 2>/dev/null && O
 OVD_STEPDOWN=$(conf_int OVD_STEPDOWN 0)
 
 rd() { _rd_v=""; [ -r "$1" ] || return 1; read -r _rd_v < "$1" 2>/dev/null; printf '%s' "$_rd_v"; }
-wr() { printf '%s' "$2" > "$1" 2>/dev/null; }
+wr() { echo "$2" > "$1" 2>/dev/null; }
 
 # ---------------------------------------------------------------- suhu / baterai
 batt_temp_dc() { rd "$POWER/battery/temp"; }          # 0,1 C

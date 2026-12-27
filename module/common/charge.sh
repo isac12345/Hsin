@@ -41,8 +41,8 @@ stop_norm() {   # nilai "isi normal"
 }
 stop_val() { if [ "$(stop_norm)" = 0 ]; then printf '1'; else printf '0'; fi; }
 
-chg_on()  { case "$CH_KIND" in en) printf '1' > "$CH_NODE" ;; susp) printf '0' > "$CH_NODE" ;; stop) stop_norm > "$CH_NODE" ;; esac; }
-chg_off() { case "$CH_KIND" in en) printf '0' > "$CH_NODE" ;; susp) printf '1' > "$CH_NODE" ;; stop) stop_val > "$CH_NODE" ;; esac; }
+chg_on()  { case "$CH_KIND" in en) echo 1 > "$CH_NODE" ;; susp) echo 0 > "$CH_NODE" ;; stop) echo "$(stop_norm)" > "$CH_NODE" ;; esac; }
+chg_off() { case "$CH_KIND" in en) echo 0 > "$CH_NODE" ;; susp) echo 1 > "$CH_NODE" ;; stop) echo "$(stop_val)" > "$CH_NODE" ;; esac; }
 
 level() { rd "$PS/battery/capacity"; }
 
@@ -87,7 +87,7 @@ case "$1" in
         if [ "$2" = 100 ]; then exec sh "$0" off; fi
         stop_loop
         if [ "$CH_KIND" = thr ]; then
-            printf '%s' "$2" > "$CH_NODE" 2>/dev/null || { echo "ERROR: kernel menolak"; exit 3; }
+            echo "$2" > "$CH_NODE" 2>/dev/null || { echo "ERROR: kernel menolak"; exit 3; }
             printf '%s\n' "$2" > "$LIMIT_FILE"
             echo "OK: batas $2% (node kernel)"
         else
@@ -117,7 +117,7 @@ case "$1" in
         stop_loop
         detect
         rm -f "$LIMIT_FILE"
-        case "$CH_KIND" in thr) printf '100' > "$CH_NODE" 2>/dev/null ;; en|susp|stop) chg_on ;; esac
+        case "$CH_KIND" in thr) echo 100 > "$CH_NODE" 2>/dev/null ;; en|susp|stop) chg_on ;; esac
         echo "OK: pengisian normal"
         ;;
     loop) do_loop ;;
