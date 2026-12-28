@@ -87,13 +87,13 @@ soc_temp_c() {                                         # zona terpanas, derajat 
     printf '%s' $((_sm / 1000))
 }
 
-# Batas default sengaja DI ATAS suhu Performa (baterai Performa bisa 60+ C): Suhsin harus lebih
-# panas dulu baru turun. Margin = jarak ke batas terdekat; turun bertahap: >6 penuh, <=6 sedang,
+# Suhsin keluar di baterai 50 C atau SoC 105 C (bisa diubah: OVD_BATT_MAX_C / OVD_SOC_MAX_C di app.conf). Margin = jarak ke batas
+# terdekat. Bila OVD_STEPDOWN=1 turun bertahap: >6 penuh, <=6 sedang,
 # <=2 aman, <=0 keluar. Naik kembali butuh +2 C (histeresis) supaya tidak bolak-balik.
 # temp_state: 0 = boleh lanjut (margin di $_mg), 2 = keluar
 temp_state() {
     _soc_max=$(conf_int OVD_SOC_MAX_C 105)
-    _bat_max=$(conf_int OVD_BATT_MAX_C 70)
+    _bat_max=$(conf_int OVD_BATT_MAX_C 50)
     _soc=$(soc_temp_c); num "$_soc" || _soc=0
     _bt=$(batt_temp_dc); num "$_bt" || _bt=0
     _bc=$((_bt / 10))

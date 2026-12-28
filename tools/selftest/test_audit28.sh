@@ -68,4 +68,10 @@ chk "cmd game dikenali" "$(gm _gh_gamecmd_ok)" ya
 chk "set diterima" "$(gm eval '_ghg_pkg=com.contoh.game; _gh_gm_try 2 0.75 off')" ya
 chk "monitor tidak meneruskan FIFO ke penanganan event" "$(grep -c 'handle_foreground_event "$EVENT_PKG" "event" </dev/null' "$C/monitor.sh")" 1
 
+echo "== Suhsin keluar di baterai 50C"
+ts() { dash -c 'eval "$(sed -n "/^temp_state()/,/^}/p" "$1/overdrive.sh")"; num() { :; }; conf_int() { echo "$2"; }
+    soc_temp_c() { echo 60; }; batt_temp_dc() { echo "$2"; }; t=$2; batt_temp_dc() { echo "$t"; }; temp_state; echo $?' _ "$C" "$1"; }
+chk "49C: lanjut" "$(ts 490)" 0
+chk "50C: keluar" "$(ts 500)" 2
+
 printf '\nPASS=%s FAIL=%s\n' "$PASS" "$FAIL"; [ "$FAIL" -eq 0 ]
