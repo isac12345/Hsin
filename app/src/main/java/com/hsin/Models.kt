@@ -123,6 +123,10 @@ sealed class Dlg {
 /** Nilai downscale untuk modul dari persen: 100 -> "off", selain itu dua desimal dengan titik (locale-aman). */
 fun dsValue(pct: Int): String = if (pct >= 100) "off" else String.format(java.util.Locale.US, "%.2f", pct.coerceAtLeast(10) / 100.0)
 
+/** Suhsin per game baru benar-benar jalan bila modul punya OVD=on; profil performance saja hanyalah Hsin. */
+fun isSuhsinGame(profile: String, opts: Map<String, String>): Boolean =
+    (profile == "performance" || profile == "puncak") && opts["OVD"] == "on"
+
 fun profileLabel(p: String): String = when (p) {
     "battery", "balanced", "performance" -> "Hsin"
     "overdrive", "puncak" -> "Suhsin"

@@ -159,7 +159,7 @@ class UiBackend(appCtx: Context, private val scope: CoroutineScope, private val 
         val res = if (ds == null || ds >= 0.995) 100 else Math.round(ds * 100).toInt()
         val cpu = o["cpu"]?.toIntOrNull() ?: 100
         val render = pair?.second ?: "default"
-        val mode = if (g.profile == "performance" || g.profile == "puncak") "suhsin" else "hsin"
+        val mode = if (isSuhsinGame(g.profile, o)) "suhsin" else "hsin"
         "${g.pkg}|${vm.label(g.pkg).replace('|', ' ')}|$mode|$fps|$res|$cpu|$render|0|${fpsOptions(g.pkg, if (fpsV == "off" || fpsV == null) 0 else fps)}|${if (o["screen"] == "on") 1 else 0}"
     }
 
@@ -303,7 +303,7 @@ class UiBackend(appCtx: Context, private val scope: CoroutineScope, private val 
         if (!force && key == fxKey) return
         fxKey = key
         val m = HashMap<String, Pair<Map<String, String>, String>>()
-        for (g in vm.games) m[g.pkg] = Hsin.gamefx(g.pkg) to Hsin.gameRender(g.pkg)
+        for (g in vm.games) m[g.pkg] = (Hsin.gamefx(g.pkg) + Hsin.gameOpts(g.pkg)) to Hsin.gameRender(g.pkg)
         fx = m
     }
 
@@ -399,6 +399,11 @@ class UiBackend(appCtx: Context, private val scope: CoroutineScope, private val 
                 val cur = vm.games.firstOrNull { it.pkg == pkg }
                 val r = Hsin.addGame(pkg, cur?.fps?.ifEmpty { null } ?: "30,60", if (v == "suhsin") "performance" else "adapt")
                 if (!r.ok) vm.toast(r.out.lines().firstOrNull { it.isNotBlank() } ?: "Gagal")
+                else {
+                    // mesin Suhsin dijalankan modul lewat opsi OVD, bukan lewat profil
+                    val o = Hsin.setGameOpt(pkg, "OVD", if (v == "suhsin") "on" else "off")
+                    if (!o.ok) vm.toast(o.out.lines().firstOrNull { it.isNotBlank() } ?: "Gagal")
+                }
                 vm.games = Hsin.games()
                 reloadFx(true)
             }
