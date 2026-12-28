@@ -58,6 +58,15 @@ chk "game hidup: adapt memegang" "$(own 0)" 1,beku
 chk "game mati: adapt diam" "$(own 1)" 0,bebas
 rm -f "$T"/st/.adapt_own "$T"/st/.adapt_prev "$T"/st/.adapt_stopped
 
+echo "== Suhsin membekukan lagi engine yang terbangun (pid sama)"
+sleep 60 >/dev/null 2>&1 & SP=$!
+r=$(SP=$SP T="$T" dash -c 'eval "$(sed -n "/^keep_frozen()/,/^}/p" "$1/overdrive.sh")"
+    OVD_STOPPED="$T/st/.ovd_stopped"; echo " $SP" > "$OVD_STOPPED"
+    pidof() { [ "$1" = fas-rs ] && echo "$SP"; }
+    keep_frozen; sleep 0.2; sed "s/.*) //" /proc/$SP/stat | cut -c1' _ "$C")
+chk "pid terdaftar yang jalan lagi dibekukan" "$r" T
+kill -CONT $SP 2>/dev/null; kill $SP 2>/dev/null; rm -f "$T/st/.ovd_stopped"
+
 echo "== versionCode companion"
 echo '    versionCode=50 minSdk=26 targetSdk=34' > "$T/dumpsys.txt"
 chk "hanya angka versionCode" "$(dash -c '. "$1/companion_install.sh"; hsin_companion_installed_code' _ "$C")" 50

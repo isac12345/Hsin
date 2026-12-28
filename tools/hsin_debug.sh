@@ -10,6 +10,7 @@ s() { echo; echo "== $*"; }
   date; s "modul/apk"; grep -E "^version" /data/adb/modules/hsin/module.prop; dumpsys package com.hsin | grep -m2 -E "versionName|lastUpdateTime"
   s "am start MainActivity (harus jadi SlintActivity)"; am start -n com.hsin/.MainActivity >/dev/null 2>&1; sleep 4; top_act
   am force-stop com.hsin </dev/null >/dev/null 2>&1
+  s "matikan Suhsin sisa"; sh $C ovd stop; sleep 3; sh $C ovd status | head -2; engine
   s "awal"; engine; sh $C gameopt list $G; sh $C ovd status
   OLD=$(sh $C gameopt list $G | sed -n 's/^OVD=//p')
   sh $C gameopt set $G OVD on

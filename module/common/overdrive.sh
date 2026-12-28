@@ -329,19 +329,22 @@ freeze_engines() {
     for _pid in $_fz; do kill -STOP "$_pid" 2>/dev/null; done
 }
 
-# Proses yang lahir ulang (pid baru) ikut dibekukan; pid yang sudah beku dilewati.
+# Proses yang lahir ulang ikut dibekukan, dan yang sudah tercatat tapi terbangun lagi dibekukan ulang
+# (STOP pada proses yang sudah beku tidak berefek).
 keep_frozen() {
     _fz=$(cat "$OVD_STOPPED" 2>/dev/null)
-    _kf_new=""
+    _kf_new=""; _kf_all=""
     for _nm in uperf fas-rs; do
         for _pid in $(pidof "$_nm" 2>/dev/null); do
+            _kf_all="$_kf_all $_pid"
             case " $_fz " in *" $_pid "*) continue ;; esac
             _fz="$_fz $_pid"; _kf_new="$_kf_new $_pid"
         done
     done
-    [ -n "$_kf_new" ] || return 0
-    printf '%s\n' "$_fz" > "$OVD_STOPPED.tmp" 2>/dev/null && mv -f "$OVD_STOPPED.tmp" "$OVD_STOPPED" 2>/dev/null || return 0
-    for _pid in $_kf_new; do kill -STOP "$_pid" 2>/dev/null; done
+    if [ -n "$_kf_new" ]; then
+        printf '%s\n' "$_fz" > "$OVD_STOPPED.tmp" 2>/dev/null && mv -f "$OVD_STOPPED.tmp" "$OVD_STOPPED" 2>/dev/null || return 0
+    fi
+    for _pid in $_kf_all; do kill -STOP "$_pid" 2>/dev/null; done
 }
 
 thaw_engines() {
