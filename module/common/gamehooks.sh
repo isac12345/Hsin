@@ -674,7 +674,7 @@ gh_launch() {
 # PERHATIAN: `reset` membuang SEMUA override game itu, termasuk yang kamu atur sendiri di Game Dashboard.
 _gh_gamecmd_ok() {
     command -v cmd >/dev/null 2>&1 || return 1
-    cmd -l 2>/dev/null | grep -q '^[[:space:]]*game$'
+    cmd -l 2>/dev/null </dev/null | grep -q '^[[:space:]]*game$'
 }
 
 _gh_gm_on() {
@@ -729,7 +729,7 @@ _gh_gm_on() {
 # 0 bila list-configs game ini memuat downscale dan fps yang diminta. Format keluaran beda antar ROM: yang tidak
 # bisa dipastikan (tidak ada kata fps) tidak dihitung salah. Keluaran kosong = belum terpasang.
 _gh_gm_listed() {   # $1=pkg $2=downscale|off $3=fps|off
-    _ghq_o=$(cmd game list-configs "$1" 2>/dev/null)
+    _ghq_o=$(cmd game list-configs "$1" </dev/null 2>/dev/null)
     [ -n "$_ghq_o" ] || return 1
     # ROM menulis Scaling:0.7 untuk 0.70; bandingkan sebagai angka (nol di ujung diabaikan), bukan teks.
     if [ "$2" != off ]; then
@@ -802,7 +802,7 @@ gh_prearm_all() {
 # Buang override semua game berpreset (uninstall / preset dimatikan).
 gh_unarm() {   # $1=pkg
     case "$1" in ''|*[!A-Za-z0-9._]*) return 1 ;; esac
-    _gh_gamecmd_ok && cmd game reset "$1" >/dev/null 2>&1
+    _gh_gamecmd_ok && cmd game reset "$1" </dev/null >/dev/null 2>&1
     return 0
 }
 
@@ -821,7 +821,7 @@ _gh_gm_try() {   # $1=mode (angka/nama) $2=downscale|off $3=fps|off; paket dari 
     set -- --mode "$_ghg_tm"
     [ "$_ghg_td" != off ] && set -- "$@" --downscale "$_ghg_td"
     [ "$_ghg_tf" != off ] && set -- "$@" --fps "$_ghg_tf"
-    cmd game set "$@" "$_ghg_pkg" >/dev/null 2>&1
+    cmd game set "$@" "$_ghg_pkg" </dev/null >/dev/null 2>&1
 }
 
 _gh_gm_off() {
@@ -839,7 +839,7 @@ _gh_gm_off() {
         if pidof "$_ghg_p" >/dev/null 2>&1; then _gh_gm_defer "$_ghg_p"; else gh_prearm "$_ghg_p"; fi
         return 0
     fi
-    _gh_gamecmd_ok && cmd game reset "$_ghg_p" >/dev/null 2>&1
+    _gh_gamecmd_ok && cmd game reset "$_ghg_p" </dev/null >/dev/null 2>&1
     _gh_log RESTORED "game mode override dibuang untuk $_ghg_p"
 }
 
@@ -958,7 +958,7 @@ gh_caps() {
     printf 'angle=%s\n' "$(_gh_angle_supported && echo 1 || echo 0)"
     printf 'vulkan=%s\n' "$(_gh_render_valid skiavk && echo 1 || echo 0)"
     printf 'screenrecord=%s\n' "$(command -v screenrecord >/dev/null 2>&1 && echo 1 || echo 0)"
-    printf 'dnd_cmd=%s\n' "$(command -v cmd >/dev/null 2>&1 && cmd -l 2>/dev/null | grep -q '^[[:space:]]*notification$' && echo 1 || echo 0)"
+    printf 'dnd_cmd=%s\n' "$(command -v cmd >/dev/null 2>&1 && cmd -l 2>/dev/null </dev/null | grep -q '^[[:space:]]*notification$' && echo 1 || echo 0)"
     printf 'hosts_mount=%s\n' "$(command -v mount >/dev/null 2>&1 && [ -e /system/etc/hosts ] && echo 1 || echo 0)"
     printf 'mitigated=%s\n' "$(gh_mit_check | sed 's/^off://' | tr '\n' ',' | sed 's/,$//')"
 }

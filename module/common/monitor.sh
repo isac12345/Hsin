@@ -927,7 +927,7 @@ event_stream_reader() {
         event_line_package "$event_line"
         if [ -n "$EVENT_PKG" ]; then
             event_count_inc
-            handle_foreground_event "$EVENT_PKG" "event"
+            handle_foreground_event "$EVENT_PKG" "event" </dev/null   # stdin FIFO membuat `cmd` ditolak Android
         fi
     done < "$EVENT_FIFO"
     return 0

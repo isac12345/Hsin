@@ -60,4 +60,12 @@ chk "opsi lama tetap ada" "$(grep -ac '^a.b:fps=60' "$T/st/game_opts.conf")" 1
 led=$(dash -c 'tw_wr() { echo "$1=$2"; }; tw_rd() { echo 255; }; tw_num() { :; }; eval "$(sed -n "/^tw_led_set()/,/^}/p" "$1/tweaks.sh")"; tw_led_set green' _ "$C")
 chk "LED lain dimatikan" "$(echo "$led" | grep -c '=0$')" 2
 
+echo "== cmd game dari dalam loop event (stdin = pipa/FIFO ditolak Android)"
+printf '#!/bin/sh\n[ -p /dev/stdin ] && exit 1\n[ "$1" = -l ] && { echo "  game"; exit 0; }\n[ "$2" = list-configs ] && echo "{2=[Game Mode:2,Scaling:0.75]}"\nexit 0\n' > "$T/bin/cmd"
+gm() { echo event | dash -c '. "$1/gamehooks.sh"; shift; "$@" && echo ya || echo tidak' _ "$C" "$@" 2>/dev/null | tail -n 1; }
+chk "daftar Game Mode terbaca" "$(gm _gh_gm_listed com.contoh.game 0.75 off)" ya
+chk "cmd game dikenali" "$(gm _gh_gamecmd_ok)" ya
+chk "set diterima" "$(gm eval '_ghg_pkg=com.contoh.game; _gh_gm_try 2 0.75 off')" ya
+chk "monitor tidak meneruskan FIFO ke penanganan event" "$(grep -c 'handle_foreground_event "$EVENT_PKG" "event" </dev/null' "$C/monitor.sh")" 1
+
 printf '\nPASS=%s FAIL=%s\n' "$PASS" "$FAIL"; [ "$FAIL" -eq 0 ]
