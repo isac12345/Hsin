@@ -14,7 +14,7 @@ HSIN_COMPANION_VER=99
 # $1 = path APK, $2 = flag file (berisi versionCode yang terakhir dipasang
 # oleh helper ini). Return 0 = APK sudah current (atau baru dipasang).
 hsin_companion_installed_code() {
-    dumpsys package "$HSIN_COMPANION_PKG" 2>/dev/null | grep -m1 'versionCode=' | tr -cd '0-9'
+    dumpsys package "$HSIN_COMPANION_PKG" 2>/dev/null | sed -n 's/.*versionCode=\([0-9][0-9]*\).*/\1/p' | head -n 1
 }
 
 hsin_companion_flag_code() {

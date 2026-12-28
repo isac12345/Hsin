@@ -25,6 +25,7 @@ _cpu_owner_log() {
 cpu_detect_owner() {
     local fasrs_mode="/dev/fas_rs/mode"
     local fasrs_binary=""
+    rm -f "${HSIN_STATE_DIR:-/data/adb/hsin}/.cpu_target" 2>/dev/null   # hanya berlaku selama HSIN yang memegang
 
     # Cari binary fas-rs (beberapa path umum)
     for _cand in /system/bin/fas-rs /data/adb/modules/*/fasrs/fas-rs \
@@ -129,6 +130,11 @@ _cpu_apply_hsin_freq() {
         CPU_FREQ_MAX_PERCENT=50
     fi
     tune_cpu_freq 2>/dev/null
+    # catat batas yang diterima kernel, dijaga watchdog (cpu_reassert.sh)
+    for _ct in ${CPU_POLICIES:-}; do
+        _cn="${SYSFS_CPU_PREFIX:-/sys/devices/system/cpu}/cpufreq/$_ct/scaling_max_freq"
+        [ -r "$_cn" ] && echo "$_cn $(cat "$_cn" 2>/dev/null)"
+    done > "${HSIN_STATE_DIR:-/data/adb/hsin}/.cpu_target" 2>/dev/null
     _cpu_owner_log "INFO" "tune_cpu_freq fallback applied (percent=${CPU_FREQ_MAX_PERCENT:-100})"
 }
 

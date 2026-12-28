@@ -265,7 +265,7 @@ chk "sesi game performance: tetap performance" "$(tail -n 1 "$SES_FILE" | cut -d
 
 echo "== monitor.sh: .game_t0 untuk semua game, GameBoost tetap performance saja (cek struktur)"
 _h=$(sed -n '/^handle_foreground_event() {/,/^}/p' "$C/monitor.sh")
-has ".game_t0 ditulis untuk game apa pun" "$_h" 'if [ "$is_game_any" -eq 1 ] && [ ! -f "$GAME_T0_FILE" ]'
+has ".game_t0 ditulis untuk game apa pun" "$_h" 'if [ "$is_game_any" -eq 1 ] && [ "$_t0pkg" != "$handle_pkg" ]'
 has ".game_t0 hanya dibuang untuk non-game" "$_h" 'if [ "$is_game_any" -eq 0 ]'
 has "rescue GameBoost hanya performance" "$(sed -n '/^check_fps_floor() {/,/^}/p' "$C/monitor.sh")" 'GAME_IS_PERF'
 

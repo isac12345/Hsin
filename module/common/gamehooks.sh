@@ -203,7 +203,7 @@ gh_opt_set() {
         *) echo "ERROR: opsi tidak dikenal (PRIO|DND|LITE|HZ|OVD|gamemode|downscale|fps|preload|cpu|screen|PRESET|AUTO)"; return 1 ;;
     esac
     touch "$GH_OPTS" 2>/dev/null || { echo "ERROR: gagal tulis"; return 1; }
-    grep -v "^$(_gh_re "$1"):$2=" "$GH_OPTS" > "$GH_OPTS.tmp.$$" 2>/dev/null
+    grep -av -e "^$(_gh_re "$1"):$2=" "$GH_OPTS" > "$GH_OPTS.tmp.$$" 2>/dev/null
     _gos_rm=0
     [ "$3" = "default" ] && _gos_rm=1
     case "$2" in gamemode|downscale|fps|preload|OVD|cpu|screen) [ "$3" = off ] && _gos_rm=1 ;; esac
@@ -989,15 +989,18 @@ _gh_idle_on() {
     [ -f "$GH_IDLE_PREV" ] && return 0
     [ -w /sys/devices/system/cpu/cpu6/cpuidle/state1/disable ] || return 0
     _ghi=$(tr -d '[:space:]' < /sys/devices/system/cpu/cpu6/cpuidle/state1/disable 2>/dev/null)
-    printf '%s\n' "${_ghi:-0}" > "$GH_IDLE_PREV" 2>/dev/null
+    _ghi7=$(tr -d '[:space:]' < /sys/devices/system/cpu/cpu7/cpuidle/state1/disable 2>/dev/null)
+    echo "${_ghi:-0} ${_ghi7:-${_ghi:-0}}" > "$GH_IDLE_PREV" 2>/dev/null
     for _ghc in 6 7; do echo 1 > "/sys/devices/system/cpu/cpu$_ghc/cpuidle/state1/disable" 2>/dev/null; done
     _gh_log APPLIED "deep idle inti besar dimatikan selama game"
 }
 _gh_idle_off() {
     [ -f "$GH_IDLE_PREV" ] || return 0
-    _ghi=$(tr -d '[:space:]' < "$GH_IDLE_PREV" 2>/dev/null); rm -f "$GH_IDLE_PREV"
+    read -r _ghi _ghi7 < "$GH_IDLE_PREV" 2>/dev/null; rm -f "$GH_IDLE_PREV"
     case "$_ghi" in 0|1) ;; *) _ghi=0 ;; esac
-    for _ghc in 6 7; do echo "$_ghi" > "/sys/devices/system/cpu/cpu$_ghc/cpuidle/state1/disable" 2>/dev/null; done
+    case "$_ghi7" in 0|1) ;; *) _ghi7=$_ghi ;; esac
+    echo "$_ghi" > /sys/devices/system/cpu/cpu6/cpuidle/state1/disable 2>/dev/null
+    echo "$_ghi7" > /sys/devices/system/cpu/cpu7/cpuidle/state1/disable 2>/dev/null
 }
 
 # ---------------------------------------------------------------- batas CPU per game (opsi cpu)

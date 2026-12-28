@@ -53,6 +53,7 @@ render_set() {
             return 1
         }
     fi
+    render_old=$(cat "$RENDER_CONF" 2>/dev/null)
     printf '%s\n' "$render_want" > "$RENDER_CONF" 2>/dev/null || {
         echo "ERROR: gagal menulis $RENDER_CONF"
         return 1
@@ -65,6 +66,7 @@ render_set() {
         echo "OK: render backend -> $render_want (efek setelah restart aplikasi)"
         return 0
     fi
+    if [ -n "$render_old" ]; then echo "$render_old" > "$RENDER_CONF"; else rm -f "$RENDER_CONF"; fi
     echo "ERROR: tune_render gagal, cek hsin.log kategori RENDER"
     return 1
 }

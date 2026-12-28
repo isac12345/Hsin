@@ -750,7 +750,8 @@ handle_foreground_event() {
     GAME_IS_PERF=$is_game_perf
     # .game_t0 menandai sesi game untuk SEMUA game terdaftar (mode Hsin juga): sessions.log, diagnose, dan auto-rules
     # bergantung padanya. GameBoost di bawah tetap hanya untuk profil performance.
-    if [ "$is_game_any" -eq 1 ] && [ ! -f "$GAME_T0_FILE" ]; then
+    _t0pkg=""; [ -r "$GAME_T0_FILE" ] && read -r _t0up _t0pkg < "$GAME_T0_FILE"
+    if [ "$is_game_any" -eq 1 ] && [ "$_t0pkg" != "$handle_pkg" ]; then
         monitor_uptime
         printf '%s %s\n' "${MONITOR_UP:-0}" "$handle_pkg" > "$GAME_T0_FILE" 2>/dev/null
         rm -f "$GAME_SNAP_DONE_FILE" 2>/dev/null
@@ -1219,7 +1220,7 @@ check_gb_grace_period() {
                 sh "$MODDIR/apply_now.sh" battery monitor >> "$LOG_FILE" 2>&1
                 printf '%s\n' "0" > "$GB_ACTIVE_FILE" 2>/dev/null
                 rm -f "$GB_PENDING_FILE"
-                monitor_log "GAMEBOOST" "CRITICAL TEMP: ${current_temp}mC >= 95000, forced battery (manual=${gb_manual_prof})"
+                monitor_log "GAMEBOOST" "CRITICAL TEMP: ${current_temp}mC >= ${gb_crit_thr}, forced battery (manual=${gb_manual_prof})"
             elif [ "$current_temp" -ge "$gb_high_thr" ] 2>/dev/null; then
                 # High: restore and apply balanced
                 if command -v gb_restore >/dev/null 2>&1; then

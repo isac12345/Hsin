@@ -61,9 +61,10 @@ bubble_revive() {
     # pidof saja tiap 5 dtk (murah). Proses hidup = service hampir pasti hidup; dumpsys
     # tiap 5 dtk terlalu berat untuk cek yang jarang gagal.
     pidof "$BUBBLE_PKG" >/dev/null 2>&1 && return 0   # tanpa $(...): satu fork, bukan dua
-    am start-foreground-service -n "$BUBBLE_PKG/.BubbleService" >/dev/null 2>&1 \
-        || am startservice -n "$BUBBLE_PKG/.BubbleService" >/dev/null 2>&1
-    wd_log REVIVE "floating mati, service dihidupkan ulang"
+    if am start-foreground-service -n "$BUBBLE_PKG/.BubbleService" >/dev/null 2>&1 \
+        || am startservice -n "$BUBBLE_PKG/.BubbleService" >/dev/null 2>&1; then
+        wd_log REVIVE "floating mati, service dihidupkan ulang"
+    else wd_log FAILED "floating mati, start service ditolak"; fi
 }
 
 hsind_urus() {
@@ -91,6 +92,7 @@ while [ "$WD_STOP" -eq 0 ]; do
     wd_n=$((wd_n + 1))
     [ "$wd_n" -ge "$wd_per" ] || continue
     wd_n=0
+    [ -s "$STATE_DIR/.cpu_target" ] && HSIN_STATE_DIR="$STATE_DIR" sh -c '. "$1/cpu_reassert.sh"; cpu_reassert' _ "$WATCHDIR" >/dev/null 2>&1
     mon_ok=0
     if [ -f "$MON_PID_FILE" ]; then
         mon_pid=$(tr -d '[:space:]' < "$MON_PID_FILE" 2>/dev/null)

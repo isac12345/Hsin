@@ -129,7 +129,8 @@ fi
 
 if [ -f "$CURRENT_STATE_FILE" ]; then
     current_state=$(tr -d '[:space:]' < "$CURRENT_STATE_FILE" 2>/dev/null)
-    if [ "$apply_profile" = "$current_state" ]; then
+    # tap ulang dari pengguna tetap diterapkan (nilai bisa sudah ditimpa vendor); monitor tidak perlu
+    if [ "$apply_profile" = "$current_state" ] && [ "$apply_source" != manual ]; then
         apply_log "SKIPPED" "profile=$apply_profile already current"
         exit 0
     fi

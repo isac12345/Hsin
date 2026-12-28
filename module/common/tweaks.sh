@@ -188,6 +188,7 @@ tw_led_set() { # $1=off|red|green|blue
     case "$1" in
         off) for _c in red green blue; do tw_wr "/sys/class/leds/sc27xx:$_c/brightness" 0; done ;;
         red|green|blue)
+            for _c in red green blue; do [ "$_c" = "$1" ] || tw_wr "/sys/class/leds/sc27xx:$_c/brightness" 0; done
             _l="/sys/class/leds/sc27xx:$1"
             _mx=$(tw_rd "$_l/max_brightness"); tw_num "$_mx" || _mx=1
             tw_wr "$_l/brightness" "$_mx" ;;
@@ -307,18 +308,23 @@ tw_thermal_off() { # $1=0|1
             [ -f "$TW_THERM_PREV" ] && return 0
             if tw_therm_hot; then tw_log SKIPPED "thermal tetap aktif: suhu tinggi atau tidak terbaca"; return 1; fi
             : > "$TW_THERM_PREV.tmp" 2>/dev/null || return 1
-            _kr=0
+            _kr=0; _ok=0; _gagal=0
             for _z in "$TW_THERM_DIR"/thermal_zone*; do
                 [ -w "$_z/mode" ] || continue
                 if tw_zone_critical "$_z"; then _kr=$((_kr + 1)); continue; fi
                 _m=$(tw_rd "$_z/mode"); [ -n "$_m" ] || continue
-                printf '%s|%s\n' "$_z" "$_m" >> "$TW_THERM_PREV.tmp"
                 echo disabled > "$_z/mode" 2>/dev/null
+                if [ "$(tw_rd "$_z/mode")" = disabled ]; then
+                    _ok=$((_ok + 1)); printf '%s|%s\n' "$_z" "$_m" >> "$TW_THERM_PREV.tmp"
+                else _gagal=$((_gagal + 1)); fi
             done
+            if [ "$_ok" -eq 0 ] && [ "$_gagal" -gt 0 ]; then
+                rm -f "$TW_THERM_PREV.tmp"; tw_log FAILED "thermal tidak bisa dimatikan: kernel menolak di $_gagal zona"; return 1
+            fi
             mv -f "$TW_THERM_PREV.tmp" "$TW_THERM_PREV" 2>/dev/null
             [ -f "$TW_STATE/THERMAL_GUARD_OFF" ] || { : > "$TW_STATE/THERMAL_GUARD_OFF"; : > "$TW_STATE/.tw_guard_set"; }
             tw_therm_status 1
-            tw_log APPLIED "thermal dimatikan (zona kernel dan penjaga HSIN; $_kr zona ber-trip critical dibiarkan)" ;;
+            tw_log APPLIED "thermal dimatikan (zona kernel dan penjaga HSIN; $_kr zona ber-trip critical dibiarkan; dimatikan $_ok, ditolak $_gagal)" ;;
         0)
             [ -f "$TW_THERM_PREV" ] || return 0
             while IFS='|' read -r _z _m; do [ -w "$_z/mode" ] && echo "$_m" > "$_z/mode" 2>/dev/null; done < "$TW_THERM_PREV"

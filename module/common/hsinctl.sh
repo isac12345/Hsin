@@ -489,7 +489,10 @@ cmd_gamefx() {
         set)
             valid_pkg "$2" || { echo "ERROR: package tidak valid"; return 1; }
             case "$3" in
-                gamemode|downscale|fps|preload|cpu) gh_opt_set "$2" "$3" "$4" ;;
+                gamemode|downscale|fps)
+                    gh_opt_set "$2" "$3" "$4" || return 1
+                    pidof "$2" >/dev/null 2>&1 || gh_rearm_or_unarm "$2" >/dev/null 2>&1; return 0 ;;
+                preload|cpu) gh_opt_set "$2" "$3" "$4" ;;
                 screen)
                     gh_opt_set "$2" screen "$4" || return 1
                     # skala lama milik Game Mode dibuang supaya tidak menumpuk, lalu dipasang ulang sesuai cara baru
@@ -700,6 +703,7 @@ cmd_restore() {
         [ -f "$COMMON/gameboost.sh" ] && . "$COMMON/gameboost.sh" 2>/dev/null
         command -v gb_restore >/dev/null 2>&1 && gb_restore
     ) >/dev/null 2>&1
+    rm -f "$STATE_DIR/.cpu_target" 2>/dev/null
     wm size reset >/dev/null 2>&1
     sh "$COMMON/charge.sh" off >/dev/null 2>&1
     echo "OK: semua dikembalikan ke normal"
