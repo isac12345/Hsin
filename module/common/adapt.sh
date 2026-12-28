@@ -239,6 +239,8 @@ ad_own_on() {   # $1=pkg; return 0 = Hsin memegang frekuensi sesi ini
     ad_own_enabled || return 1
     hsind_aktif && return 1
     [ -f "$AD_STATE/.ovd_active" ] && return 1
+    # Proses game sudah mati (mis. Suhsin baru memulihkan, depan belum ter-update): jangan bekukan apa pun.
+    [ -n "$(pidof "$1" 2>/dev/null)" ] || return 1
     # sisa sesi lama (crash): pulihkan dulu supaya nilai asli yang tersimpan benar
     if [ -f "$AD_OWN_FILE" ] || [ -f "$AD_OWN_PREV" ] || [ -f "$AD_OWN_STOP" ]; then ad_own_off recover; fi
     printf '' > "$AD_OWN_PREV.tmp" 2>/dev/null || { ad_log "[OWN] gagal menyimpan nilai asli, jalan seperti biasa"; return 1; }
@@ -1295,7 +1297,10 @@ ad_tick() {   # $1=pkg foreground. Dipanggil tiap tick monitor.
         else
             ad_now; _ozn=$AD_NOW
             case "$_ozn" in ''|*[!0-9]*) _ozn=0 ;; esac
-            if [ $((_ozn - AD_OWN_FZ_TS)) -ge 20 ]; then AD_OWN_FZ_TS=$_ozn; ad_own_freeze; fi
+            if [ $((_ozn - AD_OWN_FZ_TS)) -ge 20 ]; then
+                AD_OWN_FZ_TS=$_ozn
+                if [ -n "$(pidof "$AD_PKG" 2>/dev/null)" ]; then ad_own_freeze; else ad_own_off "game mati"; fi
+            fi
         fi
     fi
 

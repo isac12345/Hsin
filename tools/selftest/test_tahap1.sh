@@ -26,7 +26,7 @@ printf '45000\n' > "$T/thermal/thermal_zone0/temp"
 sleep 300 >/dev/null 2>&1 & echo $! > "$T/sleep.pid"
 cat > "$T/bin/pidof" <<EOP
 #!/bin/sh
-for a in "\$@"; do case "\$a" in fas-rs) cat "$T/sleep.pid" ;; esac; done
+for a in "\$@"; do case "\$a" in fas-rs) cat "$T/sleep.pid" ;; com.game.*) echo 999999 ;; esac; done
 EOP
 chmod +x "$T/bin/pidof"; PATH="$T/bin:$PATH"
 st() { sed 's/.*) //' "/proc/$(cat "$T/sleep.pid")/stat" 2>/dev/null | cut -c1; }

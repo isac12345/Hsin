@@ -43,6 +43,21 @@ chk "manual tidak dilewati" "$(grep -c 'already current' "$T/st/log")" 0
 : > "$T/st/log"; dash "$T/ap/apply_now.sh" balanced monitor >/dev/null 2>&1
 chk "monitor tetap dilewati" "$(grep -c 'already current' "$T/st/log")" 1
 
+echo "== adapt tidak membekukan uperf/fas-rs untuk game yang prosesnya sudah mati"
+own() {   # $1=rc pidof game -> "own,beku"
+    rm -f "$T"/st/.adapt_own "$T"/st/.adapt_prev "$T"/st/.adapt_stopped "$T"/st/.ovd_active
+    mkdir -p "$T/ow/policy0"; echo 500000 > "$T/ow/policy0/scaling_min_freq"; echo 1612000 > "$T/ow/policy0/scaling_max_freq"
+    AD_CPUFREQ="$T/ow" G="$1" dash -c '. "$1/adapt.sh" >/dev/null 2>&1; AD_STATE="$HSIN_STATE_DIR"; AD_CPUFREQ="$T/ow"
+        AD_OWN_FILE="$AD_STATE/.adapt_own"; AD_OWN_PREV="$AD_STATE/.adapt_prev"; AD_OWN_STOP="$AD_STATE/.adapt_stopped"; AD_OWN=0
+        pidof() { case "$1" in com.contoh.game) [ "$G" = 0 ] && echo 1234 ;; *) return 1 ;; esac; }
+        ad_gpu_dir() { return 1; }; hsind_aktif() { return 1; }; ad_log() { :; }; ad_own_freeze() { : > "$AD_OWN_STOP"; }
+        ad_own_on com.contoh.game; echo "$AD_OWN,$([ -e "$AD_OWN_STOP" ] && echo beku || echo bebas)"' _ "$C"
+}
+export T
+chk "game hidup: adapt memegang" "$(own 0)" 1,beku
+chk "game mati: adapt diam" "$(own 1)" 0,bebas
+rm -f "$T"/st/.adapt_own "$T"/st/.adapt_prev "$T"/st/.adapt_stopped
+
 echo "== versionCode companion"
 echo '    versionCode=50 minSdk=26 targetSdk=34' > "$T/dumpsys.txt"
 chk "hanya angka versionCode" "$(dash -c '. "$1/companion_install.sh"; hsin_companion_installed_code' _ "$C")" 50

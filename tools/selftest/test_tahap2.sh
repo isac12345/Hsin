@@ -16,7 +16,7 @@ printf '#!/bin/sh\nsleep 60\n' > "$T/hsind-arm64"; chmod +x "$T/hsind-arm64"
 "$T/hsind-arm64" >/dev/null 2>&1 & HP=$!; echo "$HP" > "$T/a.kill"
 hidup() { echo "$HP 1" > "$T/st/hsind.pid"; : > "$T/st/hsind.live"; }
 gbw() { sh -c '. "$1/gameboost.sh" 2>/dev/null; _gb_write "$2" "$3" "$4"' _ "$C" "$P/scaling_min_freq" "$1" "$2" >/dev/null 2>&1; }
-own() { sh -c '. "$1/adapt.sh" 2>/dev/null; ad_own_on com.x.game && echo pegang || echo tidak' _ "$C" 2>/dev/null | tail -n 1; }
+own() { sh -c '. "$1/adapt.sh" 2>/dev/null; pidof() { [ "$1" = com.x.game ] && echo 999999; }; ad_own_on com.x.game && echo pegang || echo tidak' _ "$C" 2>/dev/null | tail -n 1; }
 
 echo "== satu penulis"
 reset_node; rm -f "$T/st/hsind.live"; gbw 1600000 CPU_FREQ; chk "tanpa hsind: gameboost menulis" "$(cat "$P/scaling_min_freq")" 1600000
