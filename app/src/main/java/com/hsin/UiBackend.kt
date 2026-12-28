@@ -6,6 +6,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Build
 import com.hsin.zrec.ZRec
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -37,6 +40,7 @@ class UiBackend(appCtx: Context, private val scope: CoroutineScope, private val 
         if (running) return
         running = true
         vm.prefs.recEngine = 1  // v6: satu mesin rekam, pengaturan Rekam di Setting selalu berlaku
+        scope.launch { showGamesFirst() }  // tidak menunggu bacaan lambat di bawah
         scope.launch {
             vm.ensureApps()
             reloadSlow()
@@ -274,6 +278,27 @@ class UiBackend(appCtx: Context, private val scope: CoroutineScope, private val 
 
     private val iconOk = HashSet<String>()
 
+    /** Tab Game duluan: daftar tersimpan + ikon langsung tampil, lalu disegarkan dari modul. */
+    private suspend fun showGamesFirst() {
+        if (vm.games.isEmpty()) {
+            val (games, cached) = GameCache.decode(vm.prefs.gameCache)
+            if (games.isNotEmpty()) { vm.games = games; fx = cached }
+        }
+        pushGames(); loadIcons()
+        try {
+            val now = Hsin.games()
+            if (now.isNotEmpty()) vm.games = now
+            pushGames(); loadIcons(); reloadFx(true); pushGames()
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Throwable) { }
+    }
+
+    private fun pushGames() {
+        if (vm.games.isEmpty()) return
+        val sb = StringBuilder()
+        sb.block("games", gameLines())
+        if (sb.isNotEmpty()) view.pushText(sb.toString())
+    }
+
     /** Ikon asli tiap game yang terpasang. Yang belum terpasang dilewati: kartu memakai huruf tinta. */
     private suspend fun loadIcons() {
         val todo = vm.games.map { it.pkg }.filter { it !in iconOk && !view.hasGameIcon(it) }
@@ -282,13 +307,23 @@ class UiBackend(appCtx: Context, private val scope: CoroutineScope, private val 
             val bmp = withContext(Dispatchers.Default) {
                 try {
                     val d = ctx.packageManager.getApplicationIcon(pkg)
-                    val sz = 144
+                    val sz = 192
                     val b = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
                     // Ikon adaptif digambar di kanvas 108dp dengan area terlihat 72dp di tengah. Kalau digambar apa adanya, gambar
                     // tampak kecil dengan pinggiran kosong; perluas batas 25% tiap sisi supaya area terlihat memenuhi kotak.
                     val pad = if (android.os.Build.VERSION.SDK_INT >= 26 && d is android.graphics.drawable.AdaptiveIconDrawable) sz / 4 else 0
                     d.setBounds(-pad, -pad, sz + pad, sz + pad)
-                    d.draw(Canvas(b))
+                    val c = Canvas(b)
+                    d.draw(c)
+                    // sudut dibulatkan di sini: ikon adaptif mengisi kotak penuh, sudut tajamnya menyembul dari kartu
+                    val outside = android.graphics.Path().apply {
+                        fillType = android.graphics.Path.FillType.EVEN_ODD
+                        addRect(0f, 0f, sz.toFloat(), sz.toFloat(), android.graphics.Path.Direction.CW)
+                        addRoundRect(0f, 0f, sz.toFloat(), sz.toFloat(), sz * 0.22f, sz * 0.22f, android.graphics.Path.Direction.CW)
+                    }
+                    c.drawPath(outside, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
+                    })
                     b
                 } catch (e: Throwable) { android.util.Log.w("HSINICON", "ikon " + pkg + " gagal: " + e.javaClass.simpleName); null }
             } ?: continue
@@ -302,9 +337,20 @@ class UiBackend(appCtx: Context, private val scope: CoroutineScope, private val 
         val key = vm.games.joinToString(",") { it.pkg + ":" + it.profile }
         if (!force && key == fxKey) return
         fxKey = key
-        val m = HashMap<String, Pair<Map<String, String>, String>>()
-        for (g in vm.games) m[g.pkg] = (Hsin.gamefx(g.pkg) + Hsin.gameOpts(g.pkg)) to Hsin.gameRender(g.pkg)
+        // tiap bacaan = satu proses su; dibaca berbarengan supaya tidak antre per game
+        val games = vm.games
+        val m = coroutineScope {
+            games.map { g ->
+                async {
+                    val gfx = async { Hsin.gamefx(g.pkg) }
+                    val opt = async { Hsin.gameOpts(g.pkg) }
+                    val render = async { Hsin.gameRender(g.pkg) }
+                    g.pkg to ((gfx.await() + opt.await()) to render.await())
+                }
+            }.awaitAll().toMap()
+        }
         fx = m
+        if (games.isNotEmpty()) vm.prefs.gameCache = GameCache.encode(games, m)
     }
 
     private suspend fun reloadVids() {

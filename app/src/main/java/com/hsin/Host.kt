@@ -34,6 +34,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Di varian Slint, activity ini tidak punya ikon tapi masih bisa dibuka lewat perintah (am start): alihkan ke layar utama.
+        val launcher = packageManager.getLaunchIntentForPackage(packageName)?.component
+        if (launcher != null && launcher.className != javaClass.name) {
+            startActivity(Intent(intent).setComponent(launcher))
+            finish()
+            return
+        }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         try { window.attributes = window.attributes.also { it.preferredRefreshRate = 60f } } catch (_: Throwable) { }

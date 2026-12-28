@@ -105,6 +105,9 @@ class Prefs(ctx: Context) {
         get() = 1
         set(_) { }
     /** Pembersihan sekali: sisa opsi per game lama (Mode ringan, Hz tanpa batas FPS). */
+    var gameCache: String
+        get() = sp.getString("game_cache", "") ?: ""
+        set(v) { sp.edit().putString("game_cache", v).apply() }
     var gameOptsClean613: Boolean
         get() = sp.getBoolean("game_opts_clean_613", false)
         set(v) { sp.edit().putBoolean("game_opts_clean_613", v).apply() }
