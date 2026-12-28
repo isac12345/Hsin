@@ -17,7 +17,7 @@ export HSIN_STATE_DIR="$T/st" HSIN_WORK_DIR="$T/st" HSIN_CONF_DIR="$T/st" HSIN_L
 
 echo "== thermal: kernel menolak tulisan"
 mkdir -p "$T/th/thermal_zone0" "$T/pw/battery"; echo 360 > "$T/pw/battery/temp"
-echo soc-thermal > "$T/th/thermal_zone0/type"; ln -s /proc/version "$T/th/thermal_zone0/mode"
+echo soc-thermal > "$T/th/thermal_zone0/type"; ln -s /proc/self/oom_score_adj "$T/th/thermal_zone0/mode"   # bisa dibuka tulis, "disabled" ditolak (root maupun bukan)
 SYSFS_THERMAL_PREFIX="$T/th" SYSFS_POWER_PREFIX="$T/pw" dash -c '. "$1/tweaks.sh"; tw_thermal_off 1' _ "$C" >/dev/null 2>&1
 chk "tidak mengaku berhasil" "$(grep -c 'APPLIED. thermal dimatikan' "$T/st/log")" 0
 chk "tidak meninggalkan penanda" "$(ada "$T/st/.tw_thermal_prev"),$(ada "$T/st/THERMAL_GUARD_OFF")" tidak,tidak
