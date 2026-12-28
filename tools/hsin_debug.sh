@@ -9,14 +9,14 @@ s() { echo; echo "== $*"; }
 {
   date; s "modul/apk"; grep -E "^version" /data/adb/modules/hsin/module.prop; dumpsys package com.hsin | grep -m2 -E "versionName|lastUpdateTime"
   s "am start MainActivity (harus jadi SlintActivity)"; am start -n com.hsin/.MainActivity >/dev/null 2>&1; sleep 4; top_act
-  am force-stop com.hsin
+  am force-stop com.hsin </dev/null >/dev/null 2>&1
   s "awal"; engine; sh $C gameopt list $G; sh $C ovd status
   OLD=$(sh $C gameopt list $G | sed -n 's/^OVD=//p')
   sh $C gameopt set $G OVD on
   s "buka game (tunggu 40 dtk)"; am start -n $G/com.epicgames.unreal.SplashActivity 2>&1 | grep -E "Status|Error"; sleep 40
   sh $C ovd status; engine
   s "notifikasi"; dumpsys notification --noredact | grep -i -B2 -A2 suhsin | head -20
-  s "tutup game"; am force-stop $G
+  s "tutup game"; am force-stop $G </dev/null >/dev/null 2>&1; echo "rc=$?"
   for t in 10 30 60; do sleep $((t - ${prev:-0})); prev=$t; echo "-- +${t} dtk"; engine; sh $C ovd status | head -3; done
   sh $C gameopt set $G OVD "${OLD:-default}"
   s "opsi MHO akhir"; sh $C gameopt list $G; sh $C gamefx get $G
