@@ -191,6 +191,17 @@ ad_gpu_dir() {
     return 1
 }
 
+# Batas per game dari gamehooks (opsi cpu / batas GPU). $1 = direktori policy atau GPU -> max sebelum dibatasi;
+# status 1 = tidak sedang dibatasi. Selama dibatasi, Adapt tidak menulis max dan lantainya dijepit di bawahnya.
+ad_cap_asli() {
+    case "${1##*/}" in policy*) _cap_f="$AD_STATE/.gh_cpucap_prev" ;; *) _cap_f="$AD_STATE/.gh_gpucap_prev" ;; esac
+    [ -f "$_cap_f" ] || return 1
+    while IFS='|' read -r _cap_d _cap_m _cap_x || [ -n "$_cap_d" ]; do
+        [ "${_cap_d##*/}" = "${1##*/}" ] && { printf '%s' "$_cap_m"; return 0; }
+    done < "$_cap_f"
+    return 1
+}
+
 ad_own_freeze() {   # bekukan uperf/fas-rs; pid yang lahir ulang ikut dibekukan
     # Daftar ditulis (tmp+mv) SEBELUM kill -STOP: kalau monitor mati di antaranya, pid sudah
     # tercatat dan dilanjutkan oleh ad_own_thaw. Urutan lama (STOP lalu tulis) bisa
@@ -248,9 +259,13 @@ ad_own_on() {   # $1=pkg; return 0 = Hsin memegang frekuensi sesi ini
     for _owd in "$AD_CPUFREQ"/policy*; do
         [ -f "$_owd/scaling_min_freq" ] && [ -f "$_owd/scaling_max_freq" ] || continue
         [ -w "$_owd/scaling_min_freq" ] && [ -w "$_owd/scaling_max_freq" ] && _owok=1
-        printf 'cpu|%s|%s|%s\n' "$_owd" "$(ad_rd "$_owd/scaling_min_freq")" "$(ad_rd "$_owd/scaling_max_freq")" >> "$AD_OWN_PREV.tmp"
+        _owx=$(ad_cap_asli "$_owd") || _owx=$(ad_rd "$_owd/scaling_max_freq")
+        printf 'cpu|%s|%s|%s\n' "$_owd" "$(ad_rd "$_owd/scaling_min_freq")" "$_owx" >> "$AD_OWN_PREV.tmp"
     done
-    _owg=$(ad_gpu_dir) && printf 'gpu|%s|%s|%s\n' "$_owg" "$(ad_rd "$_owg/min_freq")" "$(ad_rd "$_owg/max_freq")" >> "$AD_OWN_PREV.tmp"
+    if _owg=$(ad_gpu_dir); then
+        _owx=$(ad_cap_asli "$_owg") || _owx=$(ad_rd "$_owg/max_freq")
+        printf 'gpu|%s|%s|%s\n' "$_owg" "$(ad_rd "$_owg/min_freq")" "$_owx" >> "$AD_OWN_PREV.tmp"
+    fi
     if [ "$_owok" != "1" ]; then
         rm -f "$AD_OWN_PREV.tmp"
         ad_log "[OWN] node frekuensi CPU tidak bisa ditulis, jalan seperti biasa (tabel profil + gameboost)"
@@ -271,6 +286,7 @@ ad_own_off() {   # $1=alasan (opsional); pulihkan nilai asli, lanjutkan uperf/fa
     if [ -f "$AD_OWN_PREV" ]; then
         while IFS='|' read -r _owt _owd _owmn _owmx; do
             [ -n "$_owd" ] && [ -d "$_owd" ] || continue
+            ad_cap_asli "$_owd" >/dev/null && _owmx=""   # batas per game masih berlaku: jangan dilepas
             case "$_owt" in
                 cpu) case "$_owmn" in ''|*[!0-9]*) ;; *) ad_wr "$_owd/scaling_min_freq" "$_owmn" ;; esac   # turunkan min dulu, baru max
                      case "$_owmx" in ''|*[!0-9]*) ;; *) ad_wr "$_owd/scaling_max_freq" "$_owmx" ;; esac ;;
@@ -395,6 +411,9 @@ ad_own_apply() {   # pasang lantai dari AD_BEBAN (dipanggil tiap perubahan beban
         fi
         case "$_oat" in ''|*[!0-9]*) continue ;; esac
         _oac=$(ad_rd "$_oad/cpuinfo_max_freq"); [ -n "$_oac" ] || _oac=$(ad_own_floor 100 "$_oad")
+        if ad_cap_asli "$_oad" >/dev/null; then
+            _oac=$(ad_rd "$_oad/scaling_max_freq"); [ "$_oat" -gt "$_oac" ] && _oat=$_oac
+        fi
         if ad_own_put "$_oad/scaling_min_freq" "$_oad/scaling_max_freq" "$_oat" "$_oac"; then
             _oaok=$((_oaok + 1)); ad_log "[CPU] ${_oad##*/} ${AD_LCP}%->${_oap}% =$_oat"
         else
@@ -406,6 +425,9 @@ ad_own_apply() {   # pasang lantai dari AD_BEBAN (dipanggil tiap perubahan beban
         if [ "$_oap" -le 0 ]; then _oat=$(ad_own_orig "$_oagd" min); else _oat=$(ad_own_floor "$_oap" "$_oagd"); fi
         case "$_oat" in ''|*[!0-9]*) ;; *)
             _oac=$(ad_own_floor 100 "$_oagd")
+            if ad_cap_asli "$_oagd" >/dev/null; then
+                _oac=$(ad_rd "$_oagd/max_freq"); [ "$_oat" -gt "$_oac" ] && _oat=$_oac
+            fi
             if ad_own_put "$_oagd/min_freq" "$_oagd/max_freq" "$_oat" "$_oac"; then
                 ad_log "[GPU] ${AD_LGPU}%->${_oap}% =$_oat"; AD_LGPU=$_oap
             else

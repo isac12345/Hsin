@@ -176,6 +176,7 @@ monitor_log "START" "monitor pid=$$ interval_on=${SCREEN_ON_INTERVAL}s interval_
 # Kalau game masih di depan, tick pertama memasang ulang semuanya dari awal.
 monitor_startup_sweep() {
     _sw_did=""
+    rm -f "$STATE_DIR/.mon_game_perf" "$STATE_DIR/.mon_gb_forced" "$STATE_DIR/.mon_gb_batt" "$STATE_DIR/.fps_boost" 2>/dev/null
     if [ -f "$GB_ACTIVE_FILE" ] && [ "$(tr -d '[:space:]' < "$GB_ACTIVE_FILE" 2>/dev/null)" = "1" ]; then
         if command -v gb_restore >/dev/null 2>&1; then
             gb_restore >/dev/null 2>&1
@@ -573,13 +574,13 @@ check_battery_status() {
     case "$capacity" in ''|*[!0-9]*) echo "OK"; return 0 ;; esac
     
     # Battery critical (<15%) without charging — reject boost
-    if [ "$capacity" -lt 10 ] 2>/dev/null && [ "$status" != "Charging" ]; then
+    if [ "$capacity" -lt 15 ] 2>/dev/null && [ "$status" != "Charging" ]; then
         echo "LOW"
         return 0
     fi
     
     # Battery low (<30%) without charging — force performance-level boost
-    if [ "$capacity" -lt 0 ] 2>/dev/null && [ "$status" != "Charging" ]; then
+    if [ "$capacity" -lt 30 ] 2>/dev/null && [ "$status" != "Charging" ]; then
         echo "WARNING"
         return 0
     fi
@@ -748,6 +749,7 @@ handle_foreground_event() {
         [ "$handle_target" = "performance" ] && is_game_perf=1
     fi
     GAME_IS_PERF=$is_game_perf
+    echo "$GAME_IS_PERF" > "$STATE_DIR/.mon_game_perf" 2>/dev/null
     # .game_t0 menandai sesi game untuk SEMUA game terdaftar (mode Hsin juga): sessions.log, diagnose, dan auto-rules
     # bergantung padanya. GameBoost di bawah tetap hanya untuk profil performance.
     _t0pkg=""; [ -r "$GAME_T0_FILE" ] && read -r _t0up _t0pkg < "$GAME_T0_FILE"
@@ -776,6 +778,7 @@ handle_foreground_event() {
                 # termal (unforce -> gb_apply level default balanced) tidak
                 # menganggapnya forced dan mematikan boost setelah 60 dtk.
                 GB_BATT_LEVEL=""
+                GB_FORCED_LEVEL=""
                 if [ "$battery_status" = "WARNING" ] && \
                     [ -f "${HSIN_CONF_DIR:-/data/adb/hsin}/GB_WARN_BOOST" ]; then
                     GB_BATT_LEVEL="performance"
@@ -849,6 +852,7 @@ handle_foreground_event() {
                 fi
             fi
         fi
+        [ "$gb_active" = "1" ] || gb_state_save
         # Cancel any pending restore
         if [ -f "$GB_PENDING_FILE" ]; then
             monitor_log "GAMEBOOST" "CANCEL restore: game returned within grace period"
@@ -949,6 +953,7 @@ _gb_force_level() {
 
 _gb_unforce_level() {
     GB_FORCED_LEVEL=""
+    echo "" > "$STATE_DIR/.mon_gb_forced" 2>/dev/null
     if [ -f "$STATE_DIR/.gb_level_orig" ]; then
         local _o
         _o=$(cat "$STATE_DIR/.gb_level_orig" 2>/dev/null)
@@ -959,6 +964,44 @@ _gb_unforce_level() {
         fi
         rm -f "$STATE_DIR/.gb_level_orig" 2>/dev/null
     fi
+}
+
+# Keadaan yang diisi handle_foreground_event. Di mode event fungsi itu jalan di proses anak (pembaca FIFO),
+# jadi loop utama hanya bisa melihatnya lewat berkas.
+gb_state_save() {
+    echo "$GB_FORCED_LEVEL" > "$STATE_DIR/.mon_gb_forced" 2>/dev/null
+    echo "$GB_BATT_LEVEL" > "$STATE_DIR/.mon_gb_batt" 2>/dev/null
+}
+gb_state_load() {
+    GAME_IS_PERF=0; GB_FORCED_LEVEL=""; GB_BATT_LEVEL=""
+    [ -r "$STATE_DIR/.mon_game_perf" ] && read -r GAME_IS_PERF < "$STATE_DIR/.mon_game_perf"
+    [ -r "$STATE_DIR/.mon_gb_forced" ] && read -r GB_FORCED_LEVEL < "$STATE_DIR/.mon_gb_forced"
+    [ -r "$STATE_DIR/.mon_gb_batt" ] && read -r GB_BATT_LEVEL < "$STATE_DIR/.mon_gb_batt"
+    return 0
+}
+# Level boost normal untuk game (sama dengan saat game dibuka).
+gb_game_level() {
+    if [ -n "$GB_BATT_LEVEL" ]; then echo "$GB_BATT_LEVEL"
+    elif [ -f "${HSIN_CONF_DIR:-/data/adb/hsin}/GB_EXTREME" ]; then echo extreme
+    else echo performance; fi
+}
+# Pasang boost dengan level tertentu tanpa mengubah pilihan GAMEBOOST_LEVEL pengguna.
+gb_apply_level() {
+    command -v gb_apply >/dev/null 2>&1 || return 1
+    _al_f="${HSIN_CONF_DIR:-/data/adb/hsin}/GAMEBOOST_LEVEL"
+    _al_o=$(cat "$_al_f" 2>/dev/null)
+    echo "$1" > "$_al_f" 2>/dev/null
+    gb_apply >/dev/null 2>&1
+    if [ -n "$_al_o" ]; then echo "$_al_o" > "$_al_f" 2>/dev/null; else rm -f "$_al_f" 2>/dev/null; fi
+    return 0
+}
+# Boost extreme hanya boleh saat tidak sedang diturunkan karena panas, baterai cukup, dan suhu terbaca di bawah ambang hangat.
+gb_rescue_aman() {
+    [ -z "$GB_FORCED_LEVEL" ] || return 1
+    [ "$(check_battery_status)" = "OK" ] || return 1
+    thermal_user_thr
+    _ra_t=$(gb_safety_check)
+    [ "$_ra_t" -gt 0 ] 2>/dev/null && [ "$_ra_t" -lt "$TH_BASE_WARM" ] 2>/dev/null
 }
 
 # Baca 1 baris file TANPA fork. Hasil di MONITOR_RD.
@@ -1106,6 +1149,7 @@ check_gb_grace_period() {
         gh_tick
     fi
     prof_lap gb_gh
+    gb_state_load
     
     # Check pending restore
     if [ -f "$GB_PENDING_FILE" ]; then
@@ -1237,6 +1281,7 @@ check_gb_grace_period() {
                 # Warm: step down ke resep performance SEKARANG (bukan cuma var)
                 if [ -z "$GB_FORCED_LEVEL" ]; then
                     GB_FORCED_LEVEL="performance"
+                    gb_state_save
                     _gb_force_level
                     if command -v gb_apply >/dev/null 2>&1; then
                         gb_apply
@@ -1263,31 +1308,11 @@ check_gb_grace_period() {
                     if [ "$cooldown_count" -ge "$cooldown_need" ] 2>/dev/null; then
                         _gb_unforce_level
                         rm -f "$GB_COOLDOWN_COUNT_FILE"
-                        local _cool_level=""
-                        if command -v gb_apply >/dev/null 2>&1; then
-                            if [ -f "${HSIN_CONF_DIR:-/data/adb/hsin}/GB_COOLDOWN_EXTREME" ]; then
-                                # Legacy: gb_apply tanpa level eksplisit -> _gb_level
-                                # fail-safe "balanced" (GAMEBOOST_LEVEL dihapus saat
-                                # boot) = restore-only, boost mati diam-diam. Flag ini:
-                                # kembali ke level game seperti jalur buka-game
-                                # (extreme, atau batas baterai bila GB_WARN_BOOST).
-                                # Hanya tercapai setelah suhu <70C 60 dtk; thermal
-                                # tetap menang (naik lagi -> tangga step-down jalan).
-                                local _cd_orig _cd_target
-                                _cd_orig=$(cat "${HSIN_CONF_DIR:-/data/adb/hsin}/GAMEBOOST_LEVEL" 2>/dev/null)
-                                _cd_target="${GB_BATT_LEVEL:-extreme}"
-                                printf '%s\n' "$_cd_target" > "${HSIN_CONF_DIR:-/data/adb/hsin}/GAMEBOOST_LEVEL" 2>/dev/null
-                                gb_apply
-                                if [ -n "$_cd_orig" ]; then
-                                    printf '%s\n' "$_cd_orig" > "${HSIN_CONF_DIR:-/data/adb/hsin}/GAMEBOOST_LEVEL" 2>/dev/null
-                                else
-                                    rm -f "${HSIN_CONF_DIR:-/data/adb/hsin}/GAMEBOOST_LEVEL" 2>/dev/null
-                                fi
-                                monitor_log "GB-COOLDOWN" "re-apply level=${_cd_target} (flag GB_COOLDOWN_EXTREME)"
-                            else
-                                gb_apply
-                            fi
-                            _cool_level=$(cat "${HSIN_CONF_DIR:-/data/adb/hsin}/boost_level" 2>/dev/null)
+                        local _cool_level="" _cd_target
+                        _cd_target=$(gb_game_level)
+                        [ -z "$GB_BATT_LEVEL" ] && [ -f "${HSIN_CONF_DIR:-/data/adb/hsin}/GB_COOLDOWN_EXTREME" ] && _cd_target=extreme
+                        if gb_apply_level "$_cd_target"; then
+                            _cool_level=$_cd_target
                         else
                             monitor_log "GAMEBOOST" "WARN: gb_apply unavailable during cooldown complete"
                         fi
@@ -1472,6 +1497,7 @@ check_fps_floor() {
     [ -r "$STATE_DIR/fpsd.pid" ] && echo "$_ff_pkg" > "$STATE_DIR/fpsd.pkg" 2>/dev/null
     prof_lap f_alive
     # .game_t0 kini ada juga untuk game mode Hsin; penyelamatan GameBoost di bawah hanya untuk profil performance.
+    gb_state_load
     [ "${GAME_IS_PERF:-0}" = "1" ] || return 0
     [ -r "$STATE_DIR/fpsd.out" ] || return 0
     monitor_fps_stat_v "$STATE_DIR/fpsd.out" "$_ff_pkg" || return 0
@@ -1494,10 +1520,30 @@ check_fps_floor() {
         _ff_cnt=$((_ff_cnt + 1))
     else
         _ff_cnt=0
-        if [ -f "$FPS_RESCUE_FILE" ]; then
-            rm -f "$FPS_RESCUE_FILE" 2>/dev/null
-            monitor_log "FPS-LOOP" "pulih: 1% low=${_ff_p1} FPS"
+    fi
+
+    # Boost penyelamat yang terpasang: turunkan bila panas, atau setelah FPS stabil. Berkas = "tick_pulih tick".
+    _fb_file="$STATE_DIR/.fps_boost"
+    _fb_on=0; [ -r "$STATE_DIR/.gb_active" ] && read -r _fb_on < "$STATE_DIR/.gb_active"
+    [ "$_fb_on" = "1" ] || rm -f "$_fb_file" 2>/dev/null
+    if [ -f "$_fb_file" ]; then
+        _fb_ok=0; _fb_n=0; read -r _fb_ok _fb_n < "$_fb_file" 2>/dev/null
+        _fb_n=$((_fb_n + 1))
+        if [ "$_ff_p1" -lt 20 ]; then _fb_ok=0; else _fb_ok=$((_fb_ok + 1)); fi
+        if [ -n "$GB_FORCED_LEVEL" ]; then
+            rm -f "$_fb_file"   # tangga panas sudah menurunkan sendiri
+        elif [ $((_fb_n % 8)) -eq 0 ] && ! gb_rescue_aman; then
+            gb_apply_level performance; rm -f "$_fb_file"
+            monitor_log "FPS-LOOP" "boost extreme dilepas: suhu atau baterai tidak aman"
+        elif [ "$_fb_ok" -ge "${FPS_OK_NEED:-15}" ]; then
+            gb_apply_level "$(gb_game_level)"; rm -f "$_fb_file" "$FPS_RESCUE_FILE"
+            monitor_log "FPS-LOOP" "pulih stabil: 1% low=${_ff_p1} FPS, boost kembali ke level game"
+        else
+            echo "$_fb_ok $_fb_n" > "$_fb_file" 2>/dev/null
         fi
+    elif [ "$_ff_p1" -ge 20 ] && [ -f "$FPS_RESCUE_FILE" ]; then
+        rm -f "$FPS_RESCUE_FILE" 2>/dev/null
+        monitor_log "FPS-LOOP" "pulih: 1% low=${_ff_p1} FPS"
     fi
     echo "$_ff_cnt" > "$FPS_LOW_FILE" 2>/dev/null   # echo bawaan; printf di Android = proses baru
     [ "$_ff_cnt" -ge 2 ] 2>/dev/null || return 0
@@ -1515,16 +1561,14 @@ check_fps_floor() {
     [ -f "$FPS_RESCUE_FILE" ] && return 0
     _ff_cause=$(fps_drop_cause)
     _ff_act="tidak ada aksi"
-    if command -v gb_apply >/dev/null 2>&1; then
-        _ff_orig=$(cat "${HSIN_CONF_DIR:-/data/adb/hsin}/GAMEBOOST_LEVEL" 2>/dev/null)
-        printf '%s\n' "extreme" > "${HSIN_CONF_DIR:-/data/adb/hsin}/GAMEBOOST_LEVEL" 2>/dev/null
-        gb_apply >/dev/null 2>&1
-        if [ -n "$_ff_orig" ]; then
-            printf '%s\n' "$_ff_orig" > "${HSIN_CONF_DIR:-/data/adb/hsin}/GAMEBOOST_LEVEL" 2>/dev/null
+    if [ "$_fb_on" = "1" ] && command -v gb_apply >/dev/null 2>&1; then
+        if gb_rescue_aman; then
+            gb_apply_level extreme
+            echo "0 0" > "$_fb_file" 2>/dev/null
+            _ff_act="boost=extreme"
         else
-            rm -f "${HSIN_CONF_DIR:-/data/adb/hsin}/GAMEBOOST_LEVEL" 2>/dev/null
+            _ff_act="ditahan (suhu/baterai)"
         fi
-        _ff_act="boost=extreme"
     fi
     printf '%s|%s|%s|%s\n' "$_ff_now" "$_ff_pkg" "$_ff_act" "$_ff_cause" > "$FPS_RESCUE_FILE" 2>/dev/null
     monitor_log "FPS-LOOP" "1% low=${_ff_p1} FPS <20 (${_ff_stall}ms, ${_ff_cause}) -> ${_ff_act}"

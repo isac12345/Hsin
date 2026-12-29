@@ -67,6 +67,29 @@ bubble_revive() {
     else wd_log FAILED "floating mati, start service ditolak"; fi
 }
 
+mon_hidup() {
+    [ -f "$MON_PID_FILE" ] || return 1
+    mon_pid=$(tr -d '[:space:]' < "$MON_PID_FILE" 2>/dev/null)
+    [ -n "$mon_pid" ] && [ -r "/proc/$mon_pid/cmdline" ] || return 1
+    case "$(tr '\000' ' ' < "/proc/$mon_pid/cmdline" 2>/dev/null)" in *monitor.sh*) return 0 ;; esac
+    return 1
+}
+
+# uperf/fas-rs beku padahal monitor mati = tidak ada yang akan melepasnya. Selama tidak ada penanda beku ini
+# cuma dua uji berkas (bawaan shell, tanpa proses baru), di detak yang memang sudah ada.
+# Status 0 = monitor mati dan sisa sudah dipulihkan.
+beku_urus() {
+    [ -f "$STATE_DIR/.adapt_stopped" ] || [ -f "$STATE_DIR/.ovd_stopped" ] || return 1
+    mon_hidup && return 1
+    # Suhsin punya penjaga sendiri: recover tidak berbuat apa-apa selama penjaganya hidup.
+    [ -f "$STATE_DIR/.ovd_stopped" ] && [ -f "$WATCHDIR/overdrive.sh" ] && HSIN_STATE_DIR="$STATE_DIR" sh "$WATCHDIR/overdrive.sh" recover >/dev/null 2>&1
+    [ -f "$STATE_DIR/.adapt_stopped" ] || return 1
+    ( AD_STATE="$STATE_DIR"; HSIN_STATE_DIR="$STATE_DIR"; HSIN_CONF_DIR="$STATE_DIR"; HSIN_LOG_FILE="$WD_LOG"
+      . "$WATCHDIR/adapt.sh" && ad_own_recover ) >/dev/null 2>&1
+    wd_log "BEKU" "monitor mati saat uperf/fas-rs beku: dilepas"
+    return 0
+}
+
 hsind_urus() {
     _hp=""; [ -r "$STATE_DIR/hsind.pid" ] && read -r _hp _hr < "$STATE_DIR/hsind.pid"
     if [ -n "$_hp" ] && [ -r "/proc/$_hp/cmdline" ]; then
@@ -90,19 +113,11 @@ while [ "$WD_STOP" -eq 0 ]; do
     # hsind mati tanpa memulihkan: pulihkan dulu, baru hidupkan lagi
     if [ -f "$STATE_DIR/.hsind_prev" ] || [ -f "$STATE_DIR/.hsind_stopped" ]; then hsind_urus; fi
     wd_n=$((wd_n + 1))
+    beku_urus && wd_n=$wd_per   # sekalian hidupkan monitor sekarang, tanpa menunggu interval
     [ "$wd_n" -ge "$wd_per" ] || continue
     wd_n=0
     [ -s "$STATE_DIR/.cpu_target" ] && HSIN_STATE_DIR="$STATE_DIR" sh -c '. "$1/cpu_reassert.sh"; cpu_reassert' _ "$WATCHDIR" >/dev/null 2>&1
-    mon_ok=0
-    if [ -f "$MON_PID_FILE" ]; then
-        mon_pid=$(tr -d '[:space:]' < "$MON_PID_FILE" 2>/dev/null)
-        if [ -n "$mon_pid" ] && [ -r "/proc/$mon_pid/cmdline" ]; then
-            mon_cmd=$(tr '\000' ' ' < "/proc/$mon_pid/cmdline" 2>/dev/null)
-            case "$mon_cmd" in
-                *monitor.sh*) mon_ok=1 ;;
-            esac
-        fi
-    fi
+    mon_ok=0; mon_hidup && mon_ok=1
     if [ "$mon_ok" -ne 1 ]; then
         wd_log "RESTART" "monitor.sh mati/hilang, start ulang"
         rm -f "$MON_PID_FILE" 2>/dev/null
