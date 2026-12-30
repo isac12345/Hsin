@@ -1,0 +1,26 @@
+# Tes modul dan skenario di branch kerja. Tidak membangun APK/zip.
+name: tes-modul
+on:
+  push:
+    branches: ['work/**', 'opt/**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pasang dash
+        run: sudo apt-get install -y dash >/dev/null 2>&1 || true
+      - name: Sintaks
+        run: for f in module/*.sh module/common/*.sh; do dash -n "$f"; done
+      - name: Selftest modul
+        run: |
+          for t in test_audit28 test_sysfs_write test_own test_adapt test_tahap1 test_tahap2 test_screen test_carry test_voice test_boot_storage test_audit_d test_fpsd test_monitor test_map test_audit test_games_installed; do
+            dash tools/selftest/$t.sh > "/tmp/$t.log" 2>&1 || { tail -n 30 "/tmp/$t.log"; echo "GAGAL: $t"; exit 1; }
+            tail -n 1 "/tmp/$t.log"
+          done
+      - name: Tes skenario
+        run: REPO="$PWD" sh tools/selftest/audit30/jalankan.sh
