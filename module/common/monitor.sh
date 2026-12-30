@@ -202,7 +202,6 @@ monitor_startup_sweep() {
     return 0
 }
 monitor_startup_sweep
-thermal_kernel_cap >/dev/null 2>&1   # panaskan cache (trip tidak berubah), di shell utama
 
 run_dumpsys() {
     monitor_dump_file="$STATE_DIR/.monitor-dumpsys.$$"
@@ -1144,6 +1143,7 @@ thermal_kernel_cap() {
     [ -n "$TK_CAP" ] && printf '%s' "$TK_CAP"
     return 0
 }
+thermal_kernel_cap >/dev/null 2>&1   # panaskan cache di shell utama (trip tidak berubah)
 
 # Check GameBoost grace period and safety
 check_gb_grace_period() {
