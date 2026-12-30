@@ -245,6 +245,17 @@ hsind_aktif() {
     return 1
 }
 
+# Nilai sebelum GameBoost (dicatat _gb_snap_pre): dipakai supaya lantai boost tidak tersimpan sebagai "asli".
+ad_pre() {   # $1=dir $2=min|max -> nilai sebelum boost (status 1 bila tidak ada)
+    [ -f "$AD_STATE/.gb_pre" ] || return 1
+    while IFS='|' read -r _apd _apmn _apmx; do
+        [ "${_apd##*/}" = "${1##*/}" ] || continue
+        case "$2" in min) _apv=$_apmn ;; *) _apv=$_apmx ;; esac
+        case "$_apv" in ''|*[!0-9]*) return 1 ;; esac
+        printf '%s' "$_apv"; return 0
+    done < "$AD_STATE/.gb_pre"
+    return 1
+}
 ad_own_on() {   # $1=pkg; return 0 = Hsin memegang frekuensi sesi ini
     [ "$AD_OWN" = "1" ] && return 0
     ad_own_enabled || return 1
@@ -259,12 +270,14 @@ ad_own_on() {   # $1=pkg; return 0 = Hsin memegang frekuensi sesi ini
     for _owd in "$AD_CPUFREQ"/policy*; do
         [ -f "$_owd/scaling_min_freq" ] && [ -f "$_owd/scaling_max_freq" ] || continue
         [ -w "$_owd/scaling_min_freq" ] && [ -w "$_owd/scaling_max_freq" ] && _owok=1
-        _owx=$(ad_cap_asli "$_owd") || _owx=$(ad_rd "$_owd/scaling_max_freq")
-        printf 'cpu|%s|%s|%s\n' "$_owd" "$(ad_rd "$_owd/scaling_min_freq")" "$_owx" >> "$AD_OWN_PREV.tmp"
+        _owx=$(ad_cap_asli "$_owd") || _owx=$(ad_pre "$_owd" max) || _owx=$(ad_rd "$_owd/scaling_max_freq")
+        _owmn=$(ad_pre "$_owd" min) || _owmn=$(ad_rd "$_owd/scaling_min_freq")
+        printf 'cpu|%s|%s|%s\n' "$_owd" "$_owmn" "$_owx" >> "$AD_OWN_PREV.tmp"
     done
     if _owg=$(ad_gpu_dir); then
-        _owx=$(ad_cap_asli "$_owg") || _owx=$(ad_rd "$_owg/max_freq")
-        printf 'gpu|%s|%s|%s\n' "$_owg" "$(ad_rd "$_owg/min_freq")" "$_owx" >> "$AD_OWN_PREV.tmp"
+        _owx=$(ad_cap_asli "$_owg") || _owx=$(ad_pre "$_owg" max) || _owx=$(ad_rd "$_owg/max_freq")
+        _owmn=$(ad_pre "$_owg" min) || _owmn=$(ad_rd "$_owg/min_freq")
+        printf 'gpu|%s|%s|%s\n' "$_owg" "$_owmn" "$_owx" >> "$AD_OWN_PREV.tmp"
     fi
     if [ "$_owok" != "1" ]; then
         rm -f "$AD_OWN_PREV.tmp"
@@ -272,6 +285,7 @@ ad_own_on() {   # $1=pkg; return 0 = Hsin memegang frekuensi sesi ini
         return 1
     fi
     mv -f "$AD_OWN_PREV.tmp" "$AD_OWN_PREV" 2>/dev/null
+    rm -f "$AD_STATE/.gb_pre"   # sudah dipakai
     AD_OWN_T0=$(date +%s 2>/dev/null)
     printf '%s\n%s\n0/0\n' "$1" "$AD_OWN_T0" > "$AD_OWN_FILE" 2>/dev/null
     ad_own_freeze

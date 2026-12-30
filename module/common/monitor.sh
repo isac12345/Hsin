@@ -194,6 +194,7 @@ monitor_startup_sweep() {
         ad_own_recover
         _sw_did="$_sw_did adapt"
     fi
+    rm -f "$STATE_DIR/.gb_pre"
     [ -n "$_sw_did" ] && monitor_log "SWEEP" "sisa boost dari monitor sebelumnya dipulihkan:$_sw_did"
     return 0
 }

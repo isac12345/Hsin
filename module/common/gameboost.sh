@@ -930,6 +930,21 @@ _gb_apply_net() {
 # ============================================================
 # gb_apply — Terapkan game boost
 # ============================================================
+# Nilai sebelum boost pertama sesi ini: dipakai adapt.sh (ad_pre) sebagai "asli" bila Hsin mengambil alih.
+_gb_snap_pre() {
+    [ -f "$CONF_DIR/.adapt_own" ] && return 0
+    [ "$(cat "$CONF_DIR/.gb_active" 2>/dev/null)" = "1" ] && return 0
+    _sp_t="$CONF_DIR/.gb_pre.$$"
+    : > "$_sp_t" 2>/dev/null || return 0
+    for _sp_d in "${SYSFS_CPU_PREFIX:-/sys/devices/system/cpu}"/cpufreq/policy*; do
+        [ -f "$_sp_d/scaling_min_freq" ] && printf '%s|%s|%s\n' "$_sp_d" "$(cat "$_sp_d/scaling_min_freq" 2>/dev/null)" "$(cat "$_sp_d/scaling_max_freq" 2>/dev/null)" >> "$_sp_t"
+    done
+    for _sp_d in "${SYSFS_DEVFREQ_PREFIX:-/sys/class/devfreq}"/*; do
+        [ -f "$_sp_d/min_freq" ] && printf '%s|%s|%s\n' "$_sp_d" "$(cat "$_sp_d/min_freq" 2>/dev/null)" "$(cat "$_sp_d/max_freq" 2>/dev/null)" >> "$_sp_t"
+    done
+    mv -f "$_sp_t" "$CONF_DIR/.gb_pre" 2>/dev/null
+}
+
 gb_apply() {
     # 0. Sakelar DISABLE_GAMEBOOST
     if [ -f "$CONF_DIR/DISABLE_GAMEBOOST" ]; then
@@ -964,6 +979,8 @@ gb_apply() {
         _gb_log "INFO" "gb_apply complete level=balanced (restore-only)"
         return 0
     fi
+
+    _gb_snap_pre
 
     # 4. CPU — lantai tetap jalan walau fas-rs aktif (lantai ≠ mematikan fas-rs)
     local _cpu_owner="${CPU_OWNER:-hsin}"
@@ -1159,6 +1176,7 @@ gb_restore() {
     done
 
     _gb_log "INFO" "gb_restore complete"
+    [ -f "$CONF_DIR/.adapt_own" ] || rm -f "$CONF_DIR/.gb_pre"
     rm -f "$CONF_DIR/boost_level" 2>/dev/null
     _gb_restore_fasrs_mode
 }
