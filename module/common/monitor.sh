@@ -180,6 +180,9 @@ monitor_startup_sweep() {
     if [ -f "$GB_ACTIVE_FILE" ] && [ "$(tr -d '[:space:]' < "$GB_ACTIVE_FILE" 2>/dev/null)" = "1" ]; then
         if command -v gb_restore >/dev/null 2>&1; then
             gb_restore >/dev/null 2>&1
+            # gb_restore menimpa nilai: pasang lagi profil yang sedang aktif
+            _swp=""; read -r _swp 2>/dev/null < "$STATE_DIR/current_state"
+            [ -n "$_swp" ] && sh "$MODDIR/apply_now.sh" "$_swp" restore >/dev/null 2>&1
             _sw_did="$_sw_did gameboost"
         fi
         printf '%s\n' "0" > "$GB_ACTIVE_FILE" 2>/dev/null
@@ -1174,7 +1177,7 @@ check_gb_grace_period() {
                 fi
             fi
             _gb_unforce_level
-            sh "$MODDIR/apply_now.sh" "$manual_prof" monitor >> "$LOG_FILE" 2>&1
+            sh "$MODDIR/apply_now.sh" "$manual_prof" restore >> "$LOG_FILE" 2>&1
             monitor_log "GAMEBOOST" "RESTORED after ${GB_GRACE}s grace, profile=$manual_prof dipasang ulang"
             # Sesi Hsin (adapt) TIDAK diakhiri di sini: grace GameBoost cuma 1 dtk, sedangkan Hsin punya grace sendiri
             # (ad_grace_hold, 20-30 dtk) yang dihitung di ad_tick. Sebelumnya jalur ini memutus sesi Hsin tiap game
