@@ -520,13 +520,14 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun removeGame(pkg: String) {
+    fun removeGame(pkg: String, after: () -> Unit = {}) {
         viewModelScope.launch {
             busy = "Menghapus..."
             Hsin.removeGame(pkg)
             games = Hsin.games()
             busy = null
             toast("${label(pkg)} dihapus")
+            after()
         }
     }
 
@@ -850,7 +851,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun scanAdd() {
+    fun scanAdd(after: () -> Unit = {}) {
         viewModelScope.launch {
             busy = "Mendaftarkan game..."
             val r = Hsin.gameScanAdd()
@@ -858,6 +859,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
             games = Hsin.games()
             busy = null
             toast(r.removePrefix("OK: ").ifEmpty { "Selesai" })
+            after()
         }
     }
 

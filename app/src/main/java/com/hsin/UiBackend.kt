@@ -393,8 +393,8 @@ class UiBackend(appCtx: Context, private val scope: CoroutineScope, private val 
                 val pkgs = a.getOrElse(0) { "" }.split(',').filter { it.isNotEmpty() }
                 if (pkgs.isNotEmpty()) vm.addGames(pkgs, "adapt") { scope.launch { vm.games = Hsin.games(); reloadFx(true) } }
             }
-            "game.remove" -> a.getOrNull(0)?.let { pkg -> vm.removeGame(pkg); scope.launch { delay(1500); vm.games = Hsin.games(); reloadFx(true) } }
-            "game.scan" -> { vm.scanAdd(); scope.launch { delay(4000); vm.games = Hsin.games(); reloadFx(true) } }
+            "game.remove" -> a.getOrNull(0)?.let { pkg -> vm.removeGame(pkg) { scope.launch { vm.games = Hsin.games(); reloadFx(true) } } }
+            "game.scan" -> { vm.scanAdd { scope.launch { vm.games = Hsin.games(); reloadFx(true) } } }
             "apps.request" -> { vm.ensureApps(); scope.launch { vm.frozen = Hsin.freezeList() } }
             "dex" -> dex(a.getOrElse(0) { "speed-profile" }, a.getOrElse(1) { "" }.split(',').filter { it.isNotEmpty() })
             "freeze" -> freeze(a.getOrElse(0) { "" }.split(',').filter { it.isNotEmpty() }, a.getOrElse(1) { "" }.split(',').filter { it.isNotEmpty() })
