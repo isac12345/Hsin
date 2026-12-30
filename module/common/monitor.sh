@@ -176,7 +176,7 @@ monitor_log "START" "monitor pid=$$ interval_on=${SCREEN_ON_INTERVAL}s interval_
 # Kalau game masih di depan, tick pertama memasang ulang semuanya dari awal.
 monitor_startup_sweep() {
     _sw_did=""
-    rm -f "$STATE_DIR/.mon_game_perf" "$STATE_DIR/.mon_gb_forced" "$STATE_DIR/.mon_gb_batt" "$STATE_DIR/.fps_boost" 2>/dev/null
+    rm -f "$STATE_DIR/.mon_game_perf" "$STATE_DIR/.mon_gb_forced" "$STATE_DIR/.mon_gb_batt" "$STATE_DIR/.fps_boost" "$STATE_DIR/.gb_hot" 2>/dev/null
     if [ -f "$GB_ACTIVE_FILE" ] && [ "$(tr -d '[:space:]' < "$GB_ACTIVE_FILE" 2>/dev/null)" = "1" ]; then
         if command -v gb_restore >/dev/null 2>&1; then
             gb_restore >/dev/null 2>&1
@@ -957,6 +957,7 @@ _gb_force_level() {
 
 _gb_unforce_level() {
     GB_FORCED_LEVEL=""
+    rm -f "$STATE_DIR/.gb_hot" 2>/dev/null
     echo "" > "$STATE_DIR/.mon_gb_forced" 2>/dev/null
     if [ -f "$STATE_DIR/.gb_level_orig" ]; then
         local _o
@@ -1258,29 +1259,27 @@ check_gb_grace_period() {
             
             # Check thermal thresholds
             if [ "$current_temp" -ge "$gb_crit_thr" ] 2>/dev/null; then
-                # Critical: restore and apply battery
-                if command -v gb_restore >/dev/null 2>&1; then
-                    gb_restore
-                else
-                    monitor_log "GAMEBOOST" "WARN: gb_restore unavailable during critical temp restore"
+                # Critical: lepas boost + battery, TAPI sesi tetap tercatat supaya pulih setelah dingin
+                if [ "$(cat "$STATE_DIR/.gb_hot" 2>/dev/null)" != "kritis" ]; then
+                    _gb_unforce_level
+                    echo kritis > "$STATE_DIR/.gb_hot"
+                    GB_FORCED_LEVEL="balanced"; gb_state_save
+                    gb_apply_level balanced || monitor_log "GAMEBOOST" "WARN: gb_apply unavailable during critical temp"
+                    rm -f "$GB_COOLDOWN_COUNT_FILE" 2>/dev/null
+                    sh "$MODDIR/apply_now.sh" battery restore >> "$LOG_FILE" 2>&1
+                    monitor_log "GAMEBOOST" "CRITICAL TEMP: ${current_temp}mC >= ${gb_crit_thr}, forced battery (manual=${gb_manual_prof})"
                 fi
-                _gb_unforce_level
-                sh "$MODDIR/apply_now.sh" battery monitor >> "$LOG_FILE" 2>&1
-                printf '%s\n' "0" > "$GB_ACTIVE_FILE" 2>/dev/null
-                rm -f "$GB_PENDING_FILE"
-                monitor_log "GAMEBOOST" "CRITICAL TEMP: ${current_temp}mC >= ${gb_crit_thr}, forced battery (manual=${gb_manual_prof})"
             elif [ "$current_temp" -ge "$gb_high_thr" ] 2>/dev/null; then
-                # High: restore and apply balanced
-                if command -v gb_restore >/dev/null 2>&1; then
-                    gb_restore
-                else
-                    monitor_log "GAMEBOOST" "WARN: gb_restore unavailable during high temp restore"
+                # High: lepas boost + balanced, sesi tetap tercatat (cooldown di bawah yang mengembalikan)
+                if [ ! -f "$STATE_DIR/.gb_hot" ]; then
+                    _gb_unforce_level
+                    echo panas > "$STATE_DIR/.gb_hot"
+                    GB_FORCED_LEVEL="balanced"; gb_state_save
+                    gb_apply_level balanced || monitor_log "GAMEBOOST" "WARN: gb_apply unavailable during high temp"
+                    rm -f "$GB_COOLDOWN_COUNT_FILE" 2>/dev/null
+                    sh "$MODDIR/apply_now.sh" balanced restore >> "$LOG_FILE" 2>&1
+                    monitor_log "GAMEBOOST" "HIGH TEMP: ${current_temp}mC >= ${gb_high_thr}, forced balanced (manual=${gb_manual_prof})"
                 fi
-                _gb_unforce_level
-                sh "$MODDIR/apply_now.sh" balanced monitor >> "$LOG_FILE" 2>&1
-                printf '%s\n' "0" > "$GB_ACTIVE_FILE" 2>/dev/null
-                rm -f "$GB_PENDING_FILE"
-                monitor_log "GAMEBOOST" "HIGH TEMP: ${current_temp}mC >= ${gb_high_thr}, forced balanced (manual=${gb_manual_prof})"
             elif [ "$current_temp" -ge "$gb_warm_thr" ] 2>/dev/null; then
                 # Warm: step down ke resep performance SEKARANG (bukan cuma var)
                 if [ -z "$GB_FORCED_LEVEL" ]; then
@@ -1310,6 +1309,7 @@ check_gb_grace_period() {
                     cooldown_count=$((cooldown_count + 1))
                     printf '%s\n' "$cooldown_count" > "$GB_COOLDOWN_COUNT_FILE" 2>/dev/null
                     if [ "$cooldown_count" -ge "$cooldown_need" ] 2>/dev/null; then
+                        local _was_hot=0; [ -f "$STATE_DIR/.gb_hot" ] && _was_hot=1
                         _gb_unforce_level
                         rm -f "$GB_COOLDOWN_COUNT_FILE"
                         local _cool_level="" _cd_target
@@ -1320,6 +1320,8 @@ check_gb_grace_period() {
                         else
                             monitor_log "GAMEBOOST" "WARN: gb_apply unavailable during cooldown complete"
                         fi
+                        # turun karena panas tinggi juga menurunkan profil: pasang lagi profil game
+                        [ "$_was_hot" = 1 ] && [ "${GAME_IS_PERF:-0}" = 1 ] && sh "$MODDIR/apply_now.sh" performance restore >> "$LOG_FILE" 2>&1
                         [ -z "$_cool_level" ] && _cool_level="(unknown)"
                         monitor_log "GAMEBOOST" "COOLDOWN COMPLETE: temp<70C 60s, level=${_cool_level}"
                     fi
