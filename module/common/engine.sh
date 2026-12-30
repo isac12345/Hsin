@@ -235,6 +235,21 @@ tune_cpu_freq() {
         fi
 
         if [ -n "$target_max" ]; then
+            # Batas CPU per game (gamehooks .cpu_cap) jangan ditimpa profil; tidak berlaku saat keluar game (.gh_pending).
+            local _cap="" _capf="" _gst="${HSIN_STATE_DIR:-/data/adb/hsin}"
+            [ -r "$_gst/.cpu_cap" ] && [ ! -f "$_gst/.gh_pending" ] && read -r _cap < "$_gst/.cpu_cap"
+            case "$_cap" in
+                ''|*[!0-9]*) ;;
+                *)
+                    if [ "$_cap" -ge 20 ] && [ "$_cap" -lt 100 ] && [ -f "$avail_freq_file" ]; then
+                        # indeks sama dengan _gh_cpu_on di gamehooks.sh
+                        set -- $(tr ' ' '\n' < "$avail_freq_file" | grep -E '^[0-9]+$' | sort -n)
+                        if [ $# -gt 0 ]; then
+                            eval "_capf=\${$(( (($# - 1) * _cap) / 100 + 1 ))}"
+                            [ "$_capf" -lt "$target_max" ] && target_max=$_capf
+                        fi
+                    fi ;;
+            esac
             apply_tweak "$category" "$max_node" "$target_max"
 
             if [ "${CPU_FREQ_MIN_SKIP:-1}" != "1" ]; then
