@@ -455,14 +455,34 @@ fn start_launch(m: &Rc<RefCell<Model>>, ui: &slint::Weak<AppWindow>, st: &Rc<Ref
 }
 
 
-/// Ikon asli game dari Kotlin (RGBA 8 bit). Disimpan untuk Activity berikutnya dan langsung ditampilkan.
-fn icon_in(m: &Rc<RefCell<Model>>, ui: &slint::Weak<AppWindow>, st: &Rc<RefCell<St>>, pkg: &str, w: u32, h: u32, rgba: &[u8]) {
+/// Simpan ikon tanpa menggambar ulang; true bila gambarnya jadi.
+fn icon_store(st: &Rc<RefCell<St>>, pkg: &str, w: u32, h: u32, rgba: &[u8]) -> bool {
     if let Ok(mut v) = ICONS.lock() {
         v.retain(|e| e.0 != pkg);
         v.push((pkg.to_string(), w, h, rgba.to_vec()));
     }
-    if let Some(img) = make_image(w, h, rgba) {
-        st.borrow_mut().icons.insert(pkg.to_string(), img);
+    match make_image(w, h, rgba) {
+        Some(img) => { st.borrow_mut().icons.insert(pkg.to_string(), img); true }
+        None => false,
+    }
+}
+
+/// Ikon asli game dari Kotlin (RGBA 8 bit). Disimpan untuk Activity berikutnya dan langsung ditampilkan.
+fn icon_in(m: &Rc<RefCell<Model>>, ui: &slint::Weak<AppWindow>, st: &Rc<RefCell<St>>, pkg: &str, w: u32, h: u32, rgba: &[u8]) {
+    if icon_store(st, pkg, w, h, rgba) {
+        if let Some(ui) = ui.upgrade() { sync(&m.borrow(), &ui, st); }
+    }
+}
+
+/// Satu gelombang ikon: simpan semua dulu, layar disinkronkan sekali saja (bukan sekali per ikon).
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn icons_in(m: &Rc<RefCell<Model>>, ui: &slint::Weak<AppWindow>, st: &Rc<RefCell<St>>, list: Vec<(String, u32, u32, Vec<u8>)>) {
+    let mut ada = false;
+    for (p, w, h, d) in list {
+        log::info!("ikon masuk: {} {}x{}", p, w, h);
+        ada |= icon_store(st, &p, w, h, &d);
+    }
+    if ada {
         if let Some(ui) = ui.upgrade() { sync(&m.borrow(), &ui, st); }
     }
 }
@@ -809,7 +829,7 @@ mod android {
                     }
                 }
                 let icons: Vec<_> = ICON_INBOX.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default();
-                for (p, iw, ih, d) in icons { log::info!("ikon masuk: {} {}x{}", p, iw, ih); icon_in(&m, &w, &st, &p, iw, ih, &d); }
+                icons_in(&m, &w, &st, icons);
                 let cmds = m.borrow_mut().take_cmds();
                 if !cmds.is_empty() {
                     for c in &cmds {
