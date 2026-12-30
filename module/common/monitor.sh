@@ -1586,7 +1586,7 @@ start_event_stream() {
     mkfifo "$EVENT_FIFO" 2>/dev/null || return 1
     event_stream_reader > /dev/null 2>&1 &
     READER_PID="$!"
-    logcat -b events -v tag > "$EVENT_FIFO" 2>/dev/null &
+    logcat -b events -v tag -T 1 > "$EVENT_FIFO" 2>/dev/null &
     LOGCAT_PID="$!"
     sleep 1
     kill -0 "$READER_PID" 2>/dev/null || return 1
@@ -1648,7 +1648,12 @@ run_event_supervised_loop() {
         if [ "$monitor_screen_state" != "ON" ]; then
             command -v ad_release >/dev/null 2>&1 && ad_release
             stop_event_stream
-            sleep "$SCREEN_OFF_INTERVAL"
+            # tidur pendek sambil cek backlight: layar nyala -> lanjut dalam <=3 dtk
+            _off=0
+            while [ "$_off" -lt "$SCREEN_OFF_INTERVAL" ] && [ "$STOP_MONITOR" -eq 0 ]; do
+                sleep 3; _off=$((_off + 3))
+                monitor_screen_fast_on && break
+            done
             continue
         fi
         stream_ok=1
@@ -1657,6 +1662,8 @@ run_event_supervised_loop() {
         if [ "$stream_ok" -ne 1 ]; then
             if start_event_stream; then
                 monitor_log "EVENT" "foreground event stream started"
+                # stream mulai dari sekarang (-T 1): periksa app depan sekali, jangan tunggu perpindahan berikutnya
+                _boot_pkg=$(get_foreground_package 2>/dev/null) && [ -n "$_boot_pkg" ] && handle_foreground_event "$_boot_pkg" poll
             else
                 monitor_log "WARNING" "event stream failed to start; retrying"
                 sleep "$SCREEN_ON_INTERVAL"
