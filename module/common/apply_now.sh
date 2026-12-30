@@ -52,13 +52,15 @@ is_stale_lock() {
     if [ ! -d "$LOCK_DIR" ]; then
         return 1
     fi
-    if [ ! -f "$LOCK_OWNER_FILE" ]; then
-        return 0
-    fi
-    local lock_owner
-    lock_owner=$(tr -d '[:space:]' < "$LOCK_OWNER_FILE" 2>/dev/null)
+    local lock_owner=""
+    [ -f "$LOCK_OWNER_FILE" ] && lock_owner=$(tr -d '[:space:]' < "$LOCK_OWNER_FILE" 2>/dev/null)
     if [ -z "$lock_owner" ]; then
-        return 0
+        # pemilik baru saja mkdir dan belum sempat menulis pid: basi hanya bila sudah >= 30 dtk
+        local _mt
+        _mt=$(stat -c %Y "$LOCK_DIR" 2>/dev/null)
+        case "$_mt" in ''|*[!0-9]*) return 1 ;; esac
+        [ $(( $(date +%s) - _mt )) -ge 30 ]
+        return $?
     fi
     if kill -0 "$lock_owner" 2>/dev/null; then
         if [ -r "/proc/$lock_owner/cmdline" ]; then
