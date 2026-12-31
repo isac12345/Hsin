@@ -179,10 +179,13 @@ do_add() {
     _toml_val=$(fps_csv_to_toml "$_fps")
     _new_line="\"$_pkg\" = $_toml_val"
     _tmp="$FASRS_TOML.tmp.$$"
+    _re=$(printf '%s' "$_pkg" | sed 's/\./\\./g')   # titik di nama paket bukan wildcard
 
-    if grep -q "^\"${_pkg}\"[[:space:]]*=" "$FASRS_TOML" 2>/dev/null; then
-        sed "s#^\"${_pkg}\"[[:space:]]*=.*#${_new_line}#" "$FASRS_TOML" > "$_tmp"
+    if grep -q "^\"${_re}\"[[:space:]]*=" "$FASRS_TOML" 2>/dev/null; then
+        sed "s#^\"${_re}\"[[:space:]]*=.*#${_new_line}#" "$FASRS_TOML" > "$_tmp"
     else
+        # tanpa header ini sed menyalin apa adanya dan game diam-diam tidak masuk
+        grep -q '^\[game_list\]' "$FASRS_TOML" 2>/dev/null || { echo "ERROR: games.toml tanpa [game_list], tidak diubah"; _log "ERROR: games.toml tanpa [game_list]"; return 1; }
         # sisipkan setelah baris [game_list] (sed a\ POSIX)
         sed "/^\[game_list\]/a\\
 ${_new_line}" "$FASRS_TOML" > "$_tmp"
@@ -212,7 +215,7 @@ ${_new_line}" "$FASRS_TOML" > "$_tmp"
         mkdir -p "$(dirname "$MAP_FILE")" 2>/dev/null
         touch "$MAP_FILE" 2>/dev/null
         _mtmp="$MAP_FILE.tmp.$$"
-        grep -v "^${_pkg}:" "$MAP_FILE" 2>/dev/null > "$_mtmp"
+        grep -v "^${_re}:" "$MAP_FILE" 2>/dev/null > "$_mtmp"
         printf '%s:%s\n' "$_pkg" "$_profile" >> "$_mtmp"
         mv -f "$_mtmp" "$MAP_FILE" 2>/dev/null
     fi
@@ -298,9 +301,10 @@ do_remove() {
     # 1. Hapus dari REPO games.toml (no-op bila tidak ada).
     # CATATAN: mv TANPA && — grep -v exit 1 bila hasilnya kosong
     # (entri terakhir dihapus), dan itu justru kasus yang harus di-mv.
+    _re=$(printf '%s' "$_pkg" | sed 's/\./\\./g')   # titik di nama paket bukan wildcard
     if [ -f "$FASRS_TOML" ]; then
         _tmp="$FASRS_TOML.tmp.$$"
-        grep -v "^\"${_pkg}\"[[:space:]]*=" "$FASRS_TOML" > "$_tmp" 2>/dev/null
+        grep -v "^\"${_re}\"[[:space:]]*=" "$FASRS_TOML" > "$_tmp" 2>/dev/null
         mv -f "$_tmp" "$FASRS_TOML"
         touch "$MERGE_FLAG" 2>/dev/null
         do_live_merge
@@ -308,7 +312,7 @@ do_remove() {
     # 2. Hapus dari profile map (kembali ke manual; mv tanpa &&, alasan sama)
     if [ -f "$MAP_FILE" ]; then
         _mtmp="$MAP_FILE.tmp.$$"
-        grep -v "^${_pkg}:" "$MAP_FILE" 2>/dev/null > "$_mtmp"
+        grep -v "^${_re}:" "$MAP_FILE" 2>/dev/null > "$_mtmp"
         mv -f "$_mtmp" "$MAP_FILE" 2>/dev/null
     fi
     # 3. Sync uperf exclusion

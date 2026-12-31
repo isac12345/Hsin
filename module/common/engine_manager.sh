@@ -116,10 +116,12 @@ add_game() {
     _toml_val=$(fps_csv_to_toml "$_fps")
     _new_line="\"$_pkg\" = $_toml_val"
     _tmp="$FASRS_TOML.tmp.$$"
+    _re=$(printf '%s' "$_pkg" | sed 's/\./\\./g')   # titik di nama paket bukan wildcard
 
-    if grep -q "^\"${_pkg}\"[[:space:]]*=" "$FASRS_TOML" 2>/dev/null; then
-        sed "s#^\"${_pkg}\"[[:space:]]*=.*#${_new_line}#" "$FASRS_TOML" > "$_tmp"
+    if grep -q "^\"${_re}\"[[:space:]]*=" "$FASRS_TOML" 2>/dev/null; then
+        sed "s#^\"${_re}\"[[:space:]]*=.*#${_new_line}#" "$FASRS_TOML" > "$_tmp"
     else
+        grep -q '^\[game_list\]' "$FASRS_TOML" 2>/dev/null || { echo "ERROR: games.toml tanpa [game_list], tidak diubah"; return 1; }
         # Sisipkan baris baru tepat setelah header [game_list] (sed 'a\',
         # bentuk klasik POSIX supaya kompatibel dengan busybox minimal)
         sed "/^\[game_list\]/a\\
@@ -145,7 +147,8 @@ remove_game() {
     fi
     [ -f "$FASRS_TOML" ] || { echo "OK: nothing to remove"; return 0; }
     _tmp="$FASRS_TOML.tmp.$$"
-    grep -v "^\"${_pkg}\"[[:space:]]*=" "$FASRS_TOML" > "$_tmp" 2>/dev/null
+    _re=$(printf '%s' "$_pkg" | sed 's/\./\\./g')
+    grep -v "^\"${_re}\"[[:space:]]*=" "$FASRS_TOML" > "$_tmp" 2>/dev/null
     mv -f "$_tmp" "$FASRS_TOML" 2>/dev/null
     apply_and_restart
     echo "OK: removed $_pkg (kembali ke uperf)"

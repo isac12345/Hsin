@@ -79,7 +79,8 @@ add_game() {
     fi
     touch "$MAP_FILE" 2>/dev/null
     _tmp="$MAP_FILE.tmp.$$"
-    grep -v "^${_pkg}:" "$MAP_FILE" 2>/dev/null > "$_tmp"
+    _re=$(printf '%s' "$_pkg" | sed 's/\./\\./g')   # titik di nama paket bukan wildcard
+    grep -v "^${_re}:" "$MAP_FILE" 2>/dev/null > "$_tmp"
     printf '%s:%s\n' "$_pkg" "$_prof" >> "$_tmp"
     mv -f "$_tmp" "$MAP_FILE" 2>/dev/null
     echo "OK: $_pkg -> $_prof"
@@ -93,7 +94,8 @@ remove_game() {
     fi
     [ -f "$MAP_FILE" ] || { echo "OK: nothing to remove"; return 0; }
     _tmp="$MAP_FILE.tmp.$$"
-    grep -v "^${_pkg}:" "$MAP_FILE" > "$_tmp" 2>/dev/null
+    _re=$(printf '%s' "$_pkg" | sed 's/\./\\./g')
+    grep -v "^${_re}:" "$MAP_FILE" > "$_tmp" 2>/dev/null
     mv -f "$_tmp" "$MAP_FILE" 2>/dev/null
     echo "OK: removed $_pkg"
 }
