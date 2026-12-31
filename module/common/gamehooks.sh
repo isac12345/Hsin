@@ -1057,8 +1057,12 @@ _gh_gpu_off() {
     [ -f "$GH_GPU_PREV" ] || return 0
     rm -f "$GH_GPU_CAP"
     IFS='|' read -r _ggp _ggmx _ggmn < "$GH_GPU_PREV"
+    # max dulu, baru min: min tidak boleh di atas max
     if [ -w "$_ggp/max_freq" ]; then
-        case "$_ggmx" in ''|*[!0-9]*) ;; *) printf '%s' "$_ggmx" > "$_ggp/max_freq" 2>/dev/null ;; esac
+        case "$_ggmx" in ''|*[!0-9]*) ;; *) echo "$_ggmx" > "$_ggp/max_freq" 2>/dev/null ;; esac
+    fi
+    if [ -w "$_ggp/min_freq" ]; then
+        case "$_ggmn" in ''|*[!0-9]*) ;; *) echo "$_ggmn" > "$_ggp/min_freq" 2>/dev/null ;; esac
     fi
     rm -f "$GH_GPU_PREV"
     _gh_log RESTORED "batas GPU dikembalikan"
@@ -1075,10 +1079,19 @@ _gh_gpu_on() {   # $1=persen 20..99
     [ -n "$_ggt" ] || return 1
     [ -f "$GH_GPU_PREV" ] || printf '%s|%s|%s\n' "$_ggd" "$(tr -d '[:space:]' < "$_ggd/max_freq")" "$(tr -d '[:space:]' < "$_ggd/min_freq")" > "$GH_GPU_PREV" 2>/dev/null
     _ggm=$(tr -d '[:space:]' < "$_ggd/min_freq" 2>/dev/null)
-    [ -n "$_ggm" ] && [ "$(printf '%s\n%s\n' "$_ggm" "$_ggt" | sort -n | tail -n 1)" = "$_ggm" ] && [ "$_ggm" != "$_ggt" ] && printf '%s' "$_ggt" > "$_ggd/min_freq" 2>/dev/null
-    printf '%s' "$_ggt" > "$_ggd/max_freq" 2>/dev/null
+    [ -n "$_ggm" ] && [ "$(printf '%s\n%s\n' "$_ggm" "$_ggt" | sort -n | tail -n 1)" = "$_ggm" ] && [ "$_ggm" != "$_ggt" ] && echo "$_ggt" > "$_ggd/min_freq" 2>/dev/null
+    echo "$_ggt" > "$_ggd/max_freq" 2>/dev/null
+    # baca balik: di atas target = tulisan diabaikan/ditolak kernel, jangan diakui terpasang.
+    # Di bawah target dianggap terpasang (kernel bisa melaporkan batas thermal yang lebih rendah).
+    _ggr=$(tr -d '[:space:]' < "$_ggd/max_freq" 2>/dev/null)
+    case "$_ggr" in ''|*[!0-9]*) _ggr="" ;; esac
+    if [ -z "$_ggr" ] || [ "$_ggr" -gt "$_ggt" ]; then
+        _gh_log FAILED "batas GPU $_ggp% tidak diterima kernel (target $_ggt, terbaca ${_ggr:-kosong})"
+        _gh_gpu_off
+        return 1
+    fi
     printf '%s\n' "$_ggp" > "$GH_GPU_CAP" 2>/dev/null
-    _gh_log APPLIED "batas GPU $_ggp% dipasang"
+    _gh_log APPLIED "batas GPU $_ggp% dipasang ($_ggt Hz)"
 }
 
 # $1=pkg $2=cpu|gpu $3=persen. CPU disimpan sebagai opsi game (ikut dipakai buka berikutnya); GPU hanya sesi ini.
@@ -1100,7 +1113,7 @@ gh_live_set() {
         gpu)
             [ "$_glact" = 1 ] || { echo "ERROR: game tidak sedang main"; return 1; }
             if [ "$_glv" -ge 100 ]; then _gh_gpu_off; echo "OK: batas GPU dilepas"
-            else _gh_gpu_on "$_glv" && echo "OK: batas GPU $_glv% dipasang sampai game ditutup" || { echo "ERROR: GPU tidak mendukung"; return 1; }; fi ;;
+            else _gh_gpu_on "$_glv" && echo "OK: batas GPU $_glv% dipasang sampai game ditutup" || { echo "ERROR: GPU HP ini tidak menerima batas itu"; return 1; }; fi ;;
         *) echo "ERROR: kunci = cpu|gpu"; return 1 ;;
     esac
 }

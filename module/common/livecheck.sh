@@ -36,7 +36,7 @@ g=""
 for d in "$DEVFREQ"/*gpu* "$DEVFREQ"/*mali* "$DEVFREQ"/*kgsl* "$DEVFREQ"/*ged* "$DEVFREQ"/*pvr* /sys/class/kgsl/kgsl-3d0/devfreq; do [ -f "$d/min_freq" ] && [ -f "$d/max_freq" ] && { g=$d; break; }; done
 if [ -n "$g" ]; then
     v=$(cat "$g/min_freq" 2>/dev/null)
-    if printf '%s' "$v" > "$g/min_freq" 2>/dev/null; then ln OK "Suhsin: lantai GPU" "${g##*/} bisa diatur"; else ln GAGAL "Suhsin: lantai GPU" "${g##*/} tidak bisa ditulis"; fi
+    if echo "$v" > "$g/min_freq" 2>/dev/null; then ln OK "Suhsin: lantai GPU" "${g##*/} bisa diatur"; else ln GAGAL "Suhsin: lantai GPU" "${g##*/} tidak bisa ditulis"; fi
 else
     ln LEWAT "Suhsin: lantai GPU" "node GPU tidak ditemukan"
 fi
