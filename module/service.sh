@@ -34,6 +34,8 @@ echo "[BOOT] boot service dimulai (MODDIR=$MODDIR WORK_DIR=$WORK_DIR)" >> "$LOG_
 # level + restore ke nilai boost lama = kresek + ga stabil).
 rm -f "$WORK_DIR/boost_level" "$WORK_DIR/.gb_active" "$WORK_DIR/.gb_cooldown_count" "$WORK_DIR/GAMEBOOST_LEVEL" 2>/dev/null
 echo "[BOOT] transient boost state dibersihkan (modul30)" >> "$LOG_FILE"
+# berkas sementara "hsinctl status" yang tertinggal karena prosesnya terputus (boot: belum ada yang menulisnya)
+rm -f "$WORK_DIR"/.status.cache.* 2>/dev/null
 
 BOOT_COMPLETED_OK=0
 # M8: counter boot gagal 2x berturut-turut (file .boot_fail_count).

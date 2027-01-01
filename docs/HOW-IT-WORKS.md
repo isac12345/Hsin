@@ -42,7 +42,7 @@ values.
 - foreground game polling: every 2 seconds.
 
 In event mode (the normal case) the tick is 2 seconds while a game is in the
-foreground and `EVENT_IDLE_SECS` = 6 seconds otherwise (`HSIN_EVENT_IDLE_SECS`,
+foreground and `EVENT_IDLE_SECS` = 10 seconds otherwise (`HSIN_EVENT_IDLE_SECS`,
 max 30; a `MONITOR_LOOP_SECS` override wins). The screen state is read from the
 backlight node (`/sys/class/backlight/*/brightness` > 0 means on) and `dumpsys
 power` is only run when that is unavailable or reads 0 (`HSIN_SCREEN_FAST=0`
