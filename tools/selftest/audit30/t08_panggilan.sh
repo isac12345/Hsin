@@ -1,6 +1,5 @@
 #!/bin/sh
 # T08: dumpsys audio menyimpan riwayat panggilan lama; hanya mode yang SEDANG aktif yang boleh menahan Adapt.
-# Belum diperbaiki (menunggu izin user), jadi sengaja GAGAL dan tidak ikut jalankan.sh. Sesudah adapt.sh diubah, ganti nama ke t08_panggilan.sh.
 D="$(cd "$(dirname "$0")" && pwd)"; . "$D/lib.sh"
 mkdir -p "$T/bin"
 printf '#!/bin/sh\ncat "$T_AUDIO"\n' > "$T/bin/dumpsys"; chmod +x "$T/bin/dumpsys"

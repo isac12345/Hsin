@@ -537,11 +537,13 @@ ad_in_call() {
         [ "${AD_INCALL_V:-0}" = "1" ]
         return
     fi
-    if dumpsys audio 2>/dev/null | grep -qE 'MODE_IN_COMMUNICATION|MODE_IN_CALL'; then
-        AD_INCALL_V=1
-    else
-        AD_INCALL_V=0
-    fi
+    # Dump juga menyimpan riwayat setMode: kalau ada baris "Actual mode", hanya baris itu yang
+    # dihitung. ROM tanpa baris itu memakai cara lama (cari di seluruh dump).
+    _ic_o=$(dumpsys audio 2>/dev/null | grep -E 'Actual mode|MODE_IN_COMMUNICATION|MODE_IN_CALL')
+    case "$_ic_o" in
+        *'Actual mode'*) _ic_o=${_ic_o##*Actual mode}; _ic_o=${_ic_o#*[=:]}; _ic_o=${_ic_o# }; _ic_o=${_ic_o%%[!A-Z_]*} ;;
+    esac
+    case "$_ic_o" in *MODE_IN_CALL*|*MODE_IN_COMMUNICATION*) AD_INCALL_V=1 ;; *) AD_INCALL_V=0 ;; esac
     [ -n "$_ic_u" ] && AD_INCALL_AT=$((_ic_u + 30))
     [ "$AD_INCALL_V" = "1" ]
 }
