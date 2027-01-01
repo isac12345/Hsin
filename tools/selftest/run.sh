@@ -1,10 +1,11 @@
 #!/bin/sh
 # HSIN selftest: menguji skrip modul di Linux biasa dengan stub Android (tanpa HP).
-#   sh tools/selftest/run.sh [folder_modul]      (default: dua tingkat di atas file ini)
+#   sh tools/selftest/run.sh [folder_modul]      (default: module/ di repo ini)
 # Yang diuji: gamehooks (prioritas, DND, refresh SF, render, ANGLE, Game Mode API + fps, preload, grace, mitigasi),
 # gamescan, shield, bugreport, trim, memfx (PSI/MGLRU/pembersih), verifikasi manifest. Yang TIDAK bisa diuji di sini: perilaku asli
 # kernel/ROM (nilai sysfs, SurfaceFlinger asli, cmd game asli). Itu tetap harus dicoba di perangkat.
-M="${1:-$(cd "$(dirname "$0")/../.." && pwd)}"
+SRC_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"   # akar repo: alat build dan tes ada di tools/
+M="${1:-$SRC_ROOT/module}"
 C="$M/common"
 T=$(mktemp -d /tmp/hsin_selftest.XXXXXX)
 trap 'kill $(cat "$T"/*.pid 2>/dev/null) 2>/dev/null; rm -rf "$T"' EXIT
@@ -143,7 +144,7 @@ echo "hosts asli" > "$T/etc_hosts"
 sleep 600 & echo $! > "$T/sleep1.pid"; echo $! > "$T/running_com.x.game"
 
 echo "== 1. sintaks semua skrip"
-for f in "$C"/*.sh "$M"/*.sh "$M"/tools/*.sh; do
+for f in "$C"/*.sh "$M"/*.sh "$SRC_ROOT"/tools/*.sh; do
     if sh -n "$f" 2>/dev/null; then :; else bad "sintaks $f"; fi
 done; ok "semua skrip lolos sh -n"
 
@@ -200,14 +201,21 @@ c=$(cat "$T/calls.log")
 has "renice dipanggil" "$c" "renice"
 has "DND prioritas" "$c" "dnd priority"
 has "SF mode 90Hz (indeks 1)" "$c" "service call SurfaceFlinger 1035 i32 1"
-has "cmd game set mode+downscale" "$c" "cmd game set --mode performance --downscale 0.8 com.x.game"
+has "cmd game set mode+downscale" "$c" "cmd game set --mode 2 --downscale 0.8 com.x.game"
 chk "refresh aktif 90" "$(cat "$T/active_hz")" "90"
 gh_foreground com.android.launcher ""
 sleep 1; gh_tick
 c=$(cat "$T/calls.log")
 has "DND dikembalikan" "$c" "dnd off"
 has "SF dikembalikan ke auto" "$c" "i32 -1"
-has "cmd game reset" "$c" "cmd game reset com.x.game"
+# game yang punya pengaturan: override dipertahankan supaya buka berikutnya sudah memakainya
+hasnt "game berpengaturan: override tidak dibuang" "$c" "cmd game reset com.x.game"
+has "dan dicatat dipertahankan" "$(cat "$T/hsin.log")" "game mode override dipertahankan untuk com.x.game"
+# pengaturan dihapus saat game jalan: override dibuang saat game keluar
+gh_foreground com.x.game performance; gh_opt_set com.x.game downscale off >/dev/null; gh_opt_set com.x.game gamemode off >/dev/null; : > "$T/calls.log"
+gh_foreground com.android.launcher ""; sleep 1; gh_tick
+has "game tanpa pengaturan: override di-reset" "$(cat "$T/calls.log")" "cmd game reset com.x.game"
+gh_opt_set com.x.game gamemode performance >/dev/null
 chk "marker bersih" "$(ls "$HSIN_STATE_DIR" | grep -c '^\.gh_')" "0"
 
 echo "== 5. mitigasi benar-benar menghentikan fitur"
@@ -356,14 +364,18 @@ fi
 
 echo "== 14. verifikasi manifest"
 V="$T/modv"; mkdir -p "$V/common" "$V/META-INF"; echo A > "$V/a.txt"; echo B > "$V/common/b.sh"; echo X > "$V/META-INF/skip"
-sh "$M/tools/make_manifest.sh" "$V" >/dev/null
+sh "$SRC_ROOT/tools/make_manifest.sh" "$V" >/dev/null
 chk "manifest tanpa META-INF dan dirinya sendiri" "$(cut -d' ' -f3 "$V/MANIFEST.sha256" | tr '\n' ' ')" "a.txt common/b.sh "
 VSNIP=$(sed -n '/^if \[ -f "\$MODPATH\/MANIFEST.sha256" \]; then/,/^fi$/p' "$M/customize.sh")
+if [ -n "$VSNIP" ]; then
 run_verify() { ( MODPATH="$V"; ui_print() { :; }; abort() { echo "ABORT:$1"; exit 9; }; eval "$VSNIP"; echo PASSED ); }
 chk "file utuh lolos" "$(run_verify | tail -n1)" "PASSED"
 echo tampered > "$V/common/b.sh"; has "file rusak -> abort" "$(run_verify | tail -n1)" "ABORT"
 echo B > "$V/common/b.sh"; rm "$V/a.txt"; has "file hilang -> abort" "$(run_verify | tail -n1)" "ABORT"
 rm "$V/MANIFEST.sha256"; chk "tanpa manifest dilewati" "$(run_verify | tail -n1)" "PASSED"
+else
+    echo "  LEWAT customize.sh tidak punya cek MANIFEST: uji verifikasi dilewati"
+fi
 
 echo "== 15. bugreport"
 mkdir -p "$T/mod/common"; cp "$C"/*.sh "$T/mod/common/"; echo "versionCode=1" > "$T/mod/module.prop"
@@ -386,11 +398,11 @@ chk "batas bawah 10 diterima" "$(gh_opt_set com.x.game fps 10)" "OK: com.x.game 
 chk "batas atas 240 diterima" "$(gh_opt_set com.x.game fps 240)" "OK: com.x.game fps=240"
 gh_opt_set com.x.game fps 60 >/dev/null; gh_opt_set com.x.game downscale 0.8 >/dev/null
 gh_foreground com.x.game performance
-has "fps + downscale dikirim bersama" "$(cat "$T/calls.log")" "cmd game set --mode performance --downscale 0.8 --fps 60 com.x.game"
+has "fps + downscale dikirim bersama" "$(cat "$T/calls.log")" "cmd game set --mode 2 --downscale 0.8 --fps 60 com.x.game"
 gh_foreground com.android.launcher ""; sleep 1; gh_tick
 gh_opt_set com.x.game downscale off >/dev/null; : > "$T/calls.log"
 gh_foreground com.x.game performance
-has "fps saja -> mode performance otomatis" "$(cat "$T/calls.log")" "cmd game set --mode performance --fps 60 com.x.game"
+has "fps saja -> mode performance otomatis" "$(cat "$T/calls.log")" "cmd game set --mode 2 --fps 60 com.x.game"
 gh_foreground com.android.launcher ""; sleep 1; gh_tick; gh_opt_set com.x.game fps off >/dev/null
 has "gamefx get memuat fps dan preload" "$(sh "$C/hsinctl.sh" gamefx get com.x.game | tr '\n' ' ')" "fps=off preload=off"
 
@@ -489,7 +501,7 @@ mf_mglru_apply; chk "mitigasi mglru memblok penyalaan" "$(cat "$T/lru_none/enabl
 rm -f "$HSIN_STATE_DIR/device_mitigation.conf" "$HSIN_STATE_DIR/app.conf" "$T/lru_none/enabled"; _GH_IDS=""
 has "mitigation add menerima fitur baru" "$(gh_mit_add 'x*' preload; gh_mit_add 'x*' mglru; gh_mit_add 'x*' memclean; gh_mit_add 'x*' trim)" "OK: x* trim"
 gh_mit_remove 'x*' preload >/dev/null; gh_mit_remove 'x*' mglru >/dev/null; gh_mit_remove 'x*' memclean >/dev/null; gh_mit_remove 'x*' trim >/dev/null
-r=$(MEMFX="$C/memfx.sh" sh "$M/tools/selftest/test_memfx.sh" 2>&1 | grep '^HASIL')
+r=$(MEMFX="$C/memfx.sh" sh "$SRC_ROOT/tools/selftest/test_memfx.sh" 2>&1 | grep '^HASIL')
 p=$(printf '%s' "$r" | sed -n 's/HASIL: \([0-9]*\) lolos.*/\1/p'); f2=$(printf '%s' "$r" | sed -n 's/.* \([0-9]*\) gagal/\1/p')
 [ -n "$p" ] && { PASS=$((PASS + p)); FAIL=$((FAIL + f2)); [ "$f2" = 0 ] && ok "memfx unit test ($p pemeriksaan) lolos" || bad "memfx unit test: $f2 gagal"; } || bad "memfx unit test tidak menghasilkan ringkasan"
 

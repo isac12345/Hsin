@@ -12,7 +12,10 @@ hasnt() { case "$2" in *"$3"*) FAIL=$((FAIL+1)); printf '  FAIL %s (ada [%s])\n'
 
 echo "== hsin-fpsd: statistik jendela dan pemilihan layer (build host)"
 F="$T/fpsd_host"
-if command -v gcc >/dev/null 2>&1 && gcc -std=gnu11 -Wall -Wextra -O1 -o "$F" "$R/native/hsin-fpsd.c" -ldl 2>"$T/gcc.err"; then
+if ! command -v gcc >/dev/null 2>&1; then
+    # Di HP biasanya tidak ada compiler: bagian ini dilewati, bukan dihitung gagal (CI tetap mengujinya).
+    printf '  LEWAT gcc tidak ada\n'
+elif gcc -std=gnu11 -Wall -Wextra -O1 -o "$F" "$R/native/hsin-fpsd.c" -ldl 2>"$T/gcc.err"; then
     chk "kompilasi tanpa peringatan" "$(wc -c < "$T/gcc.err" | tr -d ' ')" "0"
     # 60 FPS mulus 10 dtk
     awk 'BEGIN{for(i=0;i<600;i++)printf "%d\n", 1000000000+i*16666667}' > "$T/steady.txt"
@@ -40,7 +43,7 @@ if command -v gcc >/dev/null 2>&1 && gcc -std=gnu11 -Wall -Wextra -O1 -o "$F" "$
         BEGIN{ print "now=20000000000"; row("com.g.a/com.g.a.Main#0",1000000000,16666667,60); row("Overlay[com.g.a]#0",2000000000,200000000,5) }' > "$T/rank2.txt"
     chk "semua layer basi: tidak ada yang dipilih" "$("$F" --rank < "$T/rank2.txt")" "none"
 else
-    printf '  LEWAT gcc tidak ada atau kompilasi gagal: %s\n' "$(head -n 3 "$T/gcc.err" 2>/dev/null)"
+    printf '  FAIL hsin-fpsd.c gagal dikompilasi: %s\n' "$(head -n 3 "$T/gcc.err" 2>/dev/null)"
     FAIL=$((FAIL+1))
 fi
 
