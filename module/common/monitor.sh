@@ -276,18 +276,19 @@ get_foreground_package() {
 
     if run_dumpsys window windows; then
         monitor_foreground_package=$(sed -n -E 's/.*mCurrentFocus=Window\{[^ ]+ u[0-9]+ ([A-Za-z0-9_]+\.[A-Za-z0-9_.]+)\/.*$/\1/p; s/.*mFocusedApp=.* ([A-Za-z0-9_]+\.[A-Za-z0-9_.]+)\/.*$/\1/p' "$monitor_dump_file" | tail -n 1)
-        rm -f "$monitor_dump_file"
         if [ -n "$monitor_foreground_package" ]; then
+            rm -f "$monitor_dump_file"
             printf '%s\n' "$monitor_foreground_package"
             return 0
         fi
     fi
 
-    rm -f "$monitor_dump_file"
-    if [ "${HSIN_DEBUG_MONITOR:-0}" = "1" ]; then
-        monitor_log "DEBUG" "gagal ekstrak foreground pkg, raw dump 5 baris pertama tersimpan"
+    # cetak potongan dump SEBELUM berkasnya dihapus
+    if [ "${HSIN_DEBUG_MONITOR:-0}" = "1" ] && [ -s "$monitor_dump_file" ]; then
+        monitor_log "DEBUG" "gagal ekstrak foreground pkg, 5 baris pertama dump:"
         head -n 5 "$monitor_dump_file" >> "$LOG_FILE" 2>/dev/null
     fi
+    rm -f "$monitor_dump_file"
     return 1
 }
 
