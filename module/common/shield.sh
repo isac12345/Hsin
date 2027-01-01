@@ -179,11 +179,13 @@ do_lists() {
 do_allow() {
     case "$1" in
         add)
-            case "$2" in ''|*[!A-Za-z0-9._-]*) echo "ERROR: domain tidak valid"; return 1 ;; esac
-            touch "$ALLOW"; grep -qx "$2" "$ALLOW" || printf '%s\n' "$2" >> "$ALLOW"
+            case "$2" in ''|-*|*[!A-Za-z0-9._-]*) echo "ERROR: domain tidak valid"; return 1 ;; esac
+            touch "$ALLOW"; grep -qxF -- "$2" "$ALLOW" || printf '%s\n' "$2" >> "$ALLOW"
             echo "OK: $2 dikecualikan (jalankan apply)" ;;
         rm)
-            [ -f "$ALLOW" ] && { grep -vx "$2" "$ALLOW" > "$ALLOW.tmp.$$"; mv -f "$ALLOW.tmp.$$" "$ALLOW"; }
+            # tanpa cek ini argumen berawalan "-" dibaca grep sebagai opsi dan daftar jadi kosong
+            case "$2" in ''|-*|*[!A-Za-z0-9._-]*) echo "ERROR: domain tidak valid"; return 1 ;; esac
+            [ -f "$ALLOW" ] && { grep -vxF -- "$2" "$ALLOW" > "$ALLOW.tmp.$$"; mv -f "$ALLOW.tmp.$$" "$ALLOW"; }
             echo "OK: pengecualian $2 dihapus (jalankan apply)" ;;
         list) [ -f "$ALLOW" ] && cat "$ALLOW"; return 0 ;;
         *) echo "Usage: allow add|rm <domain> | allow list"; return 1 ;;

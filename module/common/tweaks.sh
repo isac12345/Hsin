@@ -427,6 +427,7 @@ tw_set_global() { # $1=KEY $2=VALUE
         display_font_scale) _o=$(settings get system font_scale 2>/dev/null | tr -d '\r\n'); case "$_o" in ''|null) _o=1.0 ;; esac; tw_keep_orig font "$_o" ;;
     esac
     case "$_v" in *[!A-Za-z0-9._,:-]*) echo "ERROR: nilai tidak valid"; return 1 ;; esac
+    [ "$_k" = display_font_scale ] && case "$_v" in ''|.*|*[!0-9.]*|*.*.*) echo "ERROR: font_scale harus angka"; return 1 ;; esac
     # saklar +10 C dari app mengirim 1/0; modul memakai selisih dalam miliderajat
     [ "$_k" = perf_trip ] && [ "$_v" = 1 ] && _v=10000
     case "$_k" in

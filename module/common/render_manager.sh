@@ -53,13 +53,14 @@ render_set() {
             return 1
         }
     fi
+    # muat engine.sh DULU: kalau gagal (dash bahkan langsung keluar), config belum berubah
+    [ -r "$MODDIR/common/engine.sh" ] && . "$MODDIR/common/engine.sh" 2>/dev/null || {
+        echo "ERROR: gagal load engine.sh"
+        return 1
+    }
     render_old=$(cat "$RENDER_CONF" 2>/dev/null)
     printf '%s\n' "$render_want" > "$RENDER_CONF" 2>/dev/null || {
         echo "ERROR: gagal menulis $RENDER_CONF"
-        return 1
-    }
-    . "$MODDIR/common/engine.sh" 2>/dev/null || {
-        echo "ERROR: gagal load engine.sh"
         return 1
     }
     if tune_render; then
