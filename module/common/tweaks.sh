@@ -349,7 +349,7 @@ tw_apply_profile() {
     case "$_p" in
         battery)     _r=60;  _d=28; _t=0 ;;
         balanced)    _r=90;  _d=28; _t=0 ;;
-        performance) _r=60;  _d=32; _t=0 ;;
+        performance) _r=90;  _d=32; _t=0 ;;
         peak)        _r=144; _d=36; _t=1 ;;
     esac
 

@@ -200,6 +200,8 @@ gh_opt_set() {
             case "$3" in grafik|stabil|performa|auto|default) ;; *) echo "ERROR: PRESET = grafik|stabil|performa|auto|default"; return 1 ;; esac ;;
         AUTO)
             case "$3" in on|off|default) ;; *) echo "ERROR: AUTO = on|off"; return 1 ;; esac ;;
+        MRES|MFPS)   # penanda resolusi/FPS manual, ditulis hsinctl
+            case "$3" in on|default) ;; *) echo "ERROR: $2 = on|default"; return 1 ;; esac ;;
         *) echo "ERROR: opsi tidak dikenal (PRIO|DND|LITE|HZ|OVD|gamemode|downscale|fps|preload|cpu|screen|PRESET|AUTO)"; return 1 ;;
     esac
     touch "$GH_OPTS" 2>/dev/null || { echo "ERROR: gagal tulis"; return 1; }

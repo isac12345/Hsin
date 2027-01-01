@@ -1022,7 +1022,7 @@ ad_seed_game() {   # $1=pkg game tanpa riwayat: pasang benih resolusi + FPS lewa
     _sgo=$(printf '%s' "$_sgp" | sed 's/\./\\./g')
     [ "$(sed -n "s/^$_sgo:AUTO=//p" "$AD_STATE/game_opts.conf" 2>/dev/null | tail -n 1)" = "off" ] && return 0
     # pilihan yang sudah ada (pengguna atau sesi lama) tidak ditimpa
-    grep -q "^$_sgo:\(downscale\|fps\)=" "$AD_STATE/game_opts.conf" 2>/dev/null && return 0
+    grep -q "^$_sgo:\(downscale\|fps\|MRES\|MFPS\)=" "$AD_STATE/game_opts.conf" 2>/dev/null && return 0
     ad_dev_seed || return 0
     _sgd=$(sed -n 's/^AD_DS_SEED=//p' "$AD_STATE/device_profile.env" 2>/dev/null | tail -n 1)
     _sgf=$(sed -n 's/^AD_FPS_SEED=//p' "$AD_STATE/device_profile.env" 2>/dev/null | tail -n 1)
@@ -1199,6 +1199,10 @@ ad_auto_tune() {   # $1=pkg game
     ad_game_manual "$_ap" && { ad_log "auto: $_ap mode Suhsin, resolusi/FPS tidak disentuh"; return 0; }
     _ore=$(printf '%s' "$_ap" | sed 's/\./\\./g')
     [ "$(sed -n "s/^$_ore:AUTO=//p" "$AD_STATE/game_opts.conf" 2>/dev/null | tail -n 1)" = "off" ] && return 0
+    # resolusi / FPS yang diisi pengguna tidak digeser
+    _mr=$(sed -n "s/^$_ore:MRES=//p" "$AD_STATE/game_opts.conf" 2>/dev/null | tail -n 1)
+    _mf=$(sed -n "s/^$_ore:MFPS=//p" "$AD_STATE/game_opts.conf" 2>/dev/null | tail -n 1)
+    [ "$_mr" = on ] && [ "$_mf" = on ] && { ad_log "auto: $_ap resolusi dan FPS diatur manual, tidak disentuh"; return 0; }
     _jp=$(ad_cget "$_ap" jank_pct); _pa=$(ad_cget "$_ap" p1_avg); _sn=$(ad_cget "$_ap" n)
     for _v in "$_jp" "$_pa" "$_sn"; do case "$_v" in ''|*[!0-9]*) return 0 ;; esac; done
     [ "$_sn" -ge "$AD_AUTO_MIN_N" ] || return 0
@@ -1222,12 +1226,15 @@ ad_auto_tune() {   # $1=pkg game
     fi
     [ "$_nds" -lt "$_floor" ] && _nds=$_floor
     [ "$_nds" -gt 100 ] && _nds=100
+    _wds=$(ad_ds_fmt "$_nds"); _wfps=${_nfps:-keep}
+    [ "$_mr" = on ] && { _nds=$_cur; _wds=keep; }
+    [ "$_mf" = on ] && { _nfps=$_fps; _wfps=keep; }
     _chg=0
     [ "$_nds" != "$_cur" ] && _chg=1
     [ "$_nfps" != "$_fps" ] && _chg=1
     _aok=1
     _aset=$(sh "${AD_HSC:-$AD_COMMON/hsinctl.sh}" \
-        gameauto set "$_ap" "$(ad_ds_fmt "$_nds")" "${_nfps:-keep}" 2>&1) \
+        gameauto set "$_ap" "$_wds" "$_wfps" 2>&1) \
         || { _aok=0; ad_log "auto: $_ap gagal menyimpan pengaturan ($_aset)"; }
     if [ "$_chg" = 1 ] && [ "$_aok" = "1" ]; then
         _f="$AD_DIR/$_ap.conf"
