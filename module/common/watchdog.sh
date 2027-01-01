@@ -18,6 +18,16 @@ wd_log() {
     printf '%s\n' "[$wd_time] [WATCHDOG] [$1] $2" >> "$WD_LOG" 2>/dev/null
 }
 
+WD_LOG_MAX="${HSIN_LOG_MAX:-2097152}"
+# service.sh hanya merotasi saat boot; HP yang jarang reboot lognya terus tumbuh. Salin lalu kosongkan
+# (bukan mv): monitor, hsind, dan uperf memegang berkas ini dengan >>, mv membuat mereka menulis ke .1.
+wd_rotate_log() {
+    _wsz=$(stat -c %s "$WD_LOG" 2>/dev/null)
+    case "$_wsz" in ''|*[!0-9]*) return 0 ;; esac
+    [ "$_wsz" -gt "$WD_LOG_MAX" ] || return 0
+    cp "$WD_LOG" "$WD_LOG.1" 2>/dev/null && true > "$WD_LOG"
+}
+
 wd_cleanup() {
     if [ -f "$WD_PID_FILE" ] && [ "$(cat "$WD_PID_FILE" 2>/dev/null)" = "$$" ]; then
         rm -f "$WD_PID_FILE"
@@ -116,6 +126,7 @@ while [ "$WD_STOP" -eq 0 ]; do
     beku_urus && wd_n=$wd_per   # sekalian hidupkan monitor sekarang, tanpa menunggu interval
     [ "$wd_n" -ge "$wd_per" ] || continue
     wd_n=0
+    wd_rotate_log
     [ -s "$STATE_DIR/.cpu_target" ] && HSIN_STATE_DIR="$STATE_DIR" sh -c '. "$1/cpu_reassert.sh"; cpu_reassert' _ "$WATCHDIR" >/dev/null 2>&1
     mon_ok=0; mon_hidup && mon_ok=1
     if [ "$mon_ok" -ne 1 ]; then
