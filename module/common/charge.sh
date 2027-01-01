@@ -17,7 +17,8 @@ rd() { [ -r "$1" ] && { read -r _v < "$1"; printf '%s' "$_v"; }; }
 # Hasil: CH_KIND (thr|en|susp|none), CH_NODE
 detect() {
     CH_KIND=none; CH_NODE=""
-    for n in "$PS/battery/charge_control_end_threshold" "$PS/battery/charge_stop_level" "$PS/battery/charge_control_limit_max"; do
+    # charge_control_limit(_max) sengaja TIDAK ada: menurut ABI kernel itu batas ARUS (mikroampere), bukan persen
+    for n in "$PS/battery/charge_control_end_threshold" "$PS/battery/charge_stop_level"; do
         [ -w "$n" ] && { CH_KIND=thr; CH_NODE="$n"; return 0; }
     done
     for n in "$PS/battery/charging_enabled" "$PS/battery/battery_charging_enabled" "$PS/battery/charge_enable" "$PS/usb/charging_enabled"; do
@@ -27,7 +28,8 @@ detect() {
         [ -w "$n" ] && { CH_KIND=susp; CH_NODE="$n"; return 0; }
     done
     # Eksperimen (Transsion/itel): saklar "stop_chg". Nilai normal = nilai awal yang terbaca saat pertama dipakai (tanpa asumsi arah).
-    for n in /sys/devices/platform/*/stop_chg /sys/class/*/stop_chg /sys/class/*/*/stop_chg /sys/kernel/*/stop_chg /sys/devices/platform/*/*/stop_chg; do
+    _sr="${SYSFS_ROOT_PREFIX:-/sys}"   # diganti saat tes supaya node asli tidak tersentuh
+    for n in "$_sr"/devices/platform/*/stop_chg "$_sr"/class/*/stop_chg "$_sr"/class/*/*/stop_chg "$_sr"/kernel/*/stop_chg "$_sr"/devices/platform/*/*/stop_chg; do
         [ -w "$n" ] && { CH_KIND=stop; CH_NODE="$n"; return 0; }
     done
     return 1
@@ -47,7 +49,11 @@ chg_off() { case "$CH_KIND" in en) echo 0 > "$CH_NODE" ;; susp) echo 1 > "$CH_NO
 level() { rd "$PS/battery/capacity"; }
 
 stop_loop() {
-    [ -r "$PID_FILE" ] && { read -r _p < "$PID_FILE"; [ -n "$_p" ] && kill "$_p" 2>/dev/null; }
+    # berkas pid bertahan lewat reboot: nomor itu bisa sudah milik proses lain, jadi cek cmdline dulu
+    _p=""; [ -r "$PID_FILE" ] && read -r _p < "$PID_FILE"
+    if [ -n "$_p" ] && [ -r "/proc/$_p/cmdline" ]; then
+        case "$(tr '\000' ' ' < "/proc/$_p/cmdline" 2>/dev/null)" in *charge.sh*loop*) kill "$_p" 2>/dev/null ;; esac
+    fi
     rm -f "$PID_FILE"
 }
 
@@ -87,7 +93,14 @@ case "$1" in
         if [ "$2" = 100 ]; then exec sh "$0" off; fi
         stop_loop
         if [ "$CH_KIND" = thr ]; then
+            _old=$(rd "$CH_NODE")
             echo "$2" > "$CH_NODE" 2>/dev/null || { echo "ERROR: kernel menolak"; exit 3; }
+            # banyak node menerima tulisan lalu membulatkan/mengabaikan: baca balik sebelum bilang OK
+            _now=$(rd "$CH_NODE")
+            if [ "$_now" != "$2" ]; then
+                case "$_old" in ''|*[!0-9]*) ;; *) echo "$_old" > "$CH_NODE" 2>/dev/null ;; esac
+                echo "ERROR: kernel tidak menerima $2% (terbaca: ${_now:-kosong})"; exit 3
+            fi
             printf '%s\n' "$2" > "$LIMIT_FILE"
             echo "OK: batas $2% (node kernel)"
         else
