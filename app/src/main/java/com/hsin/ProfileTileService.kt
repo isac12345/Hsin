@@ -8,7 +8,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
-/** Quick Settings tile: tap untuk berputar DAILY -> BALANCED -> PERF. */
+/** Quick Settings tile: tap mengembalikan ke mode Hsin (adapt). */
 class ProfileTileService : TileService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -30,7 +30,7 @@ class ProfileTileService : TileService() {
 
     private fun render(p: String) {
         val t = qsTile ?: return
-        t.label = "HSIN ${profileLabel(p)}"
+        t.label = tileLabel(p)
         t.state = if (p == "none") Tile.STATE_INACTIVE else Tile.STATE_ACTIVE
         t.updateTile()
     }

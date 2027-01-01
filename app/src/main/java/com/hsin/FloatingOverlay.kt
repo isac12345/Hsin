@@ -658,7 +658,7 @@ class FloatingOverlay(private val ctx: Context, private val prefs: Prefs) {
                 val mhz = s.gpuMhz
                 if (mhz != null) {
                     if (mhz > gpuMaxMhz) gpuMaxMhz = mhz
-                    if (lastInt[1] != -mhz) metric(1, -mhz, (mhz * 100 / gpuMaxMhz).toString() + "%", mhz.toFloat() / gpuMaxMhz.toFloat())
+                    if (lastInt[1] != -mhz) metric(1, -mhz, gpuMhzText(mhz), mhz.toFloat() / gpuMaxMhz.toFloat())
                 }
             }
         }

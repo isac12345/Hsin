@@ -134,6 +134,12 @@ fun profileLabel(p: String): String = when (p) {
     else -> "—"
 }
 
+/** Teks tile Quick Settings; mode Hsin tidak ditulis dua kali. */
+fun tileLabel(p: String): String = profileLabel(p).let { if (it == "Hsin") "HSIN" else "HSIN $it" }
+
+/** Kernel tanpa node beban GPU: tampilkan frekuensinya apa adanya, bukan persen karangan. */
+fun gpuMhzText(mhz: Int): String = if (mhz < 1000) "${mhz}M" else "${mhz / 1000}.${mhz % 1000 / 100}G"
+
 fun profileShort(p: String): String = when (p) {
     "battery" -> "HEM"
     "balanced" -> "SEI"
