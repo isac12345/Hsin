@@ -104,5 +104,26 @@ main_for com.game6 10
 cek "coba level lebih tinggi yang belum pernah dicoba" '[ "$AD_BEBAN" = 3 ]'
 selesai
 
+# 9. semua tingkat tersendat: pilih yang 1% low-nya paling tinggi (format sampel:tersendat:suhu:jumlah_1%low)
+setconf com.game7 sesi 1; setconf com.game7 beban 1; setconf com.game7 ai1 "30:30:1800:240"; setconf com.game7 ai2 "30:30:1800:360"; setconf com.game7 ai3 "30:30:1900:540"
+main_for com.game7 10
+cek "semua patah: pilih 1% low tertinggi" '[ "$AD_BEBAN" = 3 ]'
+selesai
+
+# 10. beda 1% low cuma sedikit: tetap yang paling adem
+setconf com.game8 sesi 1; setconf com.game8 beban 2; setconf com.game8 ai1 "30:30:1800:330"; setconf com.game8 ai2 "30:30:1800:360"; setconf com.game8 ai3 "30:30:1900:360"
+main_for com.game8 10
+cek "beda tipis: tetap tingkat adem" '[ "$AD_BEBAN" = 1 ]'
+selesai
+
+# 11. catatan lama tanpa 1% low tetap dipakai dan dilengkapi
+setconf com.game9 ai1 "30:25:1500"; ai_open com.game9 beban; ai_note 1 1 60000 12; ai_save com.game9
+cek "catatan lama dilengkapi" '[ "$(conf com.game9 ai1)" = "31:26:1560:372" ]'
+
+# 12. ai status tanpa error walau sebagian tingkat belum punya catatan
+printf 'ai1=34:34:2176\n' > "$HSIN_CONF_DIR/adapt/com.st.conf"
+HSIN_STATE_DIR="$HSIN_CONF_DIR" MODDIR="$M" sh "$M/common/hsinctl.sh" ai status com.st > "$T/st" 2>&1
+cek "ai status bersih" '[ "$(grep -c beban= "$T/st")" = 1 ] && ! grep -q "Illegal\|integer" "$T/st"'
+
 rm -rf "$T"
 echo "gagal=$GAGAL"; [ "$GAGAL" = 0 ]

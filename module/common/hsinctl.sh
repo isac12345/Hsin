@@ -886,11 +886,13 @@ cmd_ai() {   # otak adaptif (ai.sh): status, nyala/mati, lupakan bukti
                 [ -n "$_w" ] && echo "pkg=$_p alasan=$_w"
                 for _k in ai1 ai2 ai3 aic1 aic2 aic3; do
                     _v=$(sed -n "s/^$_k=//p" "$_f" | tail -n 1)
+                    [ -n "$_v" ] || continue
                     _n=${_v%%:*}; _r=${_v#*:}; _j=${_r%%:*}; _t=${_r#*:}
-                    case "$_n$_j$_t" in ''|*[!0-9]*) continue ;; esac
+                    case "$_t" in *:*) _q=${_t#*:}; _t=${_t%%:*} ;; *) _q=0 ;; esac
+                    case "$_n$_j$_t$_q" in ''|*[!0-9]*) continue ;; esac
                     [ "$_n" -gt 0 ] || continue
                     case "$_k" in aic*) _m=cas; _l=${_k#aic} ;; *) _m=baterai; _l=${_k#ai} ;; esac
-                    echo "pkg=$_p beban=$_l mode=$_m sampel=$_n tersendat=$((_j * 100 / _n))% suhu=$((_t / _n))C"
+                    echo "pkg=$_p beban=$_l mode=$_m sampel=$_n tersendat=$((_j * 100 / _n))% low1=$((_q / _n))fps suhu=$((_t / _n))C"
                 done
             done ;;
         on) rm -f "$STATE_DIR/AI"; echo "OK: AI aktif (mulai sesi game berikutnya)" ;;

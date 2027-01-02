@@ -4,12 +4,14 @@
 #   2. Pilih tingkat awal dari bukti: tingkat TERENDAH yang terbukti lancar (paling adem);
 #      belum ada: yang paling sedikit tersendat. Sesekali coba satu tingkat lebih adem.
 #   3. Prediksi panas 60 dtk ke depan: bila sedang lancar, turun satu tingkat SEBELUM kena batas.
-# Catatan di adapt/<paket>.conf: ai1..ai3=sampel:tersendat:jumlah_suhu_C (aic1..aic3 saat mengisi daya).
+#   Bila semua tingkat sama-sama tersendat: pilih 1% low rata-rata tertinggi (selisih >= AI_P1_GAIN).
+# Catatan di adapt/<paket>.conf: ai1..ai3=sampel:tersendat:jumlah_suhu_C:jumlah_1%low (aic1..aic3 saat mengisi daya).
 # Matikan: hsinctl ai off (berkas $AD_STATE/AI berisi "off"), berlaku sesi game berikutnya.
 
 AI_MIN_N="${AI_MIN_N:-12}"       # sampel (10 dtk) minimal sebelum tingkat dinilai: 2 menit
 AI_CAP="${AI_CAP:-360}"          # ~1 jam; lebih dari ini dibagi dua supaya yang baru lebih berpengaruh
 AI_JANK_OK="${AI_JANK_OK:-10}"   # persen sampel tersendat yang masih dianggap lancar
+AI_P1_GAIN="${AI_P1_GAIN:-2}"    # FPS 1% low: tingkat lebih panas baru dipilih bila unggul sebanyak ini
 AI_PROBE="${AI_PROBE:-5}"        # tiap sesi ke-5 boleh mencoba satu tingkat lebih adem
 AI_HORIZON="${AI_HORIZON:-60}"   # prediksi suhu sejauh ini (dtk)
 AI_NEAR="${AI_NEAR:-8000}"       # prediksi hanya dipakai bila suhu sudah dekat batas (mC)
@@ -19,9 +21,9 @@ AI_ON=0
 
 ai_enabled() { _aiv=""; [ -r "$AD_STATE/AI" ] && read -r _aiv < "$AD_STATE/AI"; [ "$_aiv" != "off" ]; }
 
-ai_zero() { AI_N1=0; AI_J1=0; AI_T1=0; AI_N2=0; AI_J2=0; AI_T2=0; AI_N3=0; AI_J3=0; AI_T3=0; AI_DIRTY=0; }
+ai_zero() { AI_N1=0; AI_J1=0; AI_T1=0; AI_P1=0; AI_N2=0; AI_J2=0; AI_T2=0; AI_P2=0; AI_N3=0; AI_J3=0; AI_T3=0; AI_P3=0; AI_DIRTY=0; }
 
-ai_get() { eval "_n=\$AI_N$1; _j=\$AI_J$1; _t=\$AI_T$1"; }   # $1=tingkat 1..3
+ai_get() { eval "_n=\$AI_N$1; _j=\$AI_J$1; _t=\$AI_T$1; _q=\$AI_P$1"; }   # $1=tingkat 1..3
 
 ai_open() {   # $1=pkg $2=beban|beban_cas
     AI_ON=0
@@ -35,8 +37,9 @@ ai_open() {   # $1=pkg $2=beban|beban_cas
         case "$_aik" in "${AI_K}1"|"${AI_K}2"|"${AI_K}3") ;; *) continue ;; esac
         _ail=${_aik#"$AI_K"}
         _ain=${_aiv%%:*}; _air=${_aiv#*:}; _aij=${_air%%:*}; _ait=${_air#*:}
-        case "$_ain$_aij$_ait" in ''|*[!0-9]*) continue ;; esac   # baris rusak dilewati
-        eval "AI_N$_ail=\$_ain AI_J$_ail=\$_aij AI_T$_ail=\$_ait"
+        case "$_ait" in *:*) _aip=${_ait#*:}; _ait=${_ait%%:*} ;; *) _aip=0 ;; esac   # catatan lama: tanpa 1% low
+        case "$_ain$_aij$_ait$_aip" in ''|*[!0-9]*) continue ;; esac   # baris rusak dilewati
+        eval "AI_N$_ail=\$_ain AI_J$_ail=\$_aij AI_T$_ail=\$_ait AI_P$_ail=\$_aip"
     done < "$AD_DIR/$1.conf"
 }
 
@@ -59,7 +62,7 @@ ai_pick() {   # $1=beban saat ini $2=tingkat maksimum $3=nomor sesi -> AI_R dan 
                     AI_R=$_p; AI_WHY="coba lebih adem di beban $_p (beban $_l sudah lancar)"
                 else
                     # bukti buruk di tingkat bawah dilupakan pelan-pelan, supaya kelak dicoba lagi (game bisa berubah)
-                    eval "AI_N$_p=$((_n / 2)) AI_J$_p=$((_j / 2)) AI_T$_p=$((_t / 2))"; AI_DIRTY=1
+                    eval "AI_N$_p=$((_n / 2)) AI_J$_p=$((_j / 2)) AI_T$_p=$((_t / 2)) AI_P$_p=$((_q / 2))"; AI_DIRTY=1
                 fi
             fi
             return 0
@@ -67,16 +70,22 @@ ai_pick() {   # $1=beban saat ini $2=tingkat maksimum $3=nomor sesi -> AI_R dan 
         _l=$((_l + 1))
     done
     # belum ada yang terbukti lancar: ambil yang paling sedikit tersendat (seri: tingkat lebih rendah)
-    _best=0; _bj=1000; _l=1
+    _best=0; _bj=1000; _bq=0; _l=1
     while [ "$_l" -le "$2" ] && [ "$_l" -le 3 ]; do
         ai_get "$_l"
-        if [ "$_n" -ge "$AI_MIN_N" ] && [ $((_j * 100 / _n)) -lt $((_bj - 2)) ]; then
-            _best=$_l; _bj=$((_j * 100 / _n))
+        if [ "$_n" -ge "$AI_MIN_N" ]; then
+            _jr=$((_j * 100 / _n)); _qm=$((_q / _n))
+            if [ "$_jr" -lt $((_bj - 2)) ]; then
+                _best=$_l; _bj=$_jr; _bq=$_qm
+            # sama-sama patah: yang 1% low-nya jelas lebih tinggi
+            elif [ "$_jr" -le $((_bj + 2)) ] && [ "$_jr" -gt "$AI_JANK_OK" ] && [ "$_bq" -gt 0 ] && [ "$_qm" -ge $((_bq + AI_P1_GAIN)) ]; then
+                _best=$_l; _bj=$_jr; _bq=$_qm
+            fi
         fi
         _l=$((_l + 1))
     done
     if [ "$_best" -eq 0 ]; then AI_WHY="belum cukup bukti, pakai beban $1"; return 0; fi
-    AI_R=$_best; AI_WHY="beban $_best paling sedikit tersendat ($_bj%)"
+    AI_R=$_best; AI_WHY="beban $_best paling sedikit tersendat ($_bj%, 1% low $_bq FPS)"
     [ "$_bj" -gt "$AI_JANK_OK" ] || return 0
     _u=$((_best + 1))   # masih patah: coba tingkat di atasnya yang belum cukup dibuktikan
     while [ "$_u" -le "$2" ] && [ "$_u" -le 3 ]; do
@@ -91,9 +100,10 @@ ai_note() {   # $1=tingkat $2=tersendat(0/1) $3=suhu SoC mC $4=1%low
     case "$1" in 1|2|3) ;; *) return 0 ;; esac
     [ "${4:-0}" -gt 5 ] 2>/dev/null || return 0   # 1% low <= 5 FPS: sumber FPS hampir pasti salah
     ai_get "$1"
-    _n=$((_n + 1)); _j=$((_j + $2)); _t=$((_t + ${3:-0} / 1000))
-    if [ "$_n" -gt "$AI_CAP" ]; then _n=$((_n / 2)); _j=$((_j / 2)); _t=$((_t / 2)); fi
-    eval "AI_N$1=\$_n AI_J$1=\$_j AI_T$1=\$_t"
+    [ "$_q" -gt 0 ] || _q=$((_n * $4))   # catatan lama: anggap sama dengan sampel pertama yang baru
+    _n=$((_n + 1)); _j=$((_j + $2)); _t=$((_t + ${3:-0} / 1000)); _q=$((_q + $4))
+    if [ "$_n" -gt "$AI_CAP" ]; then _n=$((_n / 2)); _j=$((_j / 2)); _t=$((_t / 2)); _q=$((_q / 2)); fi
+    eval "AI_N$1=\$_n AI_J$1=\$_j AI_T$1=\$_t AI_P$1=\$_q"
     AI_DIRTY=1
 }
 
@@ -101,7 +111,7 @@ ai_save() {   # $1=pkg
     [ "$AI_ON" = 1 ] && [ "$AI_DIRTY" = 1 ] || return 0
     for _ail in 1 2 3; do
         ai_get "$_ail"
-        [ "$_n" -gt 0 ] && ad_cset "$1" "$AI_K$_ail" "$_n:$_j:$_t"
+        [ "$_n" -gt 0 ] && ad_cset "$1" "$AI_K$_ail" "$_n:$_j:$_t:$_q"
     done
     AI_DIRTY=0
 }
