@@ -39,6 +39,7 @@
 #   restore                   kembalikan semua ke normal (Puncak, DND, refresh rate, render, resolusi, frekuensi game)
 #   tweak caps|list|get <KEY>|set <KEY> <VAL>|reset|profile <mode>   tweak global (display/perf/tools), BUKAN per game
 #   gamefps get <pkg> | set <pkg> <10-240|off>   satu nilai FPS: batas FPS game + refresh layar (digabung)
+#   ai [status|on|off|reset [paket]]  otak adaptif: bukti per tingkat beban tiap game
 #   adapt own on|off|get      Hsin memegang frekuensi CPU/GPU selama game (bawaan on)
 #   engine mode freeze|off|get   uperf/fas-rs: dibekukan hanya saat Adapt/Puncak (freeze) atau permanen (off)
 #   modinfo                   module.prop
@@ -414,7 +415,7 @@ cmd_gameauto() {
         reset)  # hapus data + nilai, mulai belajar dari awal
             valid_pkg "$2" || { echo "ERROR: package tidak valid"; return 1; }
             _pf="$STATE_DIR/adapt/$2.conf"
-            [ -f "$_pf" ] && { grep -v -E '^(n|sum_p1|p1_min|stall_max|jank_n|p1_avg|jank_pct|saran|saran_why|saran_ts|saran_tampil|saran_ditawarkan|pre_[a-z]+)=' "$_pf" > "$_pf.tmp.$$" 2>/dev/null; mv -f "$_pf.tmp.$$" "$_pf"; }
+            [ -f "$_pf" ] && { grep -v -E '^(n|sum_p1|p1_min|stall_max|jank_n|p1_avg|jank_pct|saran|saran_why|saran_ts|saran_tampil|saran_ditawarkan|pre_[a-z]+|ai[1-3]|aic[1-3]|ai_why)=' "$_pf" > "$_pf.tmp.$$" 2>/dev/null; mv -f "$_pf.tmp.$$" "$_pf"; }
             # penanda untuk monitor: buang sampel yang masih di memori (adapt.sh membacanya)
             mkdir -p "$STATE_DIR/adapt" 2>/dev/null; printf '' > "$STATE_DIR/adapt/$2.reset"
             for _k in downscale gamemode PRESET MRES MFPS; do gh_opt_set "$2" "$_k" default >/dev/null; done
@@ -872,6 +873,40 @@ cmd_adapt() {
     esac
 }
 
+cmd_ai() {   # otak adaptif (ai.sh): status, nyala/mati, lupakan bukti
+    _ad="$STATE_DIR/adapt"
+    case "$1" in
+        ''|status)
+            [ "$(rd "$STATE_DIR/AI")" = "off" ] && echo "ai=off" || echo "ai=on"
+            for _f in "$_ad"/*.conf; do
+                [ -f "$_f" ] || continue
+                _p=${_f##*/}; _p=${_p%.conf}
+                [ -z "$2" ] || [ "$2" = "$_p" ] || continue
+                _w=$(sed -n 's/^ai_why=//p' "$_f" | tail -n 1)
+                [ -n "$_w" ] && echo "pkg=$_p alasan=$_w"
+                for _k in ai1 ai2 ai3 aic1 aic2 aic3; do
+                    _v=$(sed -n "s/^$_k=//p" "$_f" | tail -n 1)
+                    _n=${_v%%:*}; _r=${_v#*:}; _j=${_r%%:*}; _t=${_r#*:}
+                    case "$_n$_j$_t" in ''|*[!0-9]*) continue ;; esac
+                    [ "$_n" -gt 0 ] || continue
+                    case "$_k" in aic*) _m=cas; _l=${_k#aic} ;; *) _m=baterai; _l=${_k#ai} ;; esac
+                    echo "pkg=$_p beban=$_l mode=$_m sampel=$_n tersendat=$((_j * 100 / _n))% suhu=$((_t / _n))C"
+                done
+            done ;;
+        on) rm -f "$STATE_DIR/AI"; echo "OK: AI aktif (mulai sesi game berikutnya)" ;;
+        off) printf 'off\n' > "$STATE_DIR/AI"; echo "OK: AI mati, adaptasi biasa (mulai sesi game berikutnya)" ;;
+        reset)
+            [ -z "$2" ] || valid_pkg "$2" || { echo "ERROR: package tidak valid"; return 1; }
+            for _f in "$_ad"/${2:-*}.conf; do
+                [ -f "$_f" ] || continue
+                grep -v -E '^(ai[1-3]|aic[1-3]|ai_why)=' "$_f" > "$_f.tmp.$$" 2>/dev/null; mv -f "$_f.tmp.$$" "$_f"
+                _p=${_f##*/}; printf '' > "$_ad/${_p%.conf}.reset"
+            done
+            echo "OK: bukti AI dihapus${2:+ untuk $2}" ;;
+        *) echo "Usage: hsinctl ai [status [paket]|on|off|reset [paket]]"; return 1 ;;
+    esac
+}
+
 # engine mode freeze|off: freeze (bawaan) = uperf/fas-rs dibekukan hanya selama Adapt/Puncak memegang
 # frekuensi. off = dibekukan permanen dan tidak dijalankan saat boot, sampai diubah kembali.
 # Kill-switch satu tombol: monitor berhenti memasang apa pun dan melepas yang terpasang.
@@ -1048,6 +1083,7 @@ case "$1" in
     diagnose) cmd_diagnose ;;
     device) cmd_device ;;
     adapt) cmd_adapt "$2" "$3" ;;
+    ai) cmd_ai "$2" "$3" ;;
     engine) cmd_engine "$2" "$3" ;;
     pause) cmd_pause "$2" ;;
     redetect) cmd_redetect ;;

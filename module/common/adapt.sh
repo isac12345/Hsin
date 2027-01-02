@@ -23,6 +23,9 @@ AD_STATE="${HSIN_CONF_DIR:-/data/adb/hsin}"
 # mengeset MODDIR=akar modul, jadi jangan langsung tempel "/common" ke MODDIR.
 AD_COMMON="${AD_COMMON:-${MODDIR:-/data/adb/modules/hsin}/common}"
 [ -f "$AD_COMMON/hsinctl.sh" ] || AD_COMMON="${MODDIR:-/data/adb/modules/hsin}"
+# AI (ai.sh): tingkat awal dari bukti + prediksi panas. Tanpa berkas itu perilaku lama.
+AI_ON=0
+[ -f "$AD_COMMON/ai.sh" ] && . "$AD_COMMON/ai.sh" 2>/dev/null
 AD_TARGET_P1="${AD_TARGET_P1:-20}"
 AD_AVG_MIN="${AD_AVG_MIN:-15}"
 AD_STALL_JANK="${AD_STALL_JANK:-300}"
@@ -877,6 +880,7 @@ ad_save() {   # tulis catatan GABUNGAN (bukan per sesi)
     } >> "$_f.tmp.$$"
     mv -f "$_f.tmp.$$" "$_f" 2>/dev/null
     AD_SN=0; AD_SS=0; AD_SJ=0; AD_SMIN=""; AD_SSTALL=0; AD_SA=0; AD_SNA=0
+    if [ "$AI_ON" = 1 ]; then ai_save "$AD_PKG"; fi
 }
 
 ad_flush() {
@@ -955,6 +959,16 @@ ad_open() {   # $1=pkg
     # Game yang baru pertama kali dibuka membangun cache shader: FPS awalnya rendah dan
     # bukan kemampuan HP, jadi 5 menit pertama tidak dicatat.
     [ "$_sesi" -eq 0 ] && [ "$AD_FIRST_WARM" -gt "$AD_WARM_EFF" ] && AD_WARM_EFF=$AD_FIRST_WARM
+    AI_ON=0
+    if [ "$AD_IS_GAME" = "1" ] && command -v ai_open >/dev/null 2>&1; then
+        ai_open "$1" "$AD_BKEY"
+        if [ "$AI_ON" = 1 ]; then
+            ai_pick "$AD_BEBAN" "$_max" "$_sesi"
+            AD_BEBAN=$AI_R
+            ad_cset "$1" ai_why "$AI_WHY"
+            ad_log "AI: $AI_WHY ($1)"
+        fi
+    fi
     [ "$AD_IS_GAME" = "1" ] && ad_own_on "$1"
     [ "$AD_IS_GAME" = "1" ] && [ "$_sesi" -eq 0 ] && ad_seed_game "$1"
     [ "$AD_IS_GAME" = "1" ] && ad_fpsd_point "$1"
@@ -1441,6 +1455,7 @@ ad_tick() {   # $1=pkg foreground. Dipanggil tiap tick monitor.
     [ "$_dt" -gt 30 ] && _dt=30
     [ "$_dt" -lt 0 ] && _dt=0
     AD_LAST_TS=$_now
+    [ "$AI_ON" = 1 ] && ai_heat "$_now" "$_soc"
 
     # Awal sesi game = loading dan pemanasan. Jangan pakai jatah naik di sini,
     # karena dulu dua kenaikan habis sebelum game benar-benar mulai.
@@ -1510,6 +1525,7 @@ ad_tick() {   # $1=pkg foreground. Dipanggil tiap tick monitor.
     if [ -f "$AD_DIR/$AD_PKG.reset" ]; then
         AD_SN=0; AD_SS=0; AD_SJ=0; AD_SMIN=""; AD_SSTALL=0; AD_SA=0; AD_SNA=0
         rm -f "$AD_DIR/$AD_PKG.reset" 2>/dev/null
+        if [ "$AI_ON" = 1 ]; then ai_forget; fi
         ad_log "statistik $AD_PKG direset dari luar, sampel di memori dibuang"
     fi
     # Game sudah lewat pemanasan 60 dtk tanpa satu sampel pun: catat sebabnya (sekali per sesi).
@@ -1533,6 +1549,10 @@ ad_tick() {   # $1=pkg foreground. Dipanggil tiap tick monitor.
         if [ -z "$AD_SMIN" ] || [ "$_p1" -lt "$AD_SMIN" ]; then AD_SMIN=$_p1; fi
         [ "${_stall:-0}" -gt "$AD_SSTALL" ] && AD_SSTALL=$_stall
         [ "$_jank" -eq 1 ] && AD_SJ=$((AD_SJ + 1))
+        # bukti AI: hanya sampel milik tingkat ini (bukan sisa tingkat lama, bukan patah karena RAM/IO)
+        if [ "$AI_ON" = 1 ] && [ $((_now - AD_LAST_CHG)) -ge "$AD_SAMP_GAP" ] && [ -z "$AD_OWN_HOLD" ]; then
+            case "$_why" in ram=*|"tekanan io"*) ;; *) ai_note "$AD_BEBAN" "$_jank" "$_soc" "$_p1" ;; esac
+        fi
     fi
 
     # Simpan berkala (hanya bila ada sampel baru, jadi tidak menulis n=0 palsu).
@@ -1557,6 +1577,15 @@ ad_tick() {   # $1=pkg foreground. Dipanggil tiap tick monitor.
         AD_BEBAN=$((AD_BEBAN - 1)); AD_LAST_CHG=$_now; AD_CALM_SECS=0; AD_JANK_SECS=0
         ad_apply; ad_flush
         ad_log "turun: suhu otak HP $((_soc / 1000))C kritis, beban=$AD_BEBAN ($AD_PKG)"
+        return 0
+    fi
+
+    # AI: diprediksi kena batas panas dan sekarang lancar -> turun satu tingkat lebih dulu.
+    if [ "$AI_ON" = 1 ] && [ "$_gap_ok" = "1" ] && [ -z "$AD_TRIED_LVL" ] && [ "$AD_CALM_SECS" -ge "$AI_CALM" ] \
+        && ai_preempt "$_now" "$AD_BEBAN" "${AD_HELP_LVL:-0}"; then
+        AD_BEBAN=$((AD_BEBAN - 1)); AD_LAST_CHG=$_now; AD_CALM_SECS=0; AD_JANK_SECS=0
+        ad_apply; ad_flush
+        ad_log "AI: turun dini ke beban $AD_BEBAN, suhu sekarang $((_soc / 1000))C diprediksi $((AI_PRED / 1000))C ($AD_PKG)"
         return 0
     fi
 
